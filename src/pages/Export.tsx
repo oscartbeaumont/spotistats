@@ -6,6 +6,7 @@ import {
   playlistArchiveName,
 } from "~/lib/download";
 import { errorMessage } from "~/lib/errors";
+import { CoverImage } from "~/components/CoverImage";
 import { PageHeader } from "~/components/PageHeader";
 import { buildPlaylistCsv } from "~/lib/playlistExport";
 import { createShortcut } from "~/lib/shortcut";
@@ -118,8 +119,8 @@ function PlaylistRow(props: {
         disabled={props.backingUp}
         class="flex min-w-0 flex-1 items-center gap-4 text-left outline-none disabled:opacity-60"
       >
-        <img
-          src={props.playlist.images?.[0]?.url ?? "/assets/placeholder.svg"}
+        <CoverImage
+          src={props.playlist.images?.[0]?.url}
           alt={props.playlist.name}
           class="h-10 w-10 shrink-0 border-2 border-[#0a0a0a] object-cover"
         />
