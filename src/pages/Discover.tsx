@@ -9,6 +9,7 @@ import {
 import { getProfile, runSpotify } from "~/client/spotify";
 import { discoveryEnabled } from "~/client/features";
 import { authStore } from "~/client/storage";
+import { CoverImage } from "~/components/CoverImage";
 import { PageHeader } from "~/components/PageHeader";
 import type { DiscoveryMode, Mood } from "~/lib/discovery";
 import { externalHref } from "~/lib/url";
@@ -178,7 +179,7 @@ function Discover() {
           <For each={value().tracks}>{(track, index) => (
             <div class="flex items-center gap-4 border-b-[3px] border-[#0a0a0a] py-3">
               <span class="w-6 shrink-0 text-sm font-black">{index() + 1}</span>
-              <img class="h-12 w-12 shrink-0 border-2 border-[#0a0a0a] object-cover" src={track.imageUrl ?? "/assets/placeholder.svg"} alt="" />
+              <CoverImage class="h-12 w-12 shrink-0 border-2 border-[#0a0a0a] object-cover" src={track.imageUrl} alt="" />
               <div class="min-w-0 flex-1">
                 <a class="block truncate text-sm font-black uppercase underline" href={externalHref(track.externalUrl) ?? "#"} target="_blank" rel="noopener noreferrer">{track.name}</a>
                 <p class="truncate text-xs leading-6">{track.artistNames}</p>

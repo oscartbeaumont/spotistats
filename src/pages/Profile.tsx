@@ -21,6 +21,7 @@ import {
   type SpotifyProfile,
 } from "~/client/spotify";
 import { setAuthStore } from "~/client/storage";
+import { CoverImage } from "~/components/CoverImage";
 import { ListeningInsights } from "~/components/ListeningInsights";
 import {
   ProfileHeaderSkeleton,
@@ -108,8 +109,8 @@ function ProfileHeader(props: { user: ProfileUser }) {
           rel="noopener"
           class="shrink-0"
         >
-          <img
-            src={props.user.images?.[0]?.url ?? "/assets/placeholder.svg"}
+          <CoverImage
+            src={props.user.images?.[0]?.url}
             alt={props.user.display_name ?? "Profile"}
             class="h-24 w-24 border-4 border-[#0a0a0a] object-cover md:h-28 md:w-28"
           />
@@ -169,8 +170,8 @@ function RecentTrackRow(props: { item: TrackingStatus["recent"][number] }) {
       }
       class="flex items-center gap-3 border-b-[3px] border-[#0a0a0a] py-3 text-left transition last:border-b-0 hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
     >
-      <img
-        src={props.item.imageUrl ?? "/assets/placeholder.svg"}
+      <CoverImage
+        src={props.item.imageUrl}
         alt={props.item.name}
         class="h-9 w-9 shrink-0 border-2 border-[#0a0a0a] object-cover"
       />
@@ -533,11 +534,10 @@ function NowPlayingCard(props: { track: SpotifyItem }) {
       rel="noopener"
       class="content-fade-in group flex items-center gap-4 border-4 border-[#0a0a0a] bg-[#1DB954] p-4 text-[#0a0a0a] shadow-[8px_8px_0_#0a0a0a] transition hover:-translate-y-0.5 hover:shadow-[10px_10px_0_#0a0a0a]"
     >
-      <img
+      <CoverImage
         src={
           firstImageUrl(props.track.album?.images) ??
-          firstImageUrl(props.track.images) ??
-          "/assets/placeholder.svg"
+          firstImageUrl(props.track.images)
         }
         alt={props.track.name}
         class="h-16 w-16 shrink-0 border-[3px] border-[#0a0a0a] object-cover"

@@ -22,6 +22,7 @@ import {
 } from "~/client/spotify";
 import { capture, captureError } from "~/client/analytics";
 import { authStore } from "~/client/storage";
+import { CoverImage } from "~/components/CoverImage";
 import { PageHeader } from "~/components/PageHeader";
 import { errorMessage } from "~/lib/errors";
 import { firstImageUrl } from "~/lib/images";
@@ -91,8 +92,8 @@ function FavouriteRow(props: {
       <span class="font-black text-lg w-8 shrink-0 text-[#5c5c5c]">
         {props.index + 1}
       </span>
-      <img
-        src={image() ?? "/assets/placeholder.svg"}
+      <CoverImage
+        src={image()}
         alt={props.item.name}
         class="h-10 w-10 object-cover shrink-0 border-2 border-[#0a0a0a]"
       />
