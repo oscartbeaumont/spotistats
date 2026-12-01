@@ -2,9 +2,8 @@ import { createSignal } from "solid-js";
 
 import { capture } from "~/client/analytics";
 import { downloadTextFile, safeFileName } from "~/lib/download";
-import { errorMessage } from "~/lib/errors";
 import { buildPlaylistCsv } from "~/lib/playlistExport";
-import { isLikedSongs, type Playlist } from "./spotify";
+import { isLikedSongs, type Playlist, spotifyFailureMessage } from "./spotify";
 
 /**
  * Background playlist exports.
@@ -155,7 +154,7 @@ const drainQueue = (() => {
           patchExportJob(id, { status: "done", progress: 1 });
         } catch (error) {
           console.error("Spotify export failed", error);
-          patchExportJob(id, { status: "error", error: errorMessage(error) });
+          patchExportJob(id, { status: "error", error: spotifyFailureMessage(error) });
         } finally {
           pending.delete(id);
         }

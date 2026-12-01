@@ -7,7 +7,7 @@ import {
   type LoginFailureReason,
 } from "./analytics";
 import { authStore, setAuthStore, type AuthStore } from "./storage";
-import { spotifyClientId, spotifyScopes } from "./spotify";
+import { spotifyClientId, spotifyScopes, unreachableMessage } from "./spotify";
 
 /** Browser PKCE login and callback handling for the user session token. */
 
@@ -199,11 +199,7 @@ export async function consumeSpotifyCallback(
       body,
     });
   } catch (error) {
-    return reportLoginFailure(
-      "network_error",
-      "Could not reach Spotify. Check your connection and try again.",
-      error,
-    );
+    return reportLoginFailure("network_error", unreachableMessage, error);
   }
 
   if (!response.ok) {

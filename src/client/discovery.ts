@@ -22,6 +22,7 @@ import {
   getSavedTrackFlags,
   runSpotify,
   setDiscoveryPlaylistTracks,
+  spotifyFailureMessage,
 } from "./spotify";
 import { authStore } from "./storage";
 
@@ -387,9 +388,7 @@ export function discoveryError(cause: unknown) {
     return "Spotify denied this operation. Recommendations and audio features are restricted for some apps. If saving, reconnect with playlist permission. No substitute results were generated.";
   }
 
-  if (message.includes("429")) {
-    return "Spotify is rate limiting requests. Wait a little before trying again.";
-  }
-
-  return message;
+  // A rate limit and an unreachable Spotify get the shared copy, which tells
+  // the reader to wait or check the connection instead of naming an endpoint.
+  return spotifyFailureMessage(cause);
 }

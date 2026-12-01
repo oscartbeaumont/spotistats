@@ -1,6 +1,11 @@
 import { createSignal, onCleanup, onSettled } from "solid-js";
 
-import { captureError, isSessionExpiredError, isUpstreamOutage } from "~/client/analytics";
+import {
+  captureError,
+  isSessionExpiredError,
+  isUpstreamOutage,
+} from "~/client/analytics";
+import { isUnreachableError } from "~/client/spotify";
 import { errorMessage } from "~/lib/errors";
 
 /** The boundary's explanation for a session that ended on the way out. */
@@ -34,6 +39,27 @@ function UpstreamOutagePage(props: { onRetry: () => void }) {
       <p class="text-sm mb-6 text-[#555]">
         Spotify is not answering right now. This is on Spotify's side, so try
         again in a moment.
+      </p>
+      <button
+        type="button"
+        onClick={props.onRetry}
+        class="border-4 border-[#0a0a0a] px-4 py-2 text-xs font-black uppercase tracking-[0.16em] hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
+      >
+        Try again
+      </button>
+    </main>
+  );
+}
+
+/** The boundary's explanation for a request the browser could not make. */
+function UnreachablePage(props: { onRetry: () => void }) {
+  return (
+    <main class="p-8 md:p-16 max-w-3xl">
+      <div class="text-xs uppercase tracking-[0.2em] mb-3 text-[#5c5c5c]">
+        Could Not Reach Spotify
+      </div>
+      <p class="text-sm mb-6 text-[#555]">
+        Check your connection, then try again.
       </p>
       <button
         type="button"
@@ -113,6 +139,9 @@ export function AppError(props: { error?: unknown; reset?: () => void }) {
   // Spotify being down is not a failure the user or the app caused, so explain
   // it and offer a retry instead of the system-error page.
   const upstreamOutage = () => isUpstreamOutage(props.error);
+  // Nothing answered, so the connection is the likely culprit and a reload is
+  // the one thing worth trying. Also not a crash to report.
+  const unreachable = () => isUnreachableError(props.error);
   const retry = () => (props.reset ? props.reset() : window.location.reload());
 
   const errorText = () => {
@@ -136,6 +165,8 @@ export function AppError(props: { error?: unknown; reset?: () => void }) {
   if (sessionExpired()) return <SessionExpiredPage />;
 
   if (upstreamOutage()) return <UpstreamOutagePage onRetry={retry} />;
+
+  if (unreachable()) return <UnreachablePage onRetry={retry} />;
 
   return (
     <SystemErrorPage
