@@ -7,11 +7,16 @@ import {
   getProfile,
   getSavedAlbumsPage,
   isLikedSongs,
+  isRateLimitedError,
   PlaylistTrack,
   playlistTrack,
   runSpotify,
+  SpotifyApiError,
   SpotifyProfile,
+  SpotifyRequestError,
   SpotifyResponseError,
+  spotifyFailureMessage,
+  unreachableMessage,
 } from "./spotify";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -237,6 +242,70 @@ describe("rate limit retries", () => {
       retryAfterMs: 60_000,
     });
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("an unreachable Spotify", () => {
+  it("names the endpoint and the browser's cause after retrying", async () => {
+    background();
+
+    const fetch = vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(runSpotify(getProfile())).rejects.toMatchObject({
+      _tag: "SpotifyRequestError",
+      endpoint: "/v1/me",
+      detail: "Failed to fetch",
+      message: "Spotistats: could not reach Spotify at /v1/me",
+    });
+    // A dropped connection is worth retrying; three attempts is the budget.
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("failure wording", () => {
+  it("keeps the error's own message for a failure Spotify answered", () => {
+    expect(spotifyFailureMessage(new SpotifyApiError(500, null))).toBe(
+      "Spotistats: 500",
+    );
+  });
+
+  it("asks the reader to wait out a rate limit", () => {
+    const rateLimited = new SpotifyApiError(429, null);
+
+    expect(isRateLimitedError(rateLimited)).toBe(true);
+    expect(spotifyFailureMessage(rateLimited)).toBe(
+      "Spotify is rate limiting this account. Wait a moment, then try again.",
+    );
+  });
+
+  it("asks the reader to check the connection when Spotify was not reached", () => {
+    const unreachable = new SpotifyRequestError(
+      "/v1/me",
+      new TypeError("Failed to fetch"),
+    );
+
+    expect(spotifyFailureMessage(unreachable)).toBe(unreachableMessage);
+  });
+
+  it("keeps the error's own message when the request was built badly", () => {
+    // The wording decides: only the browsers' network errors mean the
+    // connection is at fault.
+    const malformed = new SpotifyRequestError(
+      "/v1/me",
+      new TypeError("Invalid value"),
+    );
+
+    expect(spotifyFailureMessage(malformed)).toBe(
+      "Spotistats: could not reach Spotify at /v1/me",
+    );
+  });
+
+  it("falls back to the shared message reader for anything else", () => {
+    expect(spotifyFailureMessage(new Error("boom"))).toBe("boom");
   });
 });
 

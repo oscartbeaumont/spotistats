@@ -16,14 +16,14 @@ import {
 import {
   getSavedAlbumsPage,
   getTopTracksPage,
+  isRateLimitedError,
   runSpotify,
-  SpotifyApiError,
   type SpotifyItem,
+  spotifyFailureMessage,
 } from "~/client/spotify";
 import { capture, captureError } from "~/client/analytics";
 import { authStore } from "~/client/storage";
 import { PageHeader } from "~/components/PageHeader";
-import { errorMessage } from "~/lib/errors";
 import { firstImageUrl } from "~/lib/images";
 import { createShortcut } from "~/lib/shortcut";
 import { externalHref, spotifyUri } from "~/lib/url";
@@ -522,8 +522,7 @@ export function FavouritesPage(props: { kind: "tracks" | "albums" }) {
       // A failed first page belongs to this list, not to the whole app: a rate
       // limit in particular is worth waiting out. Catch it here so the list
       // offers a retry instead of the system-error boundary taking the route.
-      const rateLimited =
-        error instanceof SpotifyApiError && error.status === 429;
+      const rateLimited = isRateLimitedError(error);
 
       if (rateLimited) {
         capture("spotify_rate_limited", { surface: "favourites" });
@@ -532,9 +531,7 @@ export function FavouritesPage(props: { kind: "tracks" | "albums" }) {
       }
 
       setLoadError({
-        message: rateLimited
-          ? "Spotify is rate limiting this account. Wait a moment, then try again."
-          : errorMessage(error),
+        message: spotifyFailureMessage(error),
         rateLimited,
       });
 
@@ -610,7 +607,7 @@ export function FavouritesPage(props: { kind: "tracks" | "albums" }) {
       // would escape as an unhandled rejection rather than reaching the error
       // boundary. Keep the rows already loaded and offer a retry instead.
       console.error("Loading the next favourites page failed", error);
-      setPagingError(errorMessage(error));
+      setPagingError(spotifyFailureMessage(error));
     } finally {
       setLoadingMore(false);
     }

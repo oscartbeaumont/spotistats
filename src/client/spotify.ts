@@ -1,6 +1,8 @@
 import { Effect, Option, Schedule, Schema } from "effect";
 import { untrack } from "solid-js";
 
+import { errorMessage } from "~/lib/errors";
+
 import { authStore, setAuthStore } from "./storage";
 
 /**
@@ -72,13 +74,87 @@ export class SpotifyResponseError extends Schema.TaggedError<SpotifyResponseErro
   }
 }
 
+/**
+ * A request that never produced a response.
+ *
+ * `fetch` rejects with a `TypeError` when the connection dropped, DNS failed
+ * or an extension blocked the request, which is also what the browser says
+ * when a preflight is refused. Spotify never answered, so there is no status
+ * to report. The endpoint names what failed, and the detail keeps the wording
+ * apart: only the ones `networkFailure` knows mean the connection is at
+ * fault, while the rest name a request the app built badly.
+ */
 export class SpotifyRequestError extends Schema.TaggedError<SpotifyRequestError, { readonly brand: unique symbol }>()(
   "SpotifyRequestError",
-  { cause: Schema.Unknown, message: Schema.String },
+  {
+    endpoint: Schema.String,
+    detail: Schema.String,
+    cause: Schema.Unknown,
+    message: Schema.String,
+  },
 ) {
-  constructor(readonly cause: unknown) {
-    super({ cause, message: "Spotistats: Spotify request failed" });
+  constructor(readonly endpoint: string, readonly cause: unknown) {
+    super({
+      endpoint,
+      detail: errorMessage(cause),
+      cause,
+      message: `Spotistats: could not reach Spotify at ${endpoint}`,
+    });
   }
+}
+
+/** What the page says when the browser could not reach Spotify. */
+export const unreachableMessage =
+  "Could not reach Spotify. Check your connection and try again.";
+
+/** What the page says when Spotify is limiting this account's requests. */
+const rateLimitedMessage =
+  "Spotify is rate limiting this account. Wait a moment, then try again.";
+
+/** Whether Spotify refused the request with a rate limit. */
+export const isRateLimitedError = (
+  error: unknown,
+): error is SpotifyApiError =>
+  error instanceof SpotifyApiError && error.status === 429;
+
+/**
+ * The browsers' wording for a request that never reached the server.
+ *
+ * Chrome and Edge say "Failed to fetch", Safari "Load failed", and Firefox
+ * "NetworkError when attempting to fetch resource." The rest of the request
+ * can throw a `TypeError` of its own — a malformed stored token, an over-long
+ * URL — and that one is the app's bug, so it must not be mistaken for a
+ * connection the app cannot fix.
+ */
+const networkFailure = /failed to fetch|load failed|networkerror|network error/i;
+
+/**
+ * Whether Spotify could not be reached at all.
+ *
+ * A dropped connection, failed DNS, a VPN and an extension that blocks the
+ * request all reject `fetch` the same way, and none of them is the app's to
+ * fix. The page offers a retry, and error tracking records the volume as an
+ * event rather than filing an issue nobody can close.
+ */
+export function isUnreachableError(
+  error: unknown,
+): error is SpotifyRequestError {
+  return (
+    error instanceof SpotifyRequestError && networkFailure.test(error.detail)
+  );
+}
+
+/**
+ * The page's wording for a failed Spotify request.
+ *
+ * A rate limit and an unreachable Spotify are conditions to wait out, so they
+ * get copy a reader can act on. Every other failure keeps the error's own
+ * message, which names what actually went wrong.
+ */
+export function spotifyFailureMessage(error: unknown): string {
+  if (isRateLimitedError(error)) return rateLimitedMessage;
+
+  return isUnreachableError(error) ? unreachableMessage : errorMessage(error);
 }
 
 export type SpotifyError =
@@ -360,7 +436,7 @@ const request = <S extends Schema.ConstraintDecoder<unknown>>(
           headers,
         });
       },
-      catch: (cause) => new SpotifyRequestError(cause),
+      catch: (cause) => new SpotifyRequestError(endpointOf(url), cause),
     });
 
     if (response.status === 401) {

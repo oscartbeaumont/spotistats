@@ -11,7 +11,12 @@ import {
   isUpstreamOutage,
   shouldDropEvent,
 } from "./analytics";
-import { SpotifyApiError, SpotifyUnauthenticatedError } from "./spotify";
+import {
+  isUnreachableError,
+  SpotifyApiError,
+  SpotifyRequestError,
+  SpotifyUnauthenticatedError,
+} from "./spotify";
 
 const origin = "https://spotistats.otbeaumont.me";
 
@@ -257,6 +262,43 @@ describe("isHandledError", () => {
     expect(isHandledError(new SpotifyApiError(500, null))).toBe(false);
     expect(isHandledError(new Error("boom"))).toBe(false);
     expect(isHandledError(undefined)).toBe(false);
+  });
+
+  it("lets an unreachable Spotify reach the event that records it", () => {
+    // captureError checks this before isHandledError; a new handled case that
+    // matched first would silently stop the event.
+    expect(
+      isHandledError(
+        new SpotifyRequestError("/v1/me", new TypeError("Failed to fetch")),
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("isUnreachableError", () => {
+  it("recognizes a request the browser could not make", () => {
+    // Fetched into an event instead of an issue: no status came back, so the
+    // connection is the culprit.
+    expect(
+      isUnreachableError(
+        new SpotifyRequestError("/v1/me", new TypeError("Failed to fetch")),
+      ),
+    ).toBe(true);
+  });
+
+  it("leaves a request Spotify answered alone", () => {
+    expect(isUnreachableError(new SpotifyApiError(503, null))).toBe(false);
+    expect(isUnreachableError(new Error("boom"))).toBe(false);
+  });
+
+  it("keeps a request the app built badly an app issue", () => {
+    // A TypeError thrown while building the request names an app bug, not a
+    // connection, even though it arrives through the same error class.
+    expect(
+      isUnreachableError(
+        new SpotifyRequestError("/v1/me", new TypeError("Invalid value")),
+      ),
+    ).toBe(false);
   });
 });
 

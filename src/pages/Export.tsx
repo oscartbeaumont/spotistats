@@ -5,7 +5,6 @@ import {
   downloadBlob,
   playlistArchiveName,
 } from "~/lib/download";
-import { errorMessage } from "~/lib/errors";
 import { PageHeader } from "~/components/PageHeader";
 import { buildPlaylistCsv } from "~/lib/playlistExport";
 import { createShortcut } from "~/lib/shortcut";
@@ -23,6 +22,7 @@ import {
   isLikedSongs,
   runSpotify,
   type Playlist,
+  spotifyFailureMessage,
 } from "~/client/spotify";
 
 /** The progress line under an export job. */
@@ -73,7 +73,7 @@ async function archivePlaylists(
       playlistCount += 1;
     } catch (error) {
       console.error("Spotify export failed", error);
-      handlers.onError(errorMessage(error));
+      handlers.onError(spotifyFailureMessage(error));
     }
   }
 
@@ -326,7 +326,7 @@ export default function ExportPage() {
       capture("library_backed_up", { playlistCount });
     } catch (error) {
       console.error("Spotify backup failed", error);
-      setExportError(errorMessage(error));
+      setExportError(spotifyFailureMessage(error));
     } finally {
       setBackingUp(false);
       setBackupProgress(0);

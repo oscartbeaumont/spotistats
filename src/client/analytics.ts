@@ -15,7 +15,7 @@ import type posthog from "posthog-js";
 
 import type { InsightsRange, UpstreamError } from "~/api";
 
-import { SpotifyUnauthenticatedError } from "./spotify";
+import { isUnreachableError, SpotifyUnauthenticatedError } from "./spotify";
 
 export type PostHogClient = typeof posthog;
 
@@ -328,6 +328,18 @@ export function captureError(cause: unknown): void {
   // An expired session is handled by signing the user out, so reporting it
   // files an issue nobody can fix.
   if (isHandledError(cause)) return;
+
+  // Spotify was never reached, so the page offers a retry and there is no
+  // code to change. The event keeps the endpoints that fail visible without
+  // filing an issue, the same way a rate limit is recorded.
+  if (isUnreachableError(cause)) {
+    capture("spotify_unreachable", {
+      endpoint: cause.endpoint,
+      detail: cause.detail,
+    });
+    return;
+  }
+
   runAnalytics((posthog) => posthog.captureException(cause));
 }
 
@@ -401,6 +413,13 @@ export interface AnalyticsEvents {
    * an exception that files an app issue.
    */
   spotify_rate_limited: { surface: "favourites" };
+  /**
+   * The browser could not reach Spotify: a dropped connection, failed DNS, a
+   * VPN, or an extension blocking the request. Nothing answered, so the app
+   * cannot fix it; the endpoint and the browser's wording are what make the
+   * volume worth watching.
+   */
+  spotify_unreachable: { endpoint: string; detail: string };
 }
 
 /**
