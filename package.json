@@ -21,27 +21,27 @@
     "db:migrate:remote": "cf d1 migrations apply 7529dabd-7b6d-42f6-ac94-ddc3db1332ab"
   },
   "dependencies": {
-    "@effect/sql-d1": "^4.1.5",
+    "@effect/sql-d1": "^4.1.7",
     "@solidjs/meta": "2.0.0",
     "@solidjs/router": "2.0.1",
-    "@solidjs/web": "2.0.3",
-    "effect": "^4.1.5",
+    "@solidjs/web": "2.0.4",
+    "effect": "^4.1.7",
     "jszip": "^3.10.2",
-    "posthog-js": "^1.453.2",
-    "solid-js": "2.0.3"
+    "posthog-js": "^1.455.4",
+    "solid-js": "2.0.4"
   },
   "devDependencies": {
-    "@cloudflare/oxlint-config": "0.1.0",
-    "@cloudflare/vite-plugin": "2.0.0-rc.3",
-    "@effect/tsgo": "0.73.4",
+    "@cloudflare/oxlint-config": "0.2.0",
+    "@cloudflare/vite-plugin": "2.0.0-rc.7",
+    "@effect/tsgo": "0.74.1",
     "@solidjs/vite-plugin": "3.0.1",
     "@tailwindcss/vite": "^4.3.5",
-    "cf": "1.0.0-rc.2",
-    "oxlint": "1.94.0",
-    "oxlint-tsgolint": "7.0.2008",
+    "cf": "1.0.0-rc.6",
+    "oxlint": "1.95.0",
+    "oxlint-tsgolint": "7.0.2009",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
-    "vite": "^8.3.8",
-    "vitest": "^5.1.1"
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
   }
 }
