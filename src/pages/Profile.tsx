@@ -629,6 +629,7 @@ function InsightsPanel(props: {
                     data={data()}
                     onReload={props.onReload}
                     rangeLabel={props.rangeLabel}
+                    range={props.range}
                     controls={
                       <InsightsRangeControl
                         value={props.range}

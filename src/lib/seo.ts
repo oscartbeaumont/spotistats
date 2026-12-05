@@ -68,6 +68,8 @@ export const titleForPath = (path: string) => {
   if (path.startsWith("/account"))
     return "Spotify stats account — Spotistats";
 
+  if (path.startsWith("/story")) return "Your listening story — Spotistats";
+
   if (path.startsWith("/discover")) return "Discover music — Spotistats";
 
   if (path.startsWith("/privacy")) return "Privacy policy — Spotistats";

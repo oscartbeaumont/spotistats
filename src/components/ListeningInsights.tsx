@@ -1,7 +1,11 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 
-import type { ListeningInsights as ListeningInsightsData } from "~/api";
+import type {
+  InsightsRange,
+  ListeningInsights as ListeningInsightsData,
+} from "~/api";
+import { AnimatedNumber } from "~/components/AnimatedNumber";
 import { capture } from "~/client/analytics";
 import { formatDate } from "~/lib/format";
 import {
@@ -16,48 +20,6 @@ import {
   weekdayNames,
 } from "~/lib/insights";
 import { externalHref } from "~/lib/url";
-
-/** Counts up once data arrives; static at once for reduced-motion users. */
-function AnimatedNumber(props: {
-  value: number;
-  format?: (value: number) => string;
-}) {
-  const [display, setDisplay] = createSignal(0);
-
-  createEffect(
-    () => props.value,
-    (target) => {
-      const reduced =
-        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
-
-      if (reduced || target === 0) {
-        setDisplay(target);
-
-        return;
-      }
-
-      const started = performance.now();
-      const duration = 900;
-      let frame = 0;
-
-      const step = (now: number) => {
-        const progress = Math.min(1, (now - started) / duration);
-        const eased = 1 - Math.pow(1 - progress, 3);
-        setDisplay(target * eased);
-
-        if (progress < 1) frame = requestAnimationFrame(step);
-      };
-
-      frame = requestAnimationFrame(step);
-
-      return () => cancelAnimationFrame(frame);
-    },
-  );
-
-  return (
-    <>{props.format ? props.format(display()) : Math.round(display()).toLocaleString()}</>
-  );
-}
 
 function StatCard(props: {
   label: string;
@@ -653,7 +615,13 @@ function InsightsHeader(props: {
   rangeLabel: string;
   generatedAt: number;
   onReload: () => void;
+  range?: InsightsRange;
 }) {
+  const storyHref = () =>
+    props.preview
+      ? `/story?preview=1&range=${props.range ?? "month"}`
+      : `/story?range=${props.range ?? "month"}`;
+
   return (
     <div class="flex flex-wrap items-end justify-between gap-4 border-b-4 border-[#0a0a0a] pb-4">
       <div class="flex items-center gap-4">
@@ -678,6 +646,12 @@ function InsightsHeader(props: {
         </div>
       </div>
       <div class="flex items-center gap-3">
+        <a
+          href={storyHref()}
+          class="shrink-0 border-[3px] border-[#0a0a0a] bg-[#1DB954] px-4 py-2.5 text-[0.7rem] font-black uppercase tracking-widest shadow-[4px_4px_0_#0a0a0a] transition hover:bg-[#0a0a0a] hover:text-[#1DB954]"
+        >
+          ▶ Play your stats
+        </a>
         <Show when={!props.preview}>
           <span class="text-[0.65rem] font-black uppercase tracking-widest text-[#5c5c5c]">
             Updated {formatDate(props.generatedAt)}
@@ -707,6 +681,7 @@ export function ListeningInsights(props: {
   controls?: JSX.Element;
   preview?: boolean;
   onExitPreview?: () => void;
+  range?: InsightsRange;
 }) {
   return (
     <section
@@ -722,6 +697,7 @@ export function ListeningInsights(props: {
         preview={props.preview}
         rangeLabel={props.rangeLabel}
         generatedAt={props.data.generatedAt}
+        range={props.range}
         onReload={props.onReload}
       />
 
