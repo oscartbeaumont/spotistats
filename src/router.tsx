@@ -12,6 +12,8 @@ import LoginPage from "./pages/Login";
 
 const ProfilePage = lazy(() => import("./pages/Profile"));
 
+const StoryPage = lazy(() => import("./pages/Story"));
+
 const FavouritesTracks = lazy(() =>
   import("./pages/Favourites").then((module) => ({
     default: () => <module.FavouritesPage kind="tracks" />,
@@ -39,6 +41,7 @@ const NotFoundPage = lazy(() => import("./pages/NotFound"));
 export const Router = createRouter({
   routes: [
     { path: "/", component: ProfilePage },
+    { path: "/story", component: StoryPage },
     { path: "/favourites/tracks", component: FavouritesTracks },
     { path: "/favourites/albums", component: FavouritesAlbums },
     { path: "/export", component: ExportPage },

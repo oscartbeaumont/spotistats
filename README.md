@@ -113,6 +113,17 @@ check Spotify before starting over. If the playlist ID is known, retrying replac
 its tracks instead of appending duplicates. Signing out or deleting site data
 clears the local draft; neither action deletes playlists already saved to Spotify.
 
+# Stories
+
+`/story` is a full-screen, card-by-card recap of listening insights (a
+Spotify Wrapped / YouTube Recap style story). It accepts a `range` query
+param (`week`, `month`, `sixMonths` or `all`; default `month`) and a
+`preview` flag that renders `createPreviewInsights` sample data without an
+API call. The dashboard at `/` stays as the "full breakdown", reached from
+the story's final card. Cards are built by the pure `buildStoryCards` helper
+in `src/lib/story.ts`, and the navigation state is the pure reducer in
+`src/lib/storyNav.ts`.
+
 # Checks
 
 ```bash
