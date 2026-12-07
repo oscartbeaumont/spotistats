@@ -51,6 +51,15 @@ export function safeFileName(name: string) {
   return cleaned || "untitled";
 }
 
+/** The MISSING.txt entry for a backup that skipped some playlists. */
+export function missingPlaylistsReport(
+  missing: ReadonlyArray<{ readonly name: string; readonly reason: string }>,
+) {
+  const entries = missing.map(({ name, reason }) => `${name} — ${reason}`);
+
+  return `Playlists missing from this backup:\n\n${entries.join("\n")}\n`;
+}
+
 /** Selects a CSV archive entry without replacing an earlier playlist. */
 export function playlistArchiveName(name: string, exists: (name: string) => boolean) {
   const base = safeFileName(name);

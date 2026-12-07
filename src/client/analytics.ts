@@ -400,7 +400,7 @@ export interface AnalyticsEvents {
   /** A stored-listening export finished downloading. */
   listening_data_exported: { format: "json" | "csv" };
   playlist_exported: { kind: "liked_songs" | "playlist"; trackCount: number };
-  library_backed_up: { playlistCount: number };
+  library_backed_up: { playlistCount: number; failedCount: number };
   insights_range_changed: { range: InsightsRange | "weekly" };
   insights_preview_opened: NoProperties;
   insights_preview_exited: NoProperties;

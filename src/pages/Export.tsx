@@ -3,6 +3,7 @@ import { createMemo, createSignal, For, isPending, latest, Loading, Show } from 
 
 import {
   downloadBlob,
+  missingPlaylistsReport,
   playlistArchiveName,
 } from "~/lib/download";
 import { CoverImage } from "~/components/CoverImage";
@@ -40,21 +41,31 @@ function exportStatusLabel(job: ExportJob): string {
   }
 }
 
-/** Adds each exportable playlist to the archive, reporting progress and errors. */
+/** A playlist the backup could not include, and why. */
+interface BackupFailure {
+  readonly playlist: Playlist;
+  readonly message: string;
+}
+
+/**
+ * Adds each exportable playlist to the archive, reporting progress.
+ *
+ * A failed playlist must not sink the whole backup, so the failures travel
+ * back to the caller: it can still hand over the playlists that worked while
+ * naming the ones that did not.
+ */
 async function archivePlaylists(
   zip: JSZip,
   playlists: ReadonlyArray<Playlist>,
   share: number,
-  handlers: {
-    readonly onProgress: (value: number) => void;
-    readonly onError: (message: string) => void;
-  },
-): Promise<number> {
+  handlers: { readonly onProgress: (value: number) => void },
+): Promise<{ playlistCount: number; failures: BackupFailure[] }> {
   let playlistCount = 0;
 
   const exportable = playlists.filter(
     (playlist) => isLikedSongs(playlist) || Boolean(playlist.id),
   );
+  const failures: BackupFailure[] = [];
 
   for (const [index, playlist] of exportable.entries()) {
     // The Liked Songs entry is synthesised client-side without an id, so
@@ -74,11 +85,11 @@ async function archivePlaylists(
       playlistCount += 1;
     } catch (error) {
       console.error("Spotify export failed", error);
-      handlers.onError(spotifyFailureMessage(error));
+      failures.push({ playlist, message: spotifyFailureMessage(error) });
     }
   }
 
-  return playlistCount;
+  return { playlistCount, failures };
 }
 
 /** One playlist row: selection, export trigger and live job progress. */
@@ -216,11 +227,52 @@ function ExportHeader(props: {
   );
 }
 
-/** The backup progress bar and the last export failure. */
+/** Why a backup was incomplete, and the retry for the playlists it skipped. */
+function BackupWarning(props: {
+  failures: readonly BackupFailure[];
+  downloaded: boolean;
+  onExportMissing: () => void;
+}) {
+  return (
+    <div class="mb-6 border-4 border-red-800 p-4">
+      <p class="text-sm font-black uppercase tracking-[0.2em] text-red-700">
+        {props.downloaded
+          ? `Backup downloaded without ${props.failures.length} playlist${
+              props.failures.length === 1 ? "" : "s"
+            }`
+          : "Backup failed: no playlists could be exported"}
+      </p>
+      <ul class="mt-2 space-y-1 text-sm text-red-700">
+        <For each={props.failures}>
+          {(failure) => (
+            <li>
+              <span class="font-bold">{failure.playlist.name}</span> —{" "}
+              {failure.message}
+            </li>
+          )}
+        </For>
+      </ul>
+      <Show when={props.downloaded}>
+        <button
+          type="button"
+          onClick={props.onExportMissing}
+          class="mt-3 border-[3px] border-[#0a0a0a] px-3 py-1.5 text-[0.65rem] font-black uppercase tracking-widest transition hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
+        >
+          Export missing as CSV
+        </button>
+      </Show>
+    </div>
+  );
+}
+
+/** The backup progress bar, its partial-failure warning and fatal failures. */
 function ExportNotices(props: {
   backingUp: boolean;
   progress: number;
   error: string | null;
+  backupFailures: readonly BackupFailure[];
+  backupDownloaded: boolean;
+  onExportMissing: () => void;
 }) {
   return (
     <>
@@ -230,6 +282,13 @@ function ExportNotices(props: {
           class="mb-6 h-4 w-full border-[3px] border-[#0a0a0a] accent-[#1DB954]"
           value={props.progress}
           max="1"
+        />
+      </Show>
+      <Show when={props.backupFailures.length > 0}>
+        <BackupWarning
+          failures={props.backupFailures}
+          downloaded={props.backupDownloaded}
+          onExportMissing={props.onExportMissing}
         />
       </Show>
       <Show when={props.error}>
@@ -251,6 +310,8 @@ export default function ExportPage() {
   const [backupProgress, setBackupProgress] = createSignal(0);
   const [backingUp, setBackingUp] = createSignal(false);
   const [exportError, setExportError] = createSignal<string | null>(null);
+  const [backupFailures, setBackupFailures] = createSignal<readonly BackupFailure[]>([]);
+  const [backupDownloaded, setBackupDownloaded] = createSignal(false);
   const [focusedIndex, setFocusedIndex] = createSignal(0);
   const [selected, setSelected] = createSignal<ReadonlySet<string>>(new Set());
 
@@ -299,6 +360,16 @@ export default function ExportPage() {
     startPlaylistExports([playlist]);
   };
 
+  /** Retries the playlists the last backup could not include. */
+  const exportMissing = () => {
+    const missing = backupFailures().map((failure) => failure.playlist);
+
+    if (missing.length === 0) return;
+    setBackupFailures([]);
+    setExportError(null);
+    startPlaylistExports(missing);
+  };
+
   async function backupAll() {
     const all = loadedPlaylists();
 
@@ -310,15 +381,36 @@ export default function ExportPage() {
     setBackingUp(true);
     setBackupProgress(0);
     setExportError(null);
+    setBackupFailures([]);
+    setBackupDownloaded(false);
 
     try {
       const zip = new JSZip();
       const share = 1 / Math.max(all.length, 1);
 
-      const playlistCount = await archivePlaylists(zip, all, share, {
+      const { playlistCount, failures } = await archivePlaylists(zip, all, share, {
         onProgress: setBackupProgress,
-        onError: (message) => setExportError(message),
       });
+
+      setBackupFailures(failures);
+
+      // A ZIP with none of the playlists is not a backup, and downloading it
+      // would suggest the export succeeded. Report the failures instead.
+      if (failures.length > 0 && playlistCount === 0) return;
+
+      if (failures.length > 0) {
+        // The archive itself must say it is incomplete: by the time the user
+        // opens it, the page's warning is long gone.
+        zip.file(
+          "MISSING.txt",
+          missingPlaylistsReport(
+            failures.map(({ playlist, message }) => ({
+              name: playlist.name,
+              reason: message,
+            })),
+          ),
+        );
+      }
 
       const store = authStore();
       zip.file(
@@ -326,7 +418,11 @@ export default function ExportPage() {
         JSON.stringify(store.status === "authenticated" ? store.profile : null),
       );
       downloadBlob("Music.zip", await zip.generateAsync({ type: "blob" }));
-      capture("library_backed_up", { playlistCount });
+      setBackupDownloaded(true);
+      capture("library_backed_up", {
+        playlistCount,
+        failedCount: failures.length,
+      });
     } catch (error) {
       console.error("Spotify backup failed", error);
       setExportError(spotifyFailureMessage(error));
@@ -385,6 +481,9 @@ export default function ExportPage() {
         backingUp={backingUp()}
         progress={backupProgress()}
         error={exportError()}
+        backupFailures={backupFailures()}
+        backupDownloaded={backupDownloaded()}
+        onExportMissing={exportMissing}
       />
       <Loading fallback={<p class="text-sm uppercase tracking-widest text-[#5c5c5c]">LOADING_</p>}>
         <For each={playlistItems()}>
