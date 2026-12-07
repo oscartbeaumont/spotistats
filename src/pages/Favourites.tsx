@@ -86,7 +86,7 @@ function FavouriteRow(props: {
       data-shortcut-row
       onFocus={props.onFocus}
       onClick={props.onOpen}
-      class={`w-full flex items-center gap-4 py-3 text-left transition outline-none border-b-[3px] border-[#0a0a0a] ${
+      class={`w-full flex items-center gap-4 py-3 text-left transition outline-none border-b-[3px] border-[#0a0a0a] focus-visible:outline-[3px] outline-[#1DB954] outline-offset-[-3px] ${
         props.selected ? "bg-[#0a0a0a] pl-2 text-[#f0ede8]" : ""
       }`}
     >
@@ -631,9 +631,12 @@ export function FavouritesPage(props: { kind: "tracks" | "albums" }) {
     );
 
     setRawSelected(next);
-    document
-      .getElementById(`favourite-${next}`)
-      ?.scrollIntoView({ block: "nearest" });
+    // Move real keyboard focus with the highlight so the next key, and
+    // assistive technology, act on the row the user sees selected.
+    const row = document.getElementById(`favourite-${next}`);
+
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: "nearest" });
   };
 
   registerFavouritesShortcuts({

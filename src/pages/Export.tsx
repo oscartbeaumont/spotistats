@@ -113,12 +113,13 @@ function PlaylistRow(props: {
         {props.selected ? "✓" : ""}
       </button>
       <button
+        id={`playlist-${props.index}-open`}
         type="button"
         data-shortcut-row
         onFocus={props.onFocus}
         onClick={props.onExport}
         disabled={props.backingUp}
-        class="flex min-w-0 flex-1 items-center gap-4 text-left outline-none disabled:opacity-60"
+        class="flex min-w-0 flex-1 items-center gap-4 text-left outline-none focus-visible:outline-[3px] outline-[#1DB954] outline-offset-[-3px] disabled:opacity-60"
       >
         <CoverImage
           src={props.playlist.images?.[0]?.url}
@@ -342,9 +343,12 @@ export default function ExportPage() {
     );
 
     setFocusedIndex(next);
-    document
-      .getElementById(`playlist-${next}`)
-      ?.scrollIntoView({ block: "nearest" });
+    // Move real keyboard focus with the highlight so the next key, and
+    // assistive technology, act on the row the user sees selected.
+    const row = document.getElementById(`playlist-${next}-open`);
+
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: "nearest" });
   }
 
   createShortcut(["j"], () => moveFocus(1));
