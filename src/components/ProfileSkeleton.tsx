@@ -75,7 +75,7 @@ export function ProfileSkeleton() {
   return (
     <main class="app-main flex-1 p-8 md:p-16">
       <div class="space-y-8">
-        <div class="grid gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)] xl:items-start">
+        <div class="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)] xl:items-start">
           <ProfileHeaderSkeleton />
           <aside class="order-2 xl:col-start-2 xl:row-span-2 xl:row-start-1">
             <StatsRailSkeleton />

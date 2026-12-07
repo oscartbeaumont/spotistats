@@ -1,20 +1,22 @@
-import { For, Show } from "solid-js";
+import { For, onSettled, Show } from "solid-js";
 
 import {
   activeExportCount,
   clearFinishedExports,
   exportJobs,
+  restoreInterruptedExports,
+  type ExportJob,
 } from "~/client/exportStore";
 
 /** The progress line under each job. */
-const label = (status: string, progress: number) => {
-  if (status === "queued") return "Queued";
+const label = (job: ExportJob) => {
+  if (job.status === "queued") return "Queued";
 
-  if (status === "running") return `${Math.round(progress * 100)}%`;
+  if (job.status === "running") return `${Math.round(job.progress * 100)}%`;
 
-  if (status === "done") return "Done";
+  if (job.status === "done") return "Done";
 
-  return "Failed";
+  return job.error ?? "Failed";
 };
 
 /**
@@ -24,6 +26,10 @@ const label = (status: string, progress: number) => {
  * the user navigates and the export keeps running.
  */
 export function ExportProgress() {
+  // A reload drops the in-memory queue. The store kept the names of the jobs
+  // still running, so the panel can say what the reload interrupted.
+  onSettled(() => restoreInterruptedExports());
+
   return (
     <Show when={exportJobs().length > 0}>
       <aside
@@ -60,7 +66,7 @@ export function ExportProgress() {
                   />
                 </div>
                 <p class="mt-0.5 text-[0.55rem] uppercase tracking-widest text-[#5c5c5c]">
-                  {label(job.status, job.progress)}
+                  {label(job)}
                 </p>
               </div>
             )}

@@ -10,22 +10,36 @@ import {
   Show,
   untrack,
 } from "solid-js";
+import { useSearchParams } from "@solidjs/router";
+import type { JSX } from "@solidjs/web";
 
 import { accountApi } from "~/client/api";
-import { capture, captureError, identifyUser } from "~/client/analytics";
+import {
+  capture,
+  captureError,
+  identifyUser,
+  isSessionExpiredError,
+} from "~/client/analytics";
 import {
   getCurrentlyPlaying,
   getProfile,
   runSpotify,
+  spotifyFailureMessage,
   type SpotifyItem,
   type SpotifyProfile,
 } from "~/client/spotify";
 import { setAuthStore } from "~/client/storage";
+import { CoverImage } from "~/components/CoverImage";
 import { ListeningInsights } from "~/components/ListeningInsights";
+import {
+  WeekHistory,
+  WeekNavigator,
+} from "~/components/WeeklyInsightsControls";
 import {
   ProfileHeaderSkeleton,
   StatsRailSkeleton,
 } from "~/components/ProfileSkeleton";
+import { RefreshFailure } from "~/components/RefreshFailure";
 import { StatsWelcome } from "~/components/StatsWelcome";
 import { errorMessage } from "~/lib/errors";
 import { formatDate } from "~/lib/format";
@@ -47,32 +61,51 @@ import type {
   InsightsRange,
   ListeningInsights as ListeningInsightsData,
   TrackingStatus,
+  WeeklyInsights,
 } from "~/api";
+import {
+  createWeeklyDashboard,
+  type WeeklyParamsSetter,
+} from "~/client/weeklyDashboard";
 
 type ProfileUser = typeof SpotifyProfile.Type;
+type OverviewRange = InsightsRange | "weekly";
 
-const fetchStatus = async (): Promise<TrackingStatus> => {
+/** Why the Spotify profile could not be read. */
+interface ProfileFailure {
+  message: string;
+  /** A revoked session needs a fresh login, not another request. */
+  sessionExpired: boolean;
+}
+
+type ProfileResult =
+  | { user: ProfileUser; error: null }
+  | { user: null; error: ProfileFailure };
+
+/**
+ * One status poll: either the account's state or why it could not be read.
+ *
+ * A failure is not a disabled account. The two used to collapse into the same
+ * fabricated status, which told users their sync was off and offered a
+ * reconnect whenever the status service was down.
+ */
+interface StatsState {
+  status: TrackingStatus | null;
+  error: string | null;
+}
+
+const fetchStatus = async (): Promise<StatsState> => {
   try {
-    return await accountApi.status();
+    return { status: await accountApi.status(), error: null };
   } catch (error) {
-    return {
-      enabled: false,
-      consentedAt: null,
-      authorizationExpiresAt: null,
-      lastReadAt: null,
-      disabledAt: null,
-      lastPlayedAtMs: null,
-      lastSuccessAt: null,
-      lastError: errorMessage(error),
-      listenCount: 0,
-      recent: [],
-    };
+    return { status: null, error: errorMessage(error) };
   }
 };
 
 interface InsightsState {
   data: ListeningInsightsData | null;
   error: string | null;
+  weekly: WeeklyInsights | null;
 }
 
 const localDateStart = (value: string) => {
@@ -92,24 +125,25 @@ const fetchInsights = async (query: InsightsQuery): Promise<InsightsState> => {
     return {
       data: await accountApi.insights(query),
       error: null,
+      weekly: null,
     };
   } catch (error) {
-    return { data: null, error: errorMessage(error) };
+    return { data: null, error: errorMessage(error), weekly: null };
   }
 };
 
 function ProfileHeader(props: { user: ProfileUser }) {
   return (
     <header class="content-fade-in order-1 border-b-4 border-[#0a0a0a] pb-6 xl:col-start-1 xl:row-start-1">
-      <div class="flex flex-wrap items-start gap-5">
+      <div class="profile-header-row flex flex-wrap items-start gap-5">
         <a
           href={externalHref(props.user.external_urls.spotify)}
           target="_blank"
           rel="noopener"
           class="shrink-0"
         >
-          <img
-            src={props.user.images?.[0]?.url ?? "/assets/placeholder.svg"}
+          <CoverImage
+            src={props.user.images?.[0]?.url}
             alt={props.user.display_name ?? "Profile"}
             class="h-24 w-24 border-4 border-[#0a0a0a] object-cover md:h-28 md:w-28"
           />
@@ -118,7 +152,7 @@ function ProfileHeader(props: { user: ProfileUser }) {
           <div class="mb-1 text-[0.65rem] uppercase tracking-[0.25em] text-[#5c5c5c]">
             Your profile
           </div>
-          <h1 class="text-4xl font-black uppercase leading-none tracking-tighter md:text-5xl">
+          <h1 class="text-4xl font-black uppercase leading-none tracking-tighter [overflow-wrap:anywhere] md:text-5xl">
             {props.user.display_name ?? props.user.id}
           </h1>
           <p class="mt-2 truncate text-xs uppercase tracking-widest text-[#666]">
@@ -154,6 +188,49 @@ function ProfileHeader(props: { user: ProfileUser }) {
   );
 }
 
+/** The header's failure state: Spotify did not return the profile. */
+function ProfileHeaderError(props: {
+  message: string;
+  sessionExpired: boolean;
+  onRetry: () => void;
+}) {
+  return (
+    <header class="content-fade-in order-1 border-b-4 border-[#0a0a0a] pb-6 xl:col-start-1 xl:row-start-1">
+      <div role="alert" class="border-4 border-red-800 p-5">
+        <div class="mb-1 text-[0.65rem] uppercase tracking-[0.25em] text-red-700">
+          Your profile
+        </div>
+        <h1 class="text-2xl font-black uppercase leading-none tracking-tighter [overflow-wrap:anywhere] md:text-4xl">
+          Couldn't load your Spotify profile
+        </h1>
+        <p class="mt-3 text-sm leading-7 text-[#555] [overflow-wrap:anywhere]">
+          {props.message}
+        </p>
+        <Show
+          when={props.sessionExpired}
+          fallback={
+            <button
+              type="button"
+              onClick={props.onRetry}
+              class="mt-4 border-4 border-[#0a0a0a] px-6 py-3 text-sm font-black uppercase tracking-wide transition hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
+            >
+              Retry
+            </button>
+          }
+        >
+          <a
+            href="/login"
+            rel="external"
+            class="mt-4 inline-block border-4 border-[#0a0a0a] bg-[#0a0a0a] px-6 py-3 text-sm font-black uppercase tracking-wide text-[#f0ede8] transition hover:bg-[#1DB954] hover:text-black"
+          >
+            Log in again →
+          </a>
+        </Show>
+      </div>
+    </header>
+  );
+}
+
 /** One row of the most-recently-listened list. */
 function RecentTrackRow(props: { item: TrackingStatus["recent"][number] }) {
   return (
@@ -169,8 +246,8 @@ function RecentTrackRow(props: { item: TrackingStatus["recent"][number] }) {
       }
       class="flex items-center gap-3 border-b-[3px] border-[#0a0a0a] py-3 text-left transition last:border-b-0 hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
     >
-      <img
-        src={props.item.imageUrl ?? "/assets/placeholder.svg"}
+      <CoverImage
+        src={props.item.imageUrl}
         alt={props.item.name}
         class="h-9 w-9 shrink-0 border-2 border-[#0a0a0a] object-cover"
       />
@@ -192,6 +269,7 @@ function RecentTrackRow(props: { item: TrackingStatus["recent"][number] }) {
 /** The "recently listened" card, including its off and empty states. */
 function RecentListensCard(props: {
   status: TrackingStatus;
+  refreshError: string | null;
   refreshing: boolean;
   onRefresh: () => void;
 }) {
@@ -218,6 +296,7 @@ function RecentListensCard(props: {
           {props.refreshing ? "Queued_" : "Refresh (R)"}
         </button>
       </div>
+      <RefreshFailure message={props.refreshError} />
       <Show
         when={props.status.enabled}
         fallback={
@@ -264,7 +343,10 @@ function RecentListensCard(props: {
 }
 
 /** The sync on/off state, last-sync times and the error line. */
-function SyncStatusCard(props: { status: TrackingStatus }) {
+function SyncStatusCard(props: {
+  status: TrackingStatus;
+  statusError: string | null;
+}) {
   return (
     <section class="border-4 border-[#0a0a0a] p-5">
       <div class="mb-3 flex items-center justify-between gap-3">
@@ -315,6 +397,13 @@ function SyncStatusCard(props: { status: TrackingStatus }) {
           <p class="mt-3 text-[0.65rem] leading-5 text-red-700">{error()}</p>
         )}
       </Show>
+      <Show when={props.statusError}>
+        {(error) => (
+          <p class="mt-3 text-[0.65rem] leading-5 text-red-700">
+            Couldn't refresh status: {error()}
+          </p>
+        )}
+      </Show>
       <a
         href="/account"
         class="mt-3 inline-block text-[0.65rem] font-black uppercase tracking-widest underline"
@@ -327,6 +416,8 @@ function SyncStatusCard(props: { status: TrackingStatus }) {
 
 function StatsRail(props: {
   status: TrackingStatus;
+  statusError: string | null;
+  refreshError: string | null;
   refreshing: boolean;
   onRefresh: () => void;
 }) {
@@ -334,10 +425,45 @@ function StatsRail(props: {
     <div class="content-fade-in space-y-4 xl:sticky xl:top-24">
       <RecentListensCard
         status={props.status}
+        refreshError={props.refreshError}
         refreshing={props.refreshing}
         onRefresh={props.onRefresh}
       />
-      <SyncStatusCard status={props.status} />
+      <SyncStatusCard status={props.status} statusError={props.statusError} />
+    </div>
+  );
+}
+
+/**
+ * The rail when no status has ever arrived and the request failed.
+ *
+ * This is not "off": the account may well be enabled, the status service just
+ * could not say. A retry re-polls rather than asking for a reconnect.
+ */
+function StatsStatusUnavailable(props: {
+  message: string;
+  onRetry: () => void;
+}) {
+  return (
+    <div class="content-fade-in space-y-4 xl:sticky xl:top-24">
+      <section role="alert" class="border-4 border-red-800 p-5">
+        <div class="mb-2 text-xs uppercase tracking-[0.2em] text-red-700">
+          Stats status
+        </div>
+        <p class="text-xs font-black uppercase tracking-tight">
+          Stats status unavailable
+        </p>
+        <p class="mt-2 [overflow-wrap:anywhere] text-xs leading-6 text-[#555]">
+          {props.message}
+        </p>
+        <button
+          type="button"
+          onClick={props.onRetry}
+          class="mt-3 border-[3px] border-[#0a0a0a] px-3 py-2 text-[0.6rem] font-black uppercase tracking-widest transition hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
+        >
+          Retry
+        </button>
+      </section>
     </div>
   );
 }
@@ -351,11 +477,12 @@ const rangeOptions: ReadonlyArray<{ value: InsightsRange; label: string }> = [
 ];
 
 function InsightsRangeControl(props: {
-  value: InsightsRange;
+  value: OverviewRange;
   fromDate: string;
   toDate: string;
   updating: boolean;
-  onChange: (value: InsightsRange) => void;
+  weeklyEnabled: boolean;
+  onChange: (value: OverviewRange) => void;
   onFromChange: (value: string) => void;
   onToChange: (value: string) => void;
 }) {
@@ -364,6 +491,20 @@ function InsightsRangeControl(props: {
       <span class="mr-1 text-[0.6rem] font-black uppercase tracking-[0.2em] text-[#5c5c5c]">
         Range
       </span>
+      <Show when={props.weeklyEnabled}>
+        <button
+          type="button"
+          aria-pressed={props.value === "weekly" ? "true" : "false"}
+          onClick={() => props.onChange("weekly")}
+          class={`border-[3px] border-[#0a0a0a] px-2.5 py-1 text-[0.6rem] font-black uppercase tracking-widest transition ${
+            props.value === "weekly"
+              ? "bg-[#0a0a0a] text-[#f0ede8]"
+              : "hover:bg-[#1DB954] hover:text-black"
+          }`}
+        >
+          WEEK
+        </button>
+      </Show>
       <For each={rangeOptions}>
         {(option) => (
           <button
@@ -415,10 +556,32 @@ function InsightsRangeControl(props: {
 function createInsightsDashboard(props: {
   timezone: number;
   statsNow: () => TrackingStatus | null;
+  week: () => string | undefined;
+  page: () => string | undefined;
+  setParams: WeeklyParamsSetter;
 }) {
   const [insightsTick, setInsightsTick] = createSignal(0);
   const [preview, setPreview] = createSignal<ListeningInsightsData | null>(null);
   const [range, setRange] = createSignal<InsightsRange>("all");
+  const weeklyRequested = createMemo(
+    () => props.week() !== undefined || props.page() !== undefined,
+  );
+  const effectiveRange = createMemo<OverviewRange>(() => {
+    // Unknown is not enabled: without a status the weekly endpoints cannot be
+    // known to work, so stay on the plain insights range.
+    if (!weeklyRequested() || props.statsNow()?.enabled !== true) return range();
+
+    return "weekly";
+  });
+  const weekly = createWeeklyDashboard({
+    timezone: props.timezone,
+    enabled: () => props.statsNow()?.enabled === true,
+    active: () =>
+      effectiveRange() === "weekly" && props.statsNow()?.enabled === true,
+    week: props.week,
+    page: props.page,
+    setParams: props.setParams,
+  });
 
   const [fromDate, setFromDate] = createSignal(
     localDay(Date.now() - 29 * DAY_MS, props.timezone),
@@ -428,7 +591,9 @@ function createInsightsDashboard(props: {
 
   const insights = createMemo(() => {
     insightsTick();
-    const selected = range();
+    const selected = effectiveRange();
+
+    if (selected === "weekly") return Promise.resolve(null);
 
     return fetchInsights({
       tzOffset: props.timezone,
@@ -447,6 +612,10 @@ function createInsightsDashboard(props: {
   };
 
   const insightsPending = () => {
+    if (effectiveRange() === "weekly") {
+      return props.statsNow()?.enabled !== true || weekly.detailPending();
+    }
+
     try {
       return isPending(insights);
     } catch {
@@ -455,13 +624,24 @@ function createInsightsDashboard(props: {
   };
 
   const readyInsights = () => {
-    const state = insightsNow();
     const status = props.statsNow();
+    if (!status) return null;
 
-    return state && status ? { state, status } : null;
+    const state =
+      effectiveRange() === "weekly" ? weekly.detail() : insightsNow();
+
+    return state ? { state, status } : null;
   };
 
-  const reloadInsights = () => setInsightsTick((value) => value + 1);
+  const reloadInsights = () => {
+    if (effectiveRange() === "weekly") {
+      weekly.reload();
+
+      return;
+    }
+
+    setInsightsTick((value) => value + 1);
+  };
 
   const showPreview = () => {
     setPreview(createPreviewInsights());
@@ -473,8 +653,20 @@ function createInsightsDashboard(props: {
     capture("insights_preview_exited", {});
   };
 
-  const changeRange = (next: InsightsRange) => {
-    setRange(next);
+  const changeRange = (next: OverviewRange) => {
+    if (next === "weekly" && props.statsNow()?.enabled !== true) return;
+
+    if (next !== "weekly") setRange(next);
+
+    if (next === "weekly") {
+      props.setParams(
+        { week: weekly.selectedWeek(), page: weekly.historyPage() },
+        { scroll: false },
+      );
+    } else if (weeklyRequested()) {
+      props.setParams({ week: null, page: null }, { scroll: false });
+    }
+
     capture("insights_range_changed", { range: next });
   };
 
@@ -491,6 +683,8 @@ function createInsightsDashboard(props: {
   };
 
   const rangeLabel = () => {
+    if (effectiveRange() === "weekly") return weekly.rangeLabel();
+
     switch (range()) {
       case "week":
         return "Last 7 days";
@@ -509,7 +703,8 @@ function createInsightsDashboard(props: {
 
   return {
     preview,
-    range,
+    range: effectiveRange,
+    weekly,
     fromDate,
     toDate,
     insightsPending,
@@ -531,13 +726,12 @@ function NowPlayingCard(props: { track: SpotifyItem }) {
       href={externalHref(props.track.external_urls.spotify)}
       target="_blank"
       rel="noopener"
-      class="content-fade-in group flex items-center gap-4 border-4 border-[#0a0a0a] bg-[#1DB954] p-4 text-[#0a0a0a] shadow-[8px_8px_0_#0a0a0a] transition hover:-translate-y-0.5 hover:shadow-[10px_10px_0_#0a0a0a]"
+      class="now-playing-card content-fade-in group flex items-center gap-4 border-4 border-[#0a0a0a] bg-[#1DB954] p-4 text-[#0a0a0a] shadow-[8px_8px_0_#0a0a0a] transition hover:-translate-y-0.5 hover:shadow-[10px_10px_0_#0a0a0a]"
     >
-      <img
+      <CoverImage
         src={
           firstImageUrl(props.track.album?.images) ??
-          firstImageUrl(props.track.images) ??
-          "/assets/placeholder.svg"
+          firstImageUrl(props.track.images)
         }
         alt={props.track.name}
         class="h-16 w-16 shrink-0 border-[3px] border-[#0a0a0a] object-cover"
@@ -566,8 +760,10 @@ function InsightsPanel(props: {
   preview: ListeningInsightsData | null;
   ready: { state: InsightsState; status: TrackingStatus } | null;
   rangeLabel: string;
+  refreshError: string | null;
   refreshing: boolean;
-  range: InsightsRange;
+  range: OverviewRange;
+  weekly: ReturnType<typeof createWeeklyDashboard>;
   fromDate: string;
   toDate: string;
   updating: boolean;
@@ -575,10 +771,48 @@ function InsightsPanel(props: {
   onPreview: () => void;
   onExitPreview: () => void;
   onRefresh: () => void;
-  onRangeChange: (value: InsightsRange) => void;
+  onRangeChange: (value: OverviewRange) => void;
   onFromChange: (value: string) => void;
   onToChange: (value: string) => void;
 }) {
+  const controls = () => (
+    <div class="space-y-4">
+      <InsightsRangeControl
+        value={props.range}
+        fromDate={props.fromDate}
+        toDate={props.toDate}
+        updating={props.updating}
+        weeklyEnabled={props.ready?.status.enabled === true}
+        onChange={props.onRangeChange}
+        onFromChange={props.onFromChange}
+        onToChange={props.onToChange}
+      />
+      <Show when={props.range === "weekly"}>
+        <WeekNavigator
+          selectedWeek={props.weekly.selectedWeek}
+          currentWeek={props.weekly.currentWeek()}
+          earliestWeek={props.weekly.earliestWeek()}
+          navigating={props.weekly.navigating()}
+          partial={props.weekly.detail()?.weekly?.isPartial}
+          onSelect={(week) => void props.weekly.selectWeek(week)}
+        />
+        <WeekHistory
+          weeks={props.weekly.history()?.weeks ?? []}
+          selectedWeek={props.weekly.selectedWeek}
+          page={props.weekly.historyPage()}
+          busy={
+            props.weekly.historyBusy() || props.weekly.navigating()
+          }
+          hasMore={props.weekly.history()?.hasMore ?? false}
+          error={props.weekly.historyError()}
+          onSelect={(week) => void props.weekly.selectWeek(week)}
+          onPageChange={(page) => void props.weekly.changePage(page)}
+          onRetry={props.weekly.reload}
+        />
+      </Show>
+    </div>
+  );
+
   return (
     <div class="order-3 min-w-0 xl:col-start-1 xl:row-start-2">
       <Show when={props.preview}>
@@ -594,9 +828,17 @@ function InsightsPanel(props: {
           </div>
         )}
       </Show>
+      <Show when={!props.preview && !props.ready && props.updating}>
+        <progress
+          aria-label="Loading listening insights"
+          class="h-3 w-full"
+        ></progress>
+      </Show>
       <Show when={!props.preview && props.ready}>
         {(ready) => (
-          <div class="content-fade-in">
+          <div
+            class={`content-fade-in${props.range === "weekly" ? " weekly-week" : ""}`}
+          >
             <Show
               when={ready().state.data}
               fallback={
@@ -607,6 +849,7 @@ function InsightsPanel(props: {
                   }
                   onRetry={props.onReload}
                   onPreview={props.onPreview}
+                  controls={controls()}
                 />
               }
             >
@@ -619,6 +862,7 @@ function InsightsPanel(props: {
                   fallback={
                     <InsightsGate
                       status={ready().status}
+                      refreshError={props.refreshError}
                       refreshing={props.refreshing}
                       onPreview={props.onPreview}
                       onRefresh={props.onRefresh}
@@ -629,17 +873,8 @@ function InsightsPanel(props: {
                     data={data()}
                     onReload={props.onReload}
                     rangeLabel={props.rangeLabel}
-                    controls={
-                      <InsightsRangeControl
-                        value={props.range}
-                        fromDate={props.fromDate}
-                        toDate={props.toDate}
-                        updating={props.updating}
-                        onChange={props.onRangeChange}
-                        onFromChange={props.onFromChange}
-                        onToChange={props.onToChange}
-                      />
-                    }
+                    range={props.range === "weekly" ? undefined : props.range}
+                    controls={controls()}
                   />
                 </Show>
               )}
@@ -659,12 +894,18 @@ function ProfileDashboard(props: {
   phase: WelcomePhase;
   listenCount: number;
   error: string | null;
+  insightsReady: boolean;
   playing: SpotifyItem | null;
   profile: ProfileUser | null;
+  profileError: ProfileFailure | null;
   stats: TrackingStatus | null;
+  statusError: string | null;
   insights: InsightsDashboard;
+  refreshError: string | null;
   refreshing: boolean;
   onRefresh: () => void;
+  onRetryStatus: () => void;
+  onRetryProfile: () => void;
   onDismiss: () => void;
 }) {
   return (
@@ -675,8 +916,11 @@ function ProfileDashboard(props: {
             phase={props.phase}
             listenCount={props.listenCount}
             error={props.error}
+            insightsReady={props.insightsReady}
+            refreshError={props.refreshError}
             refreshing={props.refreshing}
             onRefresh={props.onRefresh}
+            onRetryStatus={props.onRetryStatus}
             onDismiss={props.onDismiss}
           />
         </Show>
@@ -684,16 +928,49 @@ function ProfileDashboard(props: {
           {(track) => <NowPlayingCard track={track()} />}
         </Show>
 
-        <div class="grid gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)] xl:items-start">
-          <Show when={props.profile} fallback={<ProfileHeaderSkeleton />}>
+        <div class="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)] xl:items-start">
+          <Show
+            when={props.profile}
+            fallback={
+              <Show
+                when={props.profileError}
+                fallback={<ProfileHeaderSkeleton />}
+              >
+                {(failure) => (
+                  <ProfileHeaderError
+                    message={failure().message}
+                    sessionExpired={failure().sessionExpired}
+                    onRetry={props.onRetryProfile}
+                  />
+                )}
+              </Show>
+            }
+          >
             {(user) => <ProfileHeader user={user()} />}
           </Show>
 
           <aside class="order-2 xl:col-start-2 xl:row-span-2 xl:row-start-1">
-            <Show when={props.stats} fallback={<StatsRailSkeleton />}>
+            <Show
+              when={props.stats}
+              fallback={
+                <Show
+                  when={props.statusError}
+                  fallback={<StatsRailSkeleton />}
+                >
+                  {(message) => (
+                    <StatsStatusUnavailable
+                      message={message()}
+                      onRetry={props.onRetryStatus}
+                    />
+                  )}
+                </Show>
+              }
+            >
               {(status) => (
                 <StatsRail
                   status={status()}
+                  statusError={props.statusError}
+                  refreshError={props.refreshError}
                   refreshing={props.refreshing}
                   onRefresh={props.onRefresh}
                 />
@@ -705,8 +982,10 @@ function ProfileDashboard(props: {
             preview={props.insights.preview()}
             ready={props.insights.readyInsights()}
             rangeLabel={props.insights.rangeLabel()}
+            refreshError={props.refreshError}
             refreshing={props.refreshing}
             range={props.insights.range()}
+            weekly={props.insights.weekly}
             fromDate={props.insights.fromDate()}
             toDate={props.insights.toDate()}
             updating={props.insights.insightsPending()}
@@ -731,6 +1010,8 @@ function useProfileEffects(options: {
   welcome: () => boolean;
   phase: () => string;
   statsNow: () => TrackingStatus | null;
+  polls: () => number;
+  pollLimit: number;
   setPolls: (update: (value: number) => number) => void;
   setTick: (update: (value: number) => number) => void;
   reloadInsights: () => void;
@@ -789,8 +1070,14 @@ function useProfileEffects(options: {
 
       const interval = setInterval(() => {
         const current = options.phase();
+        const waiting =
+          current === "connecting" ||
+          current === "syncing" ||
+          current === "unavailable";
 
-        if (current !== "connecting" && current !== "syncing") {
+        // An unavailable status service is worth re-polling, but the fast
+        // cadence must not outlive the same budget the phases share.
+        if (!waiting || options.polls() >= options.pollLimit) {
           clearInterval(interval);
 
           return;
@@ -852,8 +1139,10 @@ function statsCallbackConnected(): boolean {
 const firstSyncLimit = 40;
 
 export default function ProfilePage() {
+  const [params, setParams] = useSearchParams<{ week?: string; page?: string }>();
   const [tick, setTick] = createSignal(0);
   const [refreshing, setRefreshing] = createSignal(false);
+  const [refreshError, setRefreshError] = createSignal<string | null>(null);
 
   const connected = statsCallbackConnected();
 
@@ -861,7 +1150,25 @@ export default function ProfilePage() {
   const [polls, setPolls] = createSignal(0);
   const timezone = browserTimezoneOffset();
 
-  const profile = createMemo(() => runSpotify(getProfile()));
+  const [profileAttempt, setProfileAttempt] = createSignal(0);
+
+  // A failed profile request used to reject into the boundary, leaving the
+  // header a skeleton forever. Catch it into a result the header can explain
+  // and retry.
+  const profile = createMemo(() => {
+    profileAttempt();
+
+    return runSpotify(getProfile()).then(
+      (user): ProfileResult => ({ user, error: null }),
+      (error: unknown): ProfileResult => ({
+        user: null,
+        error: {
+          message: spotifyFailureMessage(error),
+          sessionExpired: isSessionExpiredError(error),
+        },
+      }),
+    );
+  });
 
   const stats = createMemo(() => {
     tick();
@@ -879,7 +1186,7 @@ export default function ProfilePage() {
   // 10-second refresh does not tear down and re-mount the dashboard (which can
   // leave a `<Show>` child reading its narrowed accessor after it unmounts).
   // It only throws before the first value arrives, which is the skeleton case.
-  const profileNow = () => {
+  const profileResult = () => {
     try {
       return latest(profile) ?? null;
     } catch {
@@ -887,17 +1194,37 @@ export default function ProfilePage() {
     }
   };
 
-  const statsNow = () => {
+  const profileNow = () => profileResult()?.user ?? null;
+  const profileError = () => profileResult()?.error ?? null;
+
+  // A failed status poll is not an answer about the account: the status
+  // service may be down while sync itself is fine. Keep the last status that
+  // did arrive and carry the failure separately (stale-while-error).
+  let lastStatus: TrackingStatus | null = null;
+
+  const statsState = createMemo<StatsState>(() => {
+    let state: StatsState;
+
     try {
-      return latest(stats) ?? null;
+      state = latest(stats);
     } catch {
-      return null;
+      return { status: null, error: null };
     }
-  };
+
+    if (state.status !== null) {
+      lastStatus = state.status;
+    }
+
+    return { status: lastStatus, error: state.error };
+  });
+
+  const statsNow = () => statsState().status;
+  const statusError = () => statsState().error;
 
   const phase = createMemo(() =>
     welcomePhase({
       seenStatus: statsNow() !== null,
+      statusError: statusError(),
       listenCount: statsNow()?.listenCount ?? 0,
       lastSuccessAt: statsNow()?.lastSuccessAt ?? null,
       lastError: statsNow()?.lastError ?? null,
@@ -935,7 +1262,13 @@ export default function ProfilePage() {
     }
   };
 
-  const insights = createInsightsDashboard({ timezone, statsNow });
+  const insights = createInsightsDashboard({
+    timezone,
+    statsNow,
+    week: () => params.week,
+    page: () => params.page,
+    setParams,
+  });
 
   const queueRefresh = action(function* () {
     yield accountApi.refresh();
@@ -944,8 +1277,11 @@ export default function ProfilePage() {
   });
 
   const refreshStats = async () => {
-    if (refreshing() || !statsNow()?.enabled) return;
+    // Unknown is not disabled: without a status there is nothing to refresh
+    // yet, but the guard must not read "off" as the same thing.
+    if (refreshing() || statsNow()?.enabled !== true) return;
     setRefreshing(true);
+    setRefreshError(null);
 
     try {
       await queueRefresh();
@@ -953,6 +1289,7 @@ export default function ProfilePage() {
     } catch (error) {
       // The button used to reject into the void, so a failed refresh was
       // silent. The next status poll shows the stored error; report this one.
+      setRefreshError(errorMessage(error));
       console.error("Stats refresh failed", error);
       captureError(error);
     } finally {
@@ -960,12 +1297,18 @@ export default function ProfilePage() {
     }
   };
 
+  // The status failure is not something a sync refresh can fix: ask the
+  // status endpoint again instead of queueing work against an unknown account.
+  const retryStatus = () => setTick((value) => value + 1);
+
   useProfileEffects({
     profileNow,
     connected,
     welcome,
     phase,
     statsNow,
+    polls,
+    pollLimit: firstSyncLimit,
     setPolls,
     setTick,
     reloadInsights: insights.reloadInsights,
@@ -983,12 +1326,20 @@ export default function ProfilePage() {
       phase={phase()}
       listenCount={statsNow()?.listenCount ?? 0}
       error={statsNow()?.lastError ?? null}
+      insightsReady={
+        insights.preview() !== null || insights.readyInsights() !== null
+      }
       playing={playingNow()?.is_playing ? (playingNow()?.item ?? null) : null}
       profile={profileNow()}
+      profileError={profileError()}
       stats={stableStats()}
+      statusError={statusError()}
       insights={insights}
+      refreshError={refreshError()}
       refreshing={refreshing()}
       onRefresh={() => void refreshStats()}
+      onRetryStatus={retryStatus}
+      onRetryProfile={() => setProfileAttempt((value) => value + 1)}
       onDismiss={() => setWelcome(false)}
     />
   );
@@ -997,7 +1348,7 @@ export default function ProfilePage() {
 /** The three things listening insights will show. */
 function InsightsFeatureGrid() {
   return (
-    <div class="mt-6 grid gap-3 sm:grid-cols-3">
+    <div class="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
       <div class="border-[3px] border-[#0a0a0a] p-4">
         <p class="text-xs font-black uppercase tracking-widest">
           Top artists & tracks
@@ -1024,6 +1375,7 @@ function InsightsFeatureGrid() {
 
 function InsightsGate(props: {
   status: TrackingStatus;
+  refreshError: string | null;
   refreshing: boolean;
   onPreview: () => void;
   onRefresh: () => void;
@@ -1084,6 +1436,7 @@ function InsightsGate(props: {
           Preview with sample data →
         </button>
       </div>
+      <RefreshFailure message={props.refreshError} />
     </section>
   );
 }
@@ -1092,6 +1445,7 @@ function InsightsUnavailable(props: {
   message: string;
   onRetry: () => void;
   onPreview: () => void;
+  controls?: JSX.Element;
 }) {
   return (
     <section
@@ -1105,6 +1459,7 @@ function InsightsUnavailable(props: {
         Could not load your insights
       </h2>
       <p class="mt-3 max-w-2xl text-sm leading-7 text-[#555]">{props.message}</p>
+      <Show when={props.controls}>{(controls) => <div class="mt-6">{controls()}</div>}</Show>
       <div class="mt-5 flex flex-wrap gap-3">
         <button
           type="button"

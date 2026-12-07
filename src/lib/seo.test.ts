@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   canonicalUrl,
   isContentPath,
+  isNotFoundPath,
   isPublicPath,
   titleForPath,
 } from "./seo";
@@ -13,6 +14,12 @@ describe("public route helpers", () => {
     expect(isPublicPath("/login")).toBe(true);
     expect(isPublicPath("/privacy")).toBe(true);
     expect(isPublicPath("/security")).toBe(true);
+  });
+
+  it("recognises paths with no route", () => {
+    expect(isNotFoundPath("/this-page-does-not-exist")).toBe(true);
+    expect(isNotFoundPath("/favourites/albums")).toBe(false);
+    expect(isNotFoundPath("/")).toBe(false);
   });
 
   it("keeps the authenticated app private", () => {

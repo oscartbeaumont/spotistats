@@ -1,18 +1,37 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ExportDependencies } from "./exportStore";
+import { playlistArchiveName } from "~/lib/download";
 
 const deps = {
   buildPlaylistCsv: vi.fn(),
   downloadTextFile: vi.fn(),
-  safeFileName: (name: string) => name,
+  playlistArchiveName,
 } satisfies ExportDependencies;
 
 import {
+  activeExportsStorageKey,
   clearFinishedExports,
   exportJobs,
+  interruptedExportMessage,
+  persistActiveExports,
+  readInterruptedExports,
   startPlaylistExports,
 } from "./exportStore";
+
+function memoryStorage() {
+  const values = new Map<string, string>();
+
+  return {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      values.set(key, value);
+    },
+    removeItem: (key: string) => {
+      values.delete(key);
+    },
+  };
+}
 
 const flush = () =>
   new Promise((resolve) => {
@@ -74,6 +93,107 @@ describe("export store", () => {
     const [job] = exportJobs();
     expect(job?.status).toBe("error");
     expect(job?.error).toContain("rate limited");
+  });
+
+  it("disambiguates playlist names that sanitise to one file name", async () => {
+    deps.buildPlaylistCsv.mockResolvedValue({ csv: "csv", trackCount: 1 });
+    startPlaylistExports(
+      [
+        { id: "slash", name: "A/B" },
+        { id: "colon", name: "A:B" },
+      ],
+      deps,
+    );
+    await flush();
+    await flush();
+    const names = (deps.downloadTextFile.mock.calls as unknown[][]).map(
+      ([name]) => name,
+    );
+
+    expect(names).toEqual([
+      "A_B.csv",
+      "A_B (2).csv",
+    ]);
+
+    // Re-exporting the same playlist keeps its earlier name instead of
+    // drifting to the next suffix.
+    startPlaylistExports([{ id: "slash", name: "A/B" }], deps);
+    await flush();
+    await flush();
+    expect(deps.downloadTextFile).toHaveBeenLastCalledWith("A_B.csv", "csv");
+  });
+
+  it("stores only the jobs a reload would interrupt", () => {
+    const storage = memoryStorage();
+
+    persistActiveExports(
+      [
+        { id: "p1", name: "Running", status: "running", progress: 0.5, error: null },
+        { id: "p2", name: "Finished", status: "done", progress: 1, error: null },
+      ],
+      storage,
+    );
+
+    expect(storage.getItem(activeExportsStorageKey)).toBe(
+      JSON.stringify([{ id: "p1", name: "Running" }]),
+    );
+  });
+
+  it("clears the stored jobs once nothing is in flight", () => {
+    const storage = memoryStorage();
+
+    storage.setItem(activeExportsStorageKey, JSON.stringify([{ id: "p1", name: "X" }]));
+    persistActiveExports(
+      [{ id: "p1", name: "X", status: "done", progress: 1, error: null }],
+      storage,
+    );
+
+    expect(storage.getItem(activeExportsStorageKey)).toBeNull();
+  });
+
+  it("restores interrupted jobs as failures and clears the entry", () => {
+    const storage = memoryStorage();
+
+    storage.setItem(
+      activeExportsStorageKey,
+      JSON.stringify([{ id: "p1", name: "Running" }]),
+    );
+
+    expect(readInterruptedExports(storage)).toEqual([
+      {
+        id: "p1",
+        name: "Running",
+        status: "error",
+        progress: 0,
+        error: interruptedExportMessage,
+      },
+    ]);
+    expect(storage.getItem(activeExportsStorageKey)).toBeNull();
+  });
+
+  it("ignores storage it cannot read", () => {
+    const broken = {
+      getItem: () => {
+        throw new Error("denied");
+      },
+      setItem: () => {
+        throw new Error("denied");
+      },
+      removeItem: () => {
+        throw new Error("denied");
+      },
+    };
+
+    expect(readInterruptedExports(broken)).toEqual([]);
+    expect(() => persistActiveExports([], broken)).not.toThrow();
+  });
+
+  it("ignores a malformed stored entry", () => {
+    const storage = memoryStorage();
+
+    storage.setItem(activeExportsStorageKey, "{not json");
+
+    expect(readInterruptedExports(storage)).toEqual([]);
   });
 
   it("drops finished jobs on clear", async () => {

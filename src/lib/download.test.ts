@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { csvCell, safeFileName } from "./download";
+import { csvCell, missingPlaylistsReport, safeFileName } from "./download";
 
 describe("csvCell", () => {
   it("leaves ordinary values alone", () => {
@@ -22,6 +22,19 @@ describe("csvCell", () => {
     expect(csvCell("+1+1")).toBe("'+1+1");
     expect(csvCell("-1+1")).toBe("'-1+1");
     expect(csvCell("@SUM(A1)")).toBe("'@SUM(A1)");
+  });
+});
+
+describe("missingPlaylistsReport", () => {
+  it("lists each skipped playlist with its reason", () => {
+    expect(
+      missingPlaylistsReport([
+        { name: "Focus", reason: "Spotistats: 400" },
+        { name: "A/B", reason: "Spotify is rate limiting this account." },
+      ]),
+    ).toBe(
+      "Playlists missing from this backup:\n\nFocus — Spotistats: 400\nA/B — Spotify is rate limiting this account.\n",
+    );
   });
 });
 

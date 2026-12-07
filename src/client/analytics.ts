@@ -400,8 +400,8 @@ export interface AnalyticsEvents {
   /** A stored-listening export finished downloading. */
   listening_data_exported: { format: "json" | "csv" };
   playlist_exported: { kind: "liked_songs" | "playlist"; trackCount: number };
-  library_backed_up: { playlistCount: number };
-  insights_range_changed: { range: InsightsRange };
+  library_backed_up: { playlistCount: number; failedCount: number };
+  insights_range_changed: { range: InsightsRange | "weekly" };
   insights_preview_opened: NoProperties;
   insights_preview_exited: NoProperties;
   favourites_range_changed: { range: FavouritesRange };
@@ -412,7 +412,7 @@ export interface AnalyticsEvents {
    * condition the page can wait out, so it travels as an event rather than as
    * an exception that files an app issue.
    */
-  spotify_rate_limited: { surface: "favourites" };
+  spotify_rate_limited: { surface: "favourites" | "export" };
   /**
    * The browser could not reach Spotify: a dropped connection, failed DNS, a
    * VPN, or an extension blocking the request. Nothing answered, so the app

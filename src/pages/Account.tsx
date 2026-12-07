@@ -38,6 +38,9 @@ const statsFailureMessages = new Map<string, string>([
 function AccountNotices(props: {
   statsEnabled: boolean;
   statsDenied: boolean;
+  statsDisabled: boolean;
+  refreshError: string | null;
+  onRetryRefresh: () => void;
   actionError: string | null;
 }) {
   return (
@@ -58,6 +61,35 @@ function AccountNotices(props: {
             again whenever you are ready.
           </samp>
         </pre>
+      </Show>
+
+      <Show when={props.statsDisabled}>
+        <pre class="overflow-auto p-4 text-xs mb-6 border-4 border-[#0a0a0a] bg-[#1DB954] text-[#0a0a0a]">
+          <samp>Listening stats disabled.</samp>
+        </pre>
+      </Show>
+
+      {/* The mutation succeeded but the follow-up read did not. This is a
+          warning, not an action failure: the server state is what the user
+          asked for, and only the page is stale. */}
+      <Show when={props.refreshError}>
+        {(value) => (
+          <div
+            role="status"
+            class="mb-6 border-4 border-[#0a0a0a] bg-[#fff7c2] p-4 text-xs leading-6 text-[#3b3200]"
+          >
+            <p>
+              Stats were disabled, but the page couldn't refresh: {value()}
+            </p>
+            <button
+              type="button"
+              onClick={props.onRetryRefresh}
+              class="mt-3 font-black text-xs uppercase tracking-widest py-2 px-4 transition border-4 border-[#0a0a0a] hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
+            >
+              Retry
+            </button>
+          </div>
+        )}
       </Show>
 
       <Show when={props.actionError}>
@@ -292,35 +324,62 @@ function LegalLinks() {
 }
 
 /** The disable, delete and export actions, with their in-flight flags. */
-function createAccountActions(refreshStats: () => Promise<TrackingStatus>) {
+function createAccountActions(
+  queryStatus: () => TrackingStatus,
+  refreshStats: () => Promise<TrackingStatus>,
+) {
   const [disabling, setDisabling] = createSignal(false);
   const [deleting, setDeleting] = createSignal(false);
   const [exporting, setExporting] = createSignal<"json" | "csv" | null>(null);
   const [actionError, setActionError] = createSignal<string | null>(null);
+  const [statsDisabled, setStatsDisabled] = createSignal(false);
+  const [refreshError, setRefreshError] = createSignal<string | null>(null);
 
+  // The mutation response is already the new status. Show it until a read
+  // succeeds, so a failed follow-up refresh cannot roll the card back or
+  // reach the error boundary.
+  const [override, setOverride] = createSignal<TrackingStatus | null>(null);
+  const status = () => override() ?? queryStatus();
+
+  // The DELETE endpoints return the post-mutation status themselves, so the
+  // follow-up refresh is only a consistency check. Keep it out of the
+  // actions: a refresh failure must not fail the mutation.
   const runDisable = action(function* () {
-    yield accountApi.disable();
-    yield refreshStats();
+    yield accountApi.disable().then((next) => setOverride(next));
   });
 
   const runDelete = action(function* () {
-    yield accountApi.deleteData();
-    yield refreshStats();
+    yield accountApi.deleteData().then((next) => setOverride(next));
   });
+
+  const refreshStatus = async () => {
+    try {
+      await refreshStats();
+      setOverride(null);
+      setRefreshError(null);
+    } catch (error) {
+      setRefreshError(errorMessage(error));
+    }
+  };
 
   const disableStats = async () => {
     if (disabling()) return;
     setDisabling(true);
     setActionError(null);
+    setRefreshError(null);
 
     try {
       await runDisable();
+      setStatsDisabled(true);
       capture("stats_sync_disabled", {});
     } catch (error) {
       setActionError(errorMessage(error));
+      return;
     } finally {
       setDisabling(false);
     }
+
+    await refreshStatus();
   };
 
   const deleteAccountData = async () => {
@@ -336,6 +395,7 @@ function createAccountActions(refreshStats: () => Promise<TrackingStatus>) {
 
     setDeleting(true);
     setActionError(null);
+    setRefreshError(null);
 
     try {
       await runDelete();
@@ -345,9 +405,12 @@ function createAccountActions(refreshStats: () => Promise<TrackingStatus>) {
       capture("account_data_deleted", {});
     } catch (error) {
       setActionError(errorMessage(error));
+      return;
     } finally {
       setDeleting(false);
     }
+
+    await refreshStatus();
   };
 
   const exportListeningData = async (format: "json" | "csv") => {
@@ -377,9 +440,13 @@ function createAccountActions(refreshStats: () => Promise<TrackingStatus>) {
   };
 
   return {
+    status,
     disabling,
     deleting,
     exporting,
+    statsDisabled,
+    refreshError,
+    retryRefresh: refreshStatus,
     actionError,
     disableStats,
     deleteAccountData,
@@ -461,7 +528,7 @@ export default function AccountPage() {
     },
   );
 
-  const actions = createAccountActions(() => refresh(stats));
+  const actions = createAccountActions(stats, () => refresh(stats));
 
   createShortcut(
     ["Shift", "D"],
@@ -476,6 +543,9 @@ export default function AccountPage() {
       <AccountNotices
         statsEnabled={statsEnabled()}
         statsDenied={statsDenied()}
+        statsDisabled={actions.statsDisabled()}
+        refreshError={actions.refreshError()}
+        onRetryRefresh={() => void actions.retryRefresh()}
         actionError={actions.actionError()}
       />
 
@@ -483,7 +553,7 @@ export default function AccountPage() {
         <section class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(22rem,28rem)]">
           <div class="contents">
             <ListeningStatsCard
-              status={stats()}
+              status={actions.status()}
               disabling={actions.disabling()}
               onDisable={() => void actions.disableStats()}
             />

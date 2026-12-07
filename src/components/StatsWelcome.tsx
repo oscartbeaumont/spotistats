@@ -1,5 +1,7 @@
 import { For, Match, Show, Switch } from "solid-js";
 
+import { RefreshFailure } from "~/components/RefreshFailure";
+import { scrollBehavior } from "~/lib/motion";
 import { welcomeSteps, type WelcomePhase } from "~/lib/statsWelcome";
 
 /** The accent each step carries once the sync has reached it. */
@@ -49,6 +51,10 @@ const welcomeCopy: Record<
     title: "The first sync did not land",
     body: `Nothing has been stored yet.${error ? ` Spotify said: ${error}` : ""} Try again, and if it keeps failing, the account page explains why.`,
   }),
+  unavailable: () => ({
+    title: "Can't reach stats right now",
+    body: "The stats sync service did not answer, so there is no account state to read yet. It keeps retrying on its own, and you can ask again now.",
+  }),
 };
 
 /** The panel header, with the phase's headline and the dismiss control. */
@@ -77,11 +83,27 @@ function WelcomeHeader(props: { title: string; onDismiss: () => void }) {
   );
 }
 
+/**
+ * Scroll to the insights panel.
+ *
+ * The target only exists once the panel has rendered real or sample data, so a
+ * click while it is absent has nothing to scroll to and must not throw.
+ */
+function scrollToInsights() {
+  const target = document.getElementById("insights");
+
+  if (target) {
+    target.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
+  }
+}
+
 /** The links out of the panel: insights, a retry, and sync settings. */
 function WelcomeActions(props: {
   phase: WelcomePhase;
+  insightsReady: boolean;
   refreshing: boolean;
   onRefresh: () => void;
+  onRetryStatus: () => void;
 }) {
   const waiting = () =>
     props.phase === "empty" ||
@@ -89,19 +111,36 @@ function WelcomeActions(props: {
     props.phase === "failed";
 
   return (
-    <div class="mt-5 flex flex-wrap gap-3">
+    <div class="mt-5 flex flex-wrap items-center gap-3">
       <Show when={props.phase === "ready"}>
-        <button
-          type="button"
-          onClick={() =>
-            document
-              .getElementById("insights")
-              ?.scrollIntoView({ behavior: "smooth", block: "start" })
+        <Show
+          when={props.insightsReady}
+          fallback={
+            <button
+              type="button"
+              disabled
+              class="cursor-not-allowed border-4 border-[#0a0a0a] bg-[#0a0a0a] px-6 py-3 text-sm font-black uppercase tracking-wide text-[#1DB954] opacity-50"
+            >
+              Loading insights_
+            </button>
           }
-          class="border-4 border-[#0a0a0a] bg-[#0a0a0a] px-6 py-3 text-sm font-black uppercase tracking-wide text-[#1DB954] transition hover:bg-[#f0ede8] hover:text-[#0a0a0a]"
         >
-          See your insights ↓
-        </button>
+          <button
+            type="button"
+            onClick={scrollToInsights}
+            class="border-4 border-[#0a0a0a] bg-[#0a0a0a] px-6 py-3 text-sm font-black uppercase tracking-wide text-[#1DB954] transition hover:bg-[#f0ede8] hover:text-[#0a0a0a]"
+          >
+            See your insights ↓
+          </button>
+        </Show>
+        <Show when={!props.insightsReady}>
+          <span
+            aria-live="polite"
+            class="text-[0.65rem] font-black uppercase tracking-widest"
+          >
+            Insights are still loading
+          </span>
+        </Show>
       </Show>
       <Show when={waiting()}>
         <button
@@ -111,6 +150,15 @@ function WelcomeActions(props: {
           class="border-4 border-[#0a0a0a] px-6 py-3 text-sm font-black uppercase tracking-wide transition disabled:opacity-50 hover:bg-[#0a0a0a] hover:text-[#1DB954]"
         >
           {props.refreshing ? "Refreshing_" : "Refresh now"}
+        </button>
+      </Show>
+      <Show when={props.phase === "unavailable"}>
+        <button
+          type="button"
+          onClick={props.onRetryStatus}
+          class="border-4 border-[#0a0a0a] px-6 py-3 text-sm font-black uppercase tracking-wide transition hover:bg-[#0a0a0a] hover:text-[#1DB954]"
+        >
+          Try again
         </button>
       </Show>
       <a
@@ -136,8 +184,11 @@ export function StatsWelcome(props: {
   phase: WelcomePhase;
   listenCount: number;
   error: string | null;
+  insightsReady: boolean;
+  refreshError: string | null;
   refreshing: boolean;
   onRefresh: () => void;
+  onRetryStatus: () => void;
   onDismiss: () => void;
 }) {
   const copy = () =>
@@ -187,9 +238,13 @@ export function StatsWelcome(props: {
 
       <WelcomeActions
         phase={props.phase}
+        insightsReady={props.insightsReady}
         refreshing={props.refreshing}
         onRefresh={props.onRefresh}
+        onRetryStatus={props.onRetryStatus}
       />
+
+      <RefreshFailure message={props.refreshError} />
     </section>
   );
 }

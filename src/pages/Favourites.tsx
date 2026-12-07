@@ -23,8 +23,12 @@ import {
 } from "~/client/spotify";
 import { capture, captureError } from "~/client/analytics";
 import { authStore } from "~/client/storage";
+import { CoverImage } from "~/components/CoverImage";
+import { LoadFailure } from "~/components/LoadFailure";
 import { PageHeader } from "~/components/PageHeader";
 import { firstImageUrl } from "~/lib/images";
+import { isCurrentPage } from "~/lib/paging";
+import { withholdsSavedAlbums } from "~/lib/saveData";
 import { createShortcut } from "~/lib/shortcut";
 import { externalHref, spotifyUri } from "~/lib/url";
 
@@ -37,9 +41,13 @@ interface Page {
   items: readonly SpotifyItem[];
   next: string | null;
   nextOffset: number;
+  /** The page was withheld from the network to save data. */
+  saveData?: boolean;
 }
 
 const emptyPage = (): Page => ({ items: [], next: null, nextOffset: 0 });
+
+const withheldPage = (): Page => ({ ...emptyPage(), saveData: true });
 
 /**
  * The pages appended after the first, plus the first page they extend.
@@ -56,6 +64,7 @@ interface Tail {
 }
 
 const hasSaveData = () =>
+  typeof navigator !== "undefined" &&
   "connection" in navigator &&
   Schema.is(Schema.Struct({ saveData: Schema.Literal(true) }))(
     navigator.connection,
@@ -82,17 +91,18 @@ function FavouriteRow(props: {
     <button
       id={`favourite-${props.index}`}
       type="button"
+      data-shortcut-row
       onFocus={props.onFocus}
       onClick={props.onOpen}
-      class={`w-full flex items-center gap-4 py-3 text-left transition outline-none border-b-[3px] border-[#0a0a0a] ${
+      class={`w-full flex items-center gap-4 py-3 text-left transition outline-none border-b-[3px] border-[#0a0a0a] focus-visible:outline-[3px] outline-[#1DB954] outline-offset-[-3px] ${
         props.selected ? "bg-[#0a0a0a] pl-2 text-[#f0ede8]" : ""
       }`}
     >
       <span class="font-black text-lg w-8 shrink-0 text-[#5c5c5c]">
         {props.index + 1}
       </span>
-      <img
-        src={image() ?? "/assets/placeholder.svg"}
+      <CoverImage
+        src={image()}
         alt={props.item.name}
         class="h-10 w-10 object-cover shrink-0 border-2 border-[#0a0a0a]"
       />
@@ -108,24 +118,20 @@ function FavouriteRow(props: {
   );
 }
 
-/** Why the list's first page is missing, with the one action that helps. */
-function LoadFailure(props: {
-  message: string;
-  rateLimited: boolean;
-  onRetry: () => void;
-}) {
+/** Why Saved Albums was not fetched, with the one action that overrides it. */
+function SaveDataNotice(props: { onLoadAnyway: () => void }) {
   return (
-    <div class="mt-6 border-4 border-red-800 p-4">
-      <p class="text-sm font-black uppercase tracking-[0.2em] text-red-700">
-        {props.rateLimited ? "RATE LIMITED_" : "COULD NOT LOAD_"}
+    <div class="mt-6 border-4 border-[#0a0a0a] p-4">
+      <p class="text-sm font-black uppercase tracking-[0.2em]">DATA SAVER ON_</p>
+      <p class="mt-2 text-sm text-[#5c5c5c]">
+        Saved Albums aren't loaded while your browser's Data Saver is on.
       </p>
-      <p class="mt-2 text-sm text-red-700">{props.message}</p>
       <button
         type="button"
-        onClick={props.onRetry}
+        onClick={props.onLoadAnyway}
         class="mt-3 border-[3px] border-[#0a0a0a] px-3 py-1.5 text-[0.65rem] font-black uppercase tracking-widest transition hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
       >
-        Retry
+        Load anyway
       </button>
     </div>
   );
@@ -219,14 +225,21 @@ function FavouritesHeader(props: {
 function FavouritesList(props: {
   items: readonly SpotifyItem[];
   loadError: { message: string; rateLimited: boolean } | null;
+  saveDataBlocked: boolean;
   loadingMore: boolean;
   pagingError: string | null;
   selectedIndex: number;
   onRetryFirstPage: () => void;
+  onLoadAnyway: () => void;
   onSelect: (index: number) => void;
   onOpen: (item: SpotifyItem) => void;
   onRetryMore: () => void;
 }) {
+  // The parent keeps the raw index; clamp it against the rows this render
+  // already has so a stale index cannot highlight a row that is gone.
+  const selectedIndex = () =>
+    Math.max(0, Math.min(props.selectedIndex, props.items.length - 1));
+
   return (
     <>
       <Loading fallback={<p class="text-sm uppercase tracking-widest text-[#5c5c5c]">LOADING_</p>}>
@@ -234,20 +247,27 @@ function FavouritesList(props: {
           when={props.items.length > 0}
           fallback={
             <Show
-              when={props.loadError}
+              when={props.saveDataBlocked}
               fallback={
-                <p class="py-8 text-sm font-bold uppercase tracking-widest text-[#5c5c5c]">
-                  NO FAVOURITES FOUND_
-                </p>
+                <Show
+                  when={props.loadError}
+                  fallback={
+                    <p class="py-8 text-sm font-bold uppercase tracking-widest text-[#5c5c5c]">
+                      NO FAVOURITES FOUND_
+                    </p>
+                  }
+                >
+                  {(failure) => (
+                    <LoadFailure
+                      message={failure().message}
+                      rateLimited={failure().rateLimited}
+                      onRetry={props.onRetryFirstPage}
+                    />
+                  )}
+                </Show>
               }
             >
-              {(failure) => (
-                <LoadFailure
-                  message={failure().message}
-                  rateLimited={failure().rateLimited}
-                  onRetry={props.onRetryFirstPage}
-                />
-              )}
+              <SaveDataNotice onLoadAnyway={props.onLoadAnyway} />
             </Show>
           }
         >
@@ -256,7 +276,7 @@ function FavouritesList(props: {
               <FavouriteRow
                 item={item}
                 index={index()}
-                selected={props.selectedIndex === index()}
+                selected={selectedIndex() === index()}
                 onFocus={() => props.onSelect(index())}
                 onOpen={() => props.onOpen(item)}
               />
@@ -306,6 +326,9 @@ function createPageReads(
     const page = firstPageNow();
 
     if (!page) return true;
+
+    // A withheld page has nothing to page through.
+    if (page.saveData) return false;
     const current = tail();
 
     return current.source === page ? current.next !== null : page.next !== null;
@@ -401,6 +424,7 @@ function useFavouritesPaging(options: {
 }) {
   let sentinel: HTMLDivElement | undefined;
   let observer: IntersectionObserver | undefined;
+  let frame: number | undefined;
 
   onSettled(() => {
     options.setSaveData(hasSaveData());
@@ -413,7 +437,10 @@ function useFavouritesPaging(options: {
     // ref callback observes it as a fallback.
     if (sentinel) observer.observe(sentinel);
 
-    return () => observer?.disconnect();
+    return () => {
+      observer?.disconnect();
+      if (frame !== undefined) cancelAnimationFrame(frame);
+    };
   });
 
   // Load the next page when the sentinel is in view and the first page is
@@ -434,10 +461,37 @@ function useFavouritesPaging(options: {
       };
     },
     ({ pending, bottom, offset }) => {
-      // `loadMore` reads `range()` and the first page imperatively. Those are
-      // one-shot reads, so untrack them: reading them in the apply phase would
-      // (correctly) be reported as untracked.
-      if (!pending && bottom) untrack(() => options.loadMore(offset));
+      if (frame !== undefined) {
+        cancelAnimationFrame(frame);
+        frame = undefined;
+      }
+
+      if (pending || !bottom) return;
+
+      // The observer can report the sentinel in view before the first page has
+      // painted, because it is still sitting at the top of an empty list. Check
+      // the real position after layout: a page of fifty rows puts the sentinel
+      // far below the viewport, and loading a second page on mount spends a
+      // request the user never asked for.
+      frame = requestAnimationFrame(() => {
+        frame = undefined;
+
+        if (!sentinel) return;
+        const distance =
+          sentinel.getBoundingClientRect().top - window.innerHeight;
+
+        if (distance > 500) {
+          // The observer's state is stale; clear it so scrolling back down
+          // reports a fresh intersection.
+          options.setAtBottom(false);
+
+          return;
+        }
+
+        // `loadMore` reads `range()` and the first page imperatively. Those
+        // are one-shot reads, so untrack them.
+        untrack(() => options.loadMore(offset));
+      });
     },
   );
 
@@ -452,7 +506,12 @@ function createFavouritesState() {
   const [range, setRange] = createSignal<Range>("short");
   const [rawSelected, setRawSelected] = createSignal(0);
   const [atBottom, setAtBottom] = createSignal(false);
-  const [saveData, setSaveData] = createSignal(false);
+  // Read at creation so the very first request already knows about Save Data;
+  // reading it in `onSettled` let the albums request start first.
+  const [saveData, setSaveData] = createSignal(
+    typeof navigator !== "undefined" && hasSaveData(),
+  );
+  const [loadAnyway, setLoadAnyway] = createSignal(false);
 
   const [tail, setTail] = createSignal<Tail>({
     source: null,
@@ -461,7 +520,9 @@ function createFavouritesState() {
     nextOffset: 0,
   });
 
-  const [loadingMore, setLoadingMore] = createSignal(false);
+  // The first page the in-flight paging request belongs to, so a request from
+  // an abandoned range can neither write rows nor block the new range's paging.
+  const [loadingFor, setLoadingFor] = createSignal<Page | null>(null);
   const [pagingError, setPagingError] = createSignal<string | null>(null);
 
   const [loadError, setLoadError] = createSignal<{
@@ -481,10 +542,12 @@ function createFavouritesState() {
     setAtBottom,
     saveData,
     setSaveData,
+    loadAnyway,
+    setLoadAnyway,
     tail,
     setTail,
-    loadingMore,
-    setLoadingMore,
+    loadingFor,
+    setLoadingFor,
     pagingError,
     setPagingError,
     loadError,
@@ -496,7 +559,7 @@ function createFavouritesState() {
 
 export function FavouritesPage(props: { kind: "tracks" | "albums" }) {
   const navigate = useNavigate();
-  const { range, setRange, rawSelected, setRawSelected, atBottom, setAtBottom, saveData, setSaveData, tail, setTail, loadingMore, setLoadingMore, pagingError, setPagingError, loadError, setLoadError, attempt, setAttempt } = createFavouritesState();
+  const { range, setRange, rawSelected, setRawSelected, atBottom, setAtBottom, saveData, setSaveData, loadAnyway, setLoadAnyway, tail, setTail, loadingFor, setLoadingFor, pagingError, setPagingError, loadError, setLoadError, attempt, setAttempt } = createFavouritesState();
 
   const fetchPage = (offset: number) =>
     props.kind === "tracks"
@@ -509,8 +572,14 @@ export function FavouritesPage(props: { kind: "tracks" | "albums" }) {
     // A retry bumps `attempt`, which re-runs this memo's fetch.
     attempt();
 
-    if (props.kind === "albums" && saveData()) {
-      return emptyPage();
+    if (
+      withholdsSavedAlbums({
+        kind: props.kind,
+        saveData: saveData(),
+        loadAnyway: loadAnyway(),
+      })
+    ) {
+      return withheldPage();
     }
 
     try {
@@ -553,11 +622,33 @@ export function FavouritesPage(props: { kind: "tracks" | "albums" }) {
     tail,
   );
 
-  // Derived selection: the raw index is clamped to the loaded rows, so no
-  // effect has to write the signal back.
-  const selectedIndex = createMemo(() =>
-    Math.max(0, Math.min(rawSelected(), loadedItems().length - 1)),
-  );
+  /** A request only counts as loading while it belongs to the current range. */
+  const loadingMore = () => isCurrentPage(loadingFor(), firstPageNow());
+
+  /**
+   * The first page was deliberately withheld because the browser saves data.
+   * Read the same signals the first page does: `firstPageNow` is only safe
+   * outside tracking before the page resolves, so it cannot drive the notice.
+   */
+  const saveDataBlocked = () =>
+    withholdsSavedAlbums({
+      kind: props.kind,
+      saveData: saveData(),
+      loadAnyway: loadAnyway(),
+    });
+
+  /**
+   * The raw index clamped to the rows that are actually loaded.
+   *
+   * Used from event handlers, which are not tracking scopes, so the
+   * non-suspending read is safe there. Rendering clamps against the rows it
+   * already has instead of reading the list before it resolves.
+   */
+  const selectedIndexNow = () => {
+    const count = loadedItems().length;
+
+    return Math.max(0, Math.min(rawSelected(), count - 1));
+  };
 
   const resetPaging = () => {
     setTail({ source: null, items: [], next: null, nextOffset: 0 });
@@ -584,7 +675,7 @@ export function FavouritesPage(props: { kind: "tracks" | "albums" }) {
     const source = firstPageNow();
 
     if (!source) return;
-    setLoadingMore(true);
+    setLoadingFor(source);
 
     try {
       const page = await fetchPage(offset);
@@ -607,9 +698,15 @@ export function FavouritesPage(props: { kind: "tracks" | "albums" }) {
       // would escape as an unhandled rejection rather than reaching the error
       // boundary. Keep the rows already loaded and offer a retry instead.
       console.error("Loading the next favourites page failed", error);
-      setPagingError(spotifyFailureMessage(error));
+
+      // A range change during the request means this failure belongs to the
+      // old list; showing it under the new range would make it look broken.
+      if (isCurrentPage(source, firstPageNow())) {
+        setPagingError(spotifyFailureMessage(error));
+      }
     } finally {
-      setLoadingMore(false);
+      // A newer request may already own the flag; only clear our own.
+      if (isCurrentPage(source, loadingFor())) setLoadingFor(null);
     }
   };
 
@@ -623,21 +720,27 @@ export function FavouritesPage(props: { kind: "tracks" | "albums" }) {
   });
 
   const moveSelection = (delta: number) => {
+    const count = loadedItems().length;
+
+    if (count === 0) return;
     const next = Math.max(
       0,
-      Math.min(selectedIndex() + delta, loadedItems().length - 1),
+      Math.min(selectedIndexNow() + delta, count - 1),
     );
 
     setRawSelected(next);
-    document
-      .getElementById(`favourite-${next}`)
-      ?.scrollIntoView({ block: "nearest" });
+    // Move real keyboard focus with the highlight so the next key, and
+    // assistive technology, act on the row the user sees selected.
+    const row = document.getElementById(`favourite-${next}`);
+
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: "nearest" });
   };
 
   registerFavouritesShortcuts({
     kind: props.kind,
     onMove: moveSelection,
-    onOpen: () => openFavourite(loadedItems()[selectedIndex()]),
+    onOpen: () => openFavourite(loadedItems()[selectedIndexNow()]),
     onToggleKind: () => {
       capture("favourites_kind_changed", {
         kind: props.kind === "tracks" ? "albums" : "tracks",
@@ -658,10 +761,12 @@ export function FavouritesPage(props: { kind: "tracks" | "albums" }) {
       <FavouritesList
         items={items()}
         loadError={loadError()}
+        saveDataBlocked={saveDataBlocked()}
         loadingMore={loadingMore()}
         pagingError={pagingError()}
-        selectedIndex={selectedIndex()}
+        selectedIndex={rawSelected()}
         onRetryFirstPage={retryFirstPage}
+        onLoadAnyway={() => setLoadAnyway(true)}
         onSelect={setRawSelected}
         onOpen={openFavourite}
         onRetryMore={() => void loadMore(nextPageOffset())}

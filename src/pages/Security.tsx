@@ -89,7 +89,13 @@ function ResearchRulesSection() {
         </h2>
         <p>
           The standard security contact file is served at{" "}
-          <a href="/.well-known/security.txt" class="font-bold underline">
+          {/* rel="external" makes @solidjs/router hand the request to the
+              browser instead of intercepting it and showing the sign-in page. */}
+          <a
+            href="/.well-known/security.txt"
+            rel="external"
+            class="font-bold underline"
+          >
             /.well-known/security.txt
           </a>
           .

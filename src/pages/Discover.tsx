@@ -9,6 +9,7 @@ import {
 import { getProfile, runSpotify } from "~/client/spotify";
 import { discoveryEnabled } from "~/client/features";
 import { authStore } from "~/client/storage";
+import { CoverImage } from "~/components/CoverImage";
 import { PageHeader } from "~/components/PageHeader";
 import type { DiscoveryMode, Mood } from "~/lib/discovery";
 import { externalHref } from "~/lib/url";
@@ -53,9 +54,22 @@ function Discover() {
   const [draft, setDraft] = createSignal<DiscoveryDraft | null>(null);
   const [busy, setBusy] = createSignal(true);
   const [error, setError] = createSignal<string | null>(null);
+  const [storageWarning, setStorageWarning] = createSignal<string | null>(null);
 
   const editable = () => draft()?.stage === "review" && !busy();
-  const persist = (next: DiscoveryDraft) => { writeDiscoveryDraft(next); setDraft(next); };
+
+  // The selection lives in memory first; storage only makes it survive a
+  // reload. A blocked write warns without discarding what was generated.
+  const persist = (next: DiscoveryDraft) => {
+    setDraft(next);
+
+    try {
+      writeDiscoveryDraft(next);
+      setStorageWarning(null);
+    } catch {
+      setStorageWarning("Your selection couldn't be saved in this tab, so it will be lost if you reload.");
+    }
+  };
 
   onSettled(() => {
     void (async () => {
@@ -101,7 +115,20 @@ function Discover() {
     try {
       const current = draft();
 
-      if (current) writeDiscoveryDraft(current);
+      if (current) {
+        try {
+          writeDiscoveryDraft(current);
+          setStorageWarning(null);
+        } catch {
+          setStorageWarning("Your selection couldn't be saved in this tab, so it will be lost if you reload.");
+
+          if (!confirm("Your selection couldn't be saved in this tab, so it will be lost if you reload. Continue to Spotify anyway?")) {
+            setBusy(false);
+            return;
+          }
+        }
+      }
+
       window.location.href = await createLoginUrl(window.location.origin, true);
     } catch (cause) { setError(discoveryError(cause)); setBusy(false); }
   };
@@ -163,41 +190,42 @@ function Discover() {
         <p>Moods use Spotify musical attributes, not inferred emotions. Restricted recommendation or audio-feature access is reported rather than replaced with guessed results. No data is sent to an AI model.</p>
       </div>
       <Show when={error()}>{(message) => <p role="alert" class="mb-6 border-4 border-red-800 p-4 text-sm leading-7">{message()}</p>}</Show>
+      <Show when={storageWarning()}>{(message) => <p role="status" class="mb-6 border-4 border-[#0a0a0a] bg-[#fff7c2] p-4 text-sm leading-7 text-[#3b3200]">{message()}</p>}</Show>
       <Show when={draft()}>{(value) => (
         <section aria-label="Review selection" class="space-y-5">
           <div class="flex flex-wrap items-center justify-between gap-4 border-b-4 border-[#0a0a0a] pb-4">
-            <h2 class="text-2xl font-black uppercase tracking-tight">
+            <h2 class="min-w-0 text-2xl font-black uppercase tracking-tight [overflow-wrap:anywhere]">
               Your selection — {value().tracks.length}{" "}
               {value().tracks.length === 1 ? "track" : "tracks"}
             </h2>
-            <span class="text-xs font-bold uppercase tracking-widest">Music supplied by Spotify</span>
+            <span class="min-w-0 text-xs font-bold uppercase tracking-widest">Music supplied by Spotify</span>
           </div>
           <Show when={value().tracks.length === 0}>
             <p role="status" class="border-[3px] border-dashed border-[#0a0a0a] p-5 text-sm leading-7">No matching tracks. Try another mood or selection. Rediscovery needs repeated listens older than 90 days; we do not fill gaps with unrelated songs.</p>
           </Show>
           <For each={value().tracks}>{(track, index) => (
-            <div class="flex items-center gap-4 border-b-[3px] border-[#0a0a0a] py-3">
-              <span class="w-6 shrink-0 text-sm font-black">{index() + 1}</span>
-              <img class="h-12 w-12 shrink-0 border-2 border-[#0a0a0a] object-cover" src={track.imageUrl ?? "/assets/placeholder.svg"} alt="" />
-              <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-4 border-b-[3px] border-[#0a0a0a] py-3">
+              <span class="w-[1.5em] shrink-0 text-sm font-black">{index() + 1}</span>
+              <CoverImage class="h-12 w-12 shrink-0 border-2 border-[#0a0a0a] object-cover" src={track.imageUrl} alt="" />
+              {/* The text gets its own line when the index, artwork and Remove
+                  no longer fit, instead of pushing the row past the viewport. */}
+              <div class="min-w-0 grow basis-[12rem] [overflow-wrap:anywhere]">
                 <a class="block truncate text-sm font-black uppercase underline" href={externalHref(track.externalUrl) ?? "#"} target="_blank" rel="noopener noreferrer">{track.name}</a>
                 <p class="truncate text-xs leading-6">{track.artistNames}</p>
                 <p class="text-xs leading-6 text-[#555]">{track.reason}</p>
               </div>
               <Show when={editable()}>
-                <button type="button" class="shrink-0 text-xs font-bold underline" aria-label={`Remove ${track.name}`} onClick={() => {
-                  try { persist({ ...value(), tracks: value().tracks.filter((item) => item.id !== track.id) }); }
-                  catch (cause) { setError(discoveryError(cause)); }
+                <button type="button" class="ml-auto shrink-0 text-xs font-bold underline" aria-label={`Remove ${track.name}`} onClick={() => {
+                  persist({ ...value(), tracks: value().tracks.filter((item) => item.id !== track.id) });
                 }}>Remove</button>
               </Show>
             </div>
           )}</For>
           <Show when={value().tracks.length > 0}>
-            <label class="grid max-w-xl gap-2 text-xs font-black uppercase tracking-widest">
+            <label class="grid min-w-0 max-w-xl gap-2 text-xs font-black uppercase tracking-widest">
               Playlist name
               <input class={`${control} bg-transparent`} maxlength={100} value={value().name} disabled={!editable()} onInput={(event) => {
-                try { persist({ ...value(), name: event.currentTarget.value }); }
-                catch (cause) { setError(discoveryError(cause)); }
+                persist({ ...value(), name: event.currentTarget.value });
               }} />
             </label>
             <Show when={!hasPermission()}>

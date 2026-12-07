@@ -13,6 +13,57 @@ export function isEditableShortcutTarget(event: KeyboardEvent | null) {
   );
 }
 
+/** Controls that activate themselves when focused and Enter or Space is pressed. */
+const NATIVE_ACTIVATION_SELECTOR = [
+  "a[href]",
+  "button",
+  "input",
+  "select",
+  "textarea",
+  "summary",
+  '[role="button"]',
+  '[role="checkbox"]',
+  '[role="switch"]',
+  '[role="link"]',
+  '[role="menuitem"]',
+  '[role="tab"]',
+  '[contenteditable=""]',
+  '[contenteditable="true"]',
+].join(", ");
+
+/** The part of an element the decision needs, without requiring a DOM. */
+interface ActivationControl {
+  hasAttribute: (name: string) => boolean;
+}
+
+interface ShortcutTarget extends EventTarget {
+  closest?: (
+    selector: string,
+  ) => ActivationControl | null | undefined;
+}
+
+/**
+ * Whether the focused control will handle this key itself.
+ *
+ * Enter and Space activate focused native controls, so a window-level shortcut
+ * for them would hijack the control the user aimed at. A list row's primary
+ * control opts back in with `data-shortcut-row` so the row shortcuts still work
+ * while it is focused. `ShortcutTarget` is structural rather than
+ * `instanceof HTMLElement` so the decision stays testable without a DOM.
+ */
+export function hasNativeActivation(event: {
+  readonly key: string;
+  readonly target: ShortcutTarget | null;
+}) {
+  if (event.key !== "Enter" && event.key !== " ") return false;
+
+  const control = event.target?.closest?.(NATIVE_ACTIVATION_SELECTOR);
+
+  if (!control) return false;
+
+  return !control.hasAttribute("data-shortcut-row");
+}
+
 const matches = (keys: ReadonlyArray<string>, event: KeyboardEvent) => {
   let alt = false;
   let control = false;
@@ -72,6 +123,10 @@ export function createShortcut(
     if (!options?.allowEditable && isEditableShortcutTarget(event)) return;
 
     if (!matches(keys, event)) return;
+
+    // Let a focused control's own Enter/Space activation win over the list
+    // shortcut; otherwise a focused Retry button would open the selected row.
+    if (hasNativeActivation(event)) return;
 
     if (options?.preventDefault !== false) event.preventDefault();
     handler(event);
