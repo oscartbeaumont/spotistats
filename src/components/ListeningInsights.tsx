@@ -641,12 +641,9 @@ function InsightsHeader(props: {
           </div>
           <h2
             id="insights-heading"
-            class="flex flex-wrap items-center gap-3 text-display font-black uppercase leading-none tracking-tighter [overflow-wrap:anywhere]"
+            class="text-display font-black uppercase leading-none tracking-tighter [overflow-wrap:anywhere]"
           >
             Listening Insights
-            <span class="border-[3px] border-[#0a0a0a] bg-[#1DB954] px-2 py-1 text-[0.6rem] font-black uppercase tracking-widest">
-              Beta
-            </span>
           </h2>
         </div>
       </div>
