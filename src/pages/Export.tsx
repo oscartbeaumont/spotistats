@@ -7,7 +7,6 @@ import {
 } from "~/lib/download";
 import { CoverImage } from "~/components/CoverImage";
 import { PageHeader } from "~/components/PageHeader";
-import { errorMessage } from "~/lib/errors";
 import { buildPlaylistCsv } from "~/lib/playlistExport";
 import { createShortcut } from "~/lib/shortcut";
 import { capture } from "~/client/analytics";

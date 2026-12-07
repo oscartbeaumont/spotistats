@@ -758,6 +758,7 @@ function InsightsPanel(props: {
                     data={data()}
                     onReload={props.onReload}
                     rangeLabel={props.rangeLabel}
+                    range={props.range === "weekly" ? undefined : props.range}
                     controls={controls()}
                   />
                 </Show>
