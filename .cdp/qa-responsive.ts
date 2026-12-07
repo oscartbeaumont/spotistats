@@ -51,18 +51,36 @@ async function clippedText(page: any, label: string) {
 
 /** Controls or boxes reaching past the viewport without a scroller. */
 async function clippedBoxes(page: any, label: string) {
-  const outside = await page.evaluate(() => {
-    const found: Array<Record<string, unknown>> = [];
-
+  const { outside, selfTest } = await page.evaluate(() => {
     const inScroller = (element: Element) => {
-      for (let node = element.parentElement; node; node = node.parentElement) {
+      // Stop before body: `body { overflow-y: scroll }` makes its computed
+      // `overflow-x` `auto`, so walking all the way up would exempt every box.
+      for (
+        let node = element.parentElement;
+        node && node !== document.body && node !== document.documentElement;
+        node = node.parentElement
+      ) {
         const style = getComputedStyle(node);
 
-        if (style.overflowX === "auto" || style.overflowX === "scroll") return true;
+        // The header nav is deliberately scrollable and hides its scrollbar.
+        if (node.classList.contains("no-scrollbar")) return true;
+        // Only a container that really scrolls sideways swallows overflow.
+        if (style.overflowX === "auto" || style.overflowX === "scroll") {
+          if (node.scrollWidth > node.clientWidth + 1) return true;
+        }
       }
 
       return false;
     };
+
+    // An injected over-wide box proves the walk still sees overflow, so this
+    // check cannot go inert again without failing.
+    const probe = document.createElement("a");
+    probe.dataset["clippedBoxesProbe"] = "true";
+    probe.style.cssText = "display:block;position:fixed;left:0;top:0;width:5000px;height:16px";
+    document.body.append(probe);
+
+    const found: Array<Record<string, unknown>> = [];
 
     for (const element of document.querySelectorAll("button,a,input,select,img,h1,h2")) {
       const rect = element.getBoundingClientRect();
@@ -76,12 +94,22 @@ async function clippedBoxes(page: any, label: string) {
         text: (element.textContent ?? "").trim().slice(0, 40),
         left: Math.round(rect.left),
         right: Math.round(rect.right),
+        probe: element.dataset["clippedBoxesProbe"] === "true",
       });
     }
 
-    return found;
+    probe.remove();
+
+    return {
+      outside: found.filter((box) => !box.probe).map((box) => {
+        delete box.probe;
+        return box;
+      }),
+      selfTest: found.some((box) => box.probe),
+    };
   });
 
+  assert.equal(selfTest, true, `${label}: clipped boxes self-test missed an over-wide element`);
   assert.deepEqual(outside, [], `${label}: boxes past the viewport ${JSON.stringify(outside)}`);
 }
 

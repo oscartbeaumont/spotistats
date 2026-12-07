@@ -10,6 +10,36 @@ import {
   trackingStatus,
 } from "./fixtures.ts";
 
+/** Every action button must end inside the card it belongs to. */
+async function assertCardButtonsInside(page: any, label: string) {
+  const outside = await page.evaluate(() => {
+    const found: Array<Record<string, unknown>> = [];
+
+    for (const card of document.querySelectorAll("main section.grid > div.contents > div")) {
+      const cardRect = card.getBoundingClientRect();
+      const limit =
+        cardRect.right -
+        Number.parseFloat(getComputedStyle(card).borderRightWidth);
+
+      for (const button of card.querySelectorAll("button")) {
+        const rect = button.getBoundingClientRect();
+
+        if (rect.right > limit + 1) {
+          found.push({
+            text: (button.textContent ?? "").trim(),
+            buttonRight: Math.round(rect.right),
+            cardBorderRight: Math.round(limit),
+          });
+        }
+      }
+    }
+
+    return found;
+  });
+
+  assert.deepEqual(outside, [], `${label}: buttons past their card ${JSON.stringify(outside)}`);
+}
+
 let allowRefresh = false;
 
 const disabled = () => trackingStatus({
@@ -142,6 +172,19 @@ export default {
         await page.getByRole("heading", { name: "Enabled" }).waitFor();
         await setFontScale(page, 200);
         await assertNoHorizontalOverflow(page, "account 320 200%");
+        await assertCardButtonsInside(page, "account 320 200%");
+      },
+    },
+    {
+      name: "account cards keep their buttons inside at 390px 200% text",
+      note: "The five action buttons shrink with the viewport so none pokes past its card border.",
+      run: async (page: any) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.goto("/account");
+        await page.getByRole("heading", { name: "Enabled" }).waitFor();
+        await setFontScale(page, 200);
+        await assertNoHorizontalOverflow(page, "account 390 200%");
+        await assertCardButtonsInside(page, "account 390 200%");
       },
     },
   ],
