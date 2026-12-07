@@ -12,6 +12,7 @@ import { hasSpotifyCallbackResult, logout } from "~/client/auth";
 import { discoveryEnabled } from "~/client/features";
 import { authReady, authStore } from "~/client/storage";
 import { isContentPath, isNotFoundPath, isPublicPath, titleForPath } from "~/lib/seo";
+import { routeKey } from "~/lib/routes";
 import LoginPage from "~/pages/Login";
 import NotFoundPage from "~/pages/NotFound";
 import { createShortcut } from "~/lib/shortcut";
@@ -118,19 +119,21 @@ export function RootLayout(props: {
 }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const publicPage = () => isPublicPath(location.pathname);
-  const contentPage = () => isContentPath(location.pathname);
-  const notFoundPage = () => isNotFoundPath(location.pathname);
+  // The router ignores case and one trailing slash, so `/Account/` is the
+  // account page. Route checks and the canonical URL use the same form.
+  const path = () => routeKey(location.pathname);
+  const publicPage = () => isPublicPath(path());
+  const contentPage = () => isContentPath(path());
+  const notFoundPage = () => isNotFoundPath(path());
 
-  const canonicalPath = () =>
-    location.pathname === "/login" ? "/" : location.pathname;
+  const canonicalPath = () => (path() === "/login" ? "/" : path());
 
   const loadingFallback = () =>
-    location.pathname === "/" ? <ProfileSkeleton /> : <LoadingScreen />;
+    path() === "/" ? <ProfileSkeleton /> : <LoadingScreen />;
 
   createEffect(
     () => ({
-      path: location.pathname,
+      path: path(),
       status: authStore().status,
       ready: authReady(),
     }),
@@ -155,11 +158,9 @@ export function RootLayout(props: {
 
   const isActive = (href: string) =>
     Match.value(href).pipe(
-      Match.when("/", () => location.pathname === "/"),
-      Match.when("/favourites/tracks", () =>
-        location.pathname.startsWith("/favourites/"),
-      ),
-      Match.orElse(() => location.pathname === href),
+      Match.when("/", () => path() === "/"),
+      Match.when("/favourites/tracks", () => path().startsWith("/favourites/")),
+      Match.orElse(() => path() === href),
     );
 
   const linkClass = (href: string) =>
@@ -198,7 +199,7 @@ export function RootLayout(props: {
   return (
     <>
       <Seo
-        title={titleForPath(location.pathname)}
+        title={titleForPath(path())}
         path={canonicalPath()}
         publicPage={publicPage()}
         faq={!contentPage()}

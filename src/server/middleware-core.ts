@@ -5,6 +5,8 @@
  * the worker runtime, which reads the Cloudflare bindings.
  */
 
+import { isNotFoundPath } from "../lib/seo";
+
 /** The slice of the request event this middleware reads. */
 export interface MiddlewareEvent {
   readonly request: Request;
@@ -41,9 +43,12 @@ function withSecurityHeaders(response: Response): Response {
  * - `/account/stats/login` and `/account/stats/callback` — the stats OAuth flow.
  * - `/api/*` — the Effect `HttpApi`.
  * - `/ph_ed90f8/*` — the PostHog proxy.
+ * - `/assets/*` — a file the static host did not find, so a plain 404.
  *
- * Every other request falls through to the page render. Keep this list in
- * step with the routes the app expects the server to own.
+ * Every other request falls through to the page render. A rendered 200 for a
+ * URL outside `appPaths` is restamped as a 404, so the layout's 404 page is
+ * never served as an indexable soft 404. Keep this list in step with the
+ * routes the app expects the server to own.
  */
 export function createMiddleware(routes: MiddlewareRoutes) {
   return async function middleware(
@@ -88,6 +93,21 @@ export function createMiddleware(routes: MiddlewareRoutes) {
       return withSecurityHeaders(new Response("Not Found", { status: 404 }));
     }
 
-    return withSecurityHeaders(await next());
+    const rendered = await next();
+
+    // The render answers 200 for every page, including the 404 the layout
+    // swaps in for an unknown URL. Rebuild only that case with a 404 status:
+    // the body and headers are the real page, and a rendered `Response` may
+    // have immutable headers. Redirects, 304s and failures keep their status.
+    const response =
+      rendered.status === 200 && isNotFoundPath(pathname)
+        ? new Response(rendered.body, {
+            status: 404,
+            statusText: "Not Found",
+            headers: rendered.headers,
+          })
+        : rendered;
+
+    return withSecurityHeaders(response);
   };
 }

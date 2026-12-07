@@ -1,6 +1,6 @@
 import type { Schema } from "effect";
 
-import { appPaths } from "./routes";
+import { isAppPath, routeKey } from "./routes";
 
 export const siteUrl = "https://spotistats.otbeaumont.me";
 
@@ -91,34 +91,34 @@ export const titleForPath = (path: string) => {
  */
 export const canonicalUrl = (path: string, search = "") => `${siteUrl}${path}${search}`;
 
+/** Routes reachable without a Spotify session: the sign-in screen and the policies. */
+const publicPathSet = new Set(["/", "/login", "/privacy", "/security"].map(routeKey));
+
 /**
  * Routes that are reachable without a Spotify session. `/` and `/login` are the
  * sign-in screen; `/privacy` and `/security` are the public policy pages.
  */
-export const isPublicPath = (path: string) =>
-  path === "/" ||
-  path === "/login" ||
-  path === "/privacy" ||
-  path === "/security";
+export const isPublicPath = (path: string) => publicPathSet.has(routeKey(path));
+
+/** Public pages that are their own canonical URL rather than the home page. */
+const contentPathSet = new Set(["/privacy", "/security"].map(routeKey));
 
 /**
  * Public pages that are their own canonical URL rather than the home page.
  * The sign-in routes canonicalise to `/`; the policy pages stand alone.
  */
-export const isContentPath = (path: string) =>
-  path === "/privacy" || path === "/security";
-
-/** Every route the app itself serves. Anything else renders the 404 page. */
-const appPathSet = new Set<string>(appPaths);
+export const isContentPath = (path: string) => contentPathSet.has(routeKey(path));
 
 /**
  * Whether a URL matches no route.
  *
  * A signed-out visitor to an unknown URL used to get the sign-in page, which
  * claimed every typo and dead link was a real page. The 404 is public too, so
- * it can say what happened without a session.
+ * it can say what happened without a session. This uses the same route list as
+ * the router, so the server can answer 404 exactly when the client renders the
+ * 404 page.
  */
-export const isNotFoundPath = (path: string) => !appPathSet.has(path);
+export const isNotFoundPath = (path: string) => !isAppPath(path);
 
 /** One node of the JSON-LD graph: JSON values the crawler can read. */
 type JsonLdNode = Readonly<Record<string, Schema.Json>>;

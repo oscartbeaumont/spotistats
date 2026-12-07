@@ -27,6 +27,30 @@ describe("public route helpers", () => {
     for (const path of appPaths) expect(isNotFoundPath(path)).toBe(false);
   });
 
+  // @solidjs/router matches case-insensitively and tolerates one trailing
+  // slash, so these URLs render a real page. A second slash names no route.
+  it("agrees with the router on case and trailing slashes", () => {
+    expect(isNotFoundPath("/account/")).toBe(false);
+    expect(isNotFoundPath("/Account")).toBe(false);
+    expect(isNotFoundPath("/ACCOUNT/")).toBe(false);
+    expect(isNotFoundPath("/favourites/Tracks/")).toBe(false);
+    expect(isNotFoundPath("/account//")).toBe(true);
+    expect(isNotFoundPath("//")).toBe(true);
+    expect(isNotFoundPath("/account/extra")).toBe(true);
+  });
+
+  it("treats case and slash variants of the public pages as public", () => {
+    expect(isPublicPath("/Privacy")).toBe(true);
+    expect(isPublicPath("/privacy/")).toBe(true);
+    expect(isContentPath("/SECURITY/")).toBe(true);
+  });
+
+  // The 404 page gets robots=noindex because it is not a public page.
+  it("keeps unknown paths out of the indexable set", () => {
+    expect(isPublicPath("/does-not-exist")).toBe(false);
+    expect(isPublicPath("/Account")).toBe(false);
+  });
+
   it("keeps the authenticated app private", () => {
     expect(isPublicPath("/account")).toBe(false);
     expect(isPublicPath("/export")).toBe(false);
