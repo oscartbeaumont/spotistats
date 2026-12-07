@@ -17,6 +17,7 @@ import {
   activeExportCount,
   exportJobId,
   exportJobs,
+  guardBackupUnload,
   startPlaylistExports,
   type ExportJob,
 } from "~/client/exportStore";
@@ -430,6 +431,7 @@ export default function ExportPage() {
     setExportError(null);
     setBackupFailures([]);
     setBackupDownloaded(false);
+    guardBackupUnload(true);
 
     try {
       const zip = new JSZip();
@@ -476,6 +478,7 @@ export default function ExportPage() {
     } finally {
       setBackingUp(false);
       setBackupProgress(0);
+      guardBackupUnload(false);
     }
   }
 

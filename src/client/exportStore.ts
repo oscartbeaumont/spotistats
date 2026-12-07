@@ -1,3 +1,4 @@
+import { Option, Schema } from "effect";
 import { createSignal } from "solid-js";
 
 import { capture } from "~/client/analytics";
@@ -26,12 +27,107 @@ export interface ExportJob {
   readonly error: string | null;
 }
 
+export const isExportActive = (job: ExportJob) =>
+  job.status === "queued" || job.status === "running";
+
+export const activeExportsStorageKey = "spotistats:activeExports";
+
+/** What the panel says about a job a reload cut short. */
+export const interruptedExportMessage =
+  "Interrupted by a page reload — export again";
+
+/** The slice of sessionStorage this module needs, so tests can stand in. */
+type ExportStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+/**
+ * The browser's sessionStorage, when it has one.
+ *
+ * Server rendering has no window, and private modes can deny storage access;
+ * a missing store only costs the reload note, so it must not throw.
+ */
+function exportStorage(): ExportStorage | null {
+  try {
+    return typeof window === "undefined" ? null : window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+const StoredExports = Schema.Array(
+  Schema.Struct({ id: Schema.String, name: Schema.String }),
+);
+
+/** The part of each in-flight job that a reload needs to report it. */
+const storedJobs = (jobs: readonly ExportJob[]) =>
+  jobs.flatMap((job) =>
+    isExportActive(job) ? [{ id: job.id, name: job.name }] : [],
+  );
+
+/**
+ * Records the jobs a reload would erase.
+ *
+ * Progress is left out: it changes on every page of tracks, and only the names
+ * and ids are needed to explain what was lost.
+ */
+export function persistActiveExports(
+  jobs: readonly ExportJob[],
+  storage: ExportStorage | null = exportStorage(),
+) {
+  if (!storage) return;
+
+  const active = storedJobs(jobs);
+
+  try {
+    if (active.length === 0) storage.removeItem(activeExportsStorageKey);
+    else storage.setItem(activeExportsStorageKey, JSON.stringify(active));
+  } catch {
+    // A full or disabled store must not break the export itself.
+  }
+}
+
+/**
+ * Reads and clears the jobs a previous page load interrupted.
+ *
+ * They come back as failed jobs so the panel explains why nothing downloaded
+ * instead of the queue quietly disappearing.
+ */
+export function readInterruptedExports(
+  storage: ExportStorage | null = exportStorage(),
+): ExportJob[] {
+  if (!storage) return [];
+
+  let raw: string | null;
+
+  try {
+    raw = storage.getItem(activeExportsStorageKey);
+    storage.removeItem(activeExportsStorageKey);
+  } catch {
+    return [];
+  }
+
+  if (!raw) return [];
+
+  try {
+    const stored = Option.getOrElse(
+      Schema.decodeUnknownOption(StoredExports)(JSON.parse(raw)),
+      () => [],
+    );
+
+    return stored.map(({ id, name }) => ({
+      id,
+      name,
+      status: "error" as const,
+      progress: 0,
+      error: interruptedExportMessage,
+    }));
+  } catch {
+    return [];
+  }
+}
+
 const [exportJobs, setExportJobs] = createSignal<readonly ExportJob[]>([]);
 
 export { exportJobs };
-
-export const isExportActive = (job: ExportJob) =>
-  job.status === "queued" || job.status === "running";
 
 export const activeExportCount = () => exportJobs().filter(isExportActive).length;
 
@@ -72,8 +168,81 @@ const queue: string[] = [];
 
 const pending = new Map<string, Playlist>();
 
+let jobsActive = false;
+let backupActive = false;
+
+/** The browser supplies its own wording; only the presence of this matters. */
+const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+  event.preventDefault();
+  event.returnValue = "";
+};
+
+const syncUnloadGuard = () => {
+  if (typeof window === "undefined") return;
+
+  if (jobsActive || backupActive) {
+    window.addEventListener("beforeunload", warnBeforeUnload);
+  } else {
+    window.removeEventListener("beforeunload", warnBeforeUnload);
+  }
+};
+
+/**
+ * Keeps the reload warning up while Backup All runs.
+ *
+ * Backup All is page state rather than a job, so the page reports when it
+ * starts and stops. Sharing the guard keeps one source from removing the
+ * warning the other still needs.
+ */
+export function guardBackupUnload(active: boolean) {
+  backupActive = active;
+  syncUnloadGuard();
+}
+
+let storedActiveExports = "";
+
+/**
+ * Applies a change to the panel and keeps the reload guard and stored jobs in
+ * step.
+ *
+ * Progress patches fire constantly, so these side effects wait for the set of
+ * active jobs to actually change.
+ */
+const updateExportJobs = (
+  update: (jobs: readonly ExportJob[]) => readonly ExportJob[],
+) => {
+  setExportJobs((jobs) => {
+    const next = update(jobs);
+    const signature = JSON.stringify(storedJobs(next));
+
+    if (signature !== storedActiveExports) {
+      storedActiveExports = signature;
+      persistActiveExports(next);
+      jobsActive = signature !== "";
+      syncUnloadGuard();
+    }
+
+    return next;
+  });
+};
+
+/** Surfaces the jobs a reload interrupted, once, on the next page load. */
+export function restoreInterruptedExports(
+  storage: ExportStorage | null = exportStorage(),
+) {
+  const interrupted = readInterruptedExports(storage);
+
+  if (interrupted.length === 0) return;
+  updateExportJobs((jobs) => {
+    // A job restarted in this load already owns its row.
+    const known = new Set(jobs.map((job) => job.id));
+
+    return [...jobs, ...interrupted.filter((lost) => !known.has(lost.id))];
+  });
+}
+
 const patchExportJob = (id: string, patch: Partial<ExportJob>) =>
-  setExportJobs((jobs) =>
+  updateExportJobs((jobs) =>
     jobs.map((job) => (job.id === id ? { ...job, ...patch } : job)),
   );
 
@@ -108,7 +277,7 @@ export function startPlaylistExports(
 
   if (fresh.length === 0) return;
   const freshIds = new Set(fresh.map(exportJobId));
-  setExportJobs((jobs) => [
+  updateExportJobs((jobs) => [
     // Re-exporting a finished playlist replaces its old row instead of
     // stacking a second job under the same id.
     ...jobs.filter((job) => !freshIds.has(job.id)),
@@ -125,7 +294,7 @@ export function startPlaylistExports(
 
 /** Drops the finished jobs from the panel; running jobs are kept. */
 export function clearFinishedExports() {
-  setExportJobs((jobs) => jobs.filter(isExportActive));
+  updateExportJobs((jobs) => jobs.filter(isExportActive));
 }
 
 const drainQueue = (() => {
