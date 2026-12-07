@@ -29,10 +29,12 @@ function AppHeader(props: {
 }) {
   return (
     <header class="relative z-50 flex flex-wrap items-center justify-between gap-2 border-b-4 border-[#0a0a0a] bg-[#f0ede8] p-4 sm:fixed sm:left-0 sm:right-0 sm:top-0 sm:flex-nowrap sm:gap-4 sm:p-5">
-      <span class="shrink-0 font-black text-xl tracking-tighter uppercase select-none">
+      <span class="shrink-0 basis-full font-black text-xl tracking-tighter uppercase select-none sm:basis-auto">
         SPOTISTATS
       </span>
-      <nav class="order-3 flex w-full basis-full items-center gap-0 overflow-x-auto sm:order-none sm:w-auto sm:basis-auto sm:grow sm:justify-center">
+      {/* DOM order matches the visual order at every width: on mobile the
+          title takes the first row, then nav and Logout share the second. */}
+      <nav class="flex min-w-0 grow basis-0 items-center gap-0 overflow-x-auto sm:basis-auto sm:justify-center">
         <a href="/" class={props.linkClass("/")}>
           Profile <span class="ml-2 hidden text-[0.6rem] opacity-50 md:inline">Alt+1</span>
         </a>
