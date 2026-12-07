@@ -14,6 +14,7 @@ import type { InsightsRange, ListeningInsights } from "~/api";
 import { accountApi } from "~/client/api";
 import { SpotifyUnauthenticatedError } from "~/client/spotify";
 import { AnimatedNumber } from "~/components/AnimatedNumber";
+import { CoverImage } from "~/components/CoverImage";
 import { errorMessage } from "~/lib/errors";
 import { browserTimezoneOffset, formatHour } from "~/lib/insights";
 import { createPreviewInsights } from "~/lib/previewInsights";
@@ -250,8 +251,8 @@ function TopTrackCardView(props: { card: StoryCard & { kind: "topTrack" } }) {
         YOUR TOP SONG
       </div>
       <div class="story-reveal mt-5 flex justify-center" style={reveal(1)}>
-        <img
-          src={props.card.imageUrl ?? "/assets/placeholder.svg"}
+        <CoverImage
+          src={props.card.imageUrl}
           alt=""
           class="h-auto w-auto max-h-[22cqh] max-w-[58%] border-4 border-[#0a0a0a] shadow-[8px_8px_0_rgba(10,10,10,0.35)]"
         />
