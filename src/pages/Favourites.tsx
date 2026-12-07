@@ -27,6 +27,7 @@ import { CoverImage } from "~/components/CoverImage";
 import { PageHeader } from "~/components/PageHeader";
 import { firstImageUrl } from "~/lib/images";
 import { isCurrentPage } from "~/lib/paging";
+import { withholdsSavedAlbums } from "~/lib/saveData";
 import { createShortcut } from "~/lib/shortcut";
 import { externalHref, spotifyUri } from "~/lib/url";
 
@@ -39,9 +40,13 @@ interface Page {
   items: readonly SpotifyItem[];
   next: string | null;
   nextOffset: number;
+  /** The page was withheld from the network to save data. */
+  saveData?: boolean;
 }
 
 const emptyPage = (): Page => ({ items: [], next: null, nextOffset: 0 });
+
+const withheldPage = (): Page => ({ ...emptyPage(), saveData: true });
 
 /**
  * The pages appended after the first, plus the first page they extend.
@@ -58,6 +63,7 @@ interface Tail {
 }
 
 const hasSaveData = () =>
+  typeof navigator !== "undefined" &&
   "connection" in navigator &&
   Schema.is(Schema.Struct({ saveData: Schema.Literal(true) }))(
     navigator.connection,
@@ -129,6 +135,25 @@ function LoadFailure(props: {
         class="mt-3 border-[3px] border-[#0a0a0a] px-3 py-1.5 text-[0.65rem] font-black uppercase tracking-widest transition hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
       >
         Retry
+      </button>
+    </div>
+  );
+}
+
+/** Why Saved Albums was not fetched, with the one action that overrides it. */
+function SaveDataNotice(props: { onLoadAnyway: () => void }) {
+  return (
+    <div class="mt-6 border-4 border-[#0a0a0a] p-4">
+      <p class="text-sm font-black uppercase tracking-[0.2em]">DATA SAVER ON_</p>
+      <p class="mt-2 text-sm text-[#5c5c5c]">
+        Saved Albums aren't loaded while your browser's Data Saver is on.
+      </p>
+      <button
+        type="button"
+        onClick={props.onLoadAnyway}
+        class="mt-3 border-[3px] border-[#0a0a0a] px-3 py-1.5 text-[0.65rem] font-black uppercase tracking-widest transition hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
+      >
+        Load anyway
       </button>
     </div>
   );
@@ -222,10 +247,12 @@ function FavouritesHeader(props: {
 function FavouritesList(props: {
   items: readonly SpotifyItem[];
   loadError: { message: string; rateLimited: boolean } | null;
+  saveDataBlocked: boolean;
   loadingMore: boolean;
   pagingError: string | null;
   selectedIndex: number;
   onRetryFirstPage: () => void;
+  onLoadAnyway: () => void;
   onSelect: (index: number) => void;
   onOpen: (item: SpotifyItem) => void;
   onRetryMore: () => void;
@@ -237,20 +264,27 @@ function FavouritesList(props: {
           when={props.items.length > 0}
           fallback={
             <Show
-              when={props.loadError}
+              when={props.saveDataBlocked}
               fallback={
-                <p class="py-8 text-sm font-bold uppercase tracking-widest text-[#5c5c5c]">
-                  NO FAVOURITES FOUND_
-                </p>
+                <Show
+                  when={props.loadError}
+                  fallback={
+                    <p class="py-8 text-sm font-bold uppercase tracking-widest text-[#5c5c5c]">
+                      NO FAVOURITES FOUND_
+                    </p>
+                  }
+                >
+                  {(failure) => (
+                    <LoadFailure
+                      message={failure().message}
+                      rateLimited={failure().rateLimited}
+                      onRetry={props.onRetryFirstPage}
+                    />
+                  )}
+                </Show>
               }
             >
-              {(failure) => (
-                <LoadFailure
-                  message={failure().message}
-                  rateLimited={failure().rateLimited}
-                  onRetry={props.onRetryFirstPage}
-                />
-              )}
+              <SaveDataNotice onLoadAnyway={props.onLoadAnyway} />
             </Show>
           }
         >
@@ -309,6 +343,9 @@ function createPageReads(
     const page = firstPageNow();
 
     if (!page) return true;
+
+    // A withheld page has nothing to page through.
+    if (page.saveData) return false;
     const current = tail();
 
     return current.source === page ? current.next !== null : page.next !== null;
@@ -455,7 +492,12 @@ function createFavouritesState() {
   const [range, setRange] = createSignal<Range>("short");
   const [rawSelected, setRawSelected] = createSignal(0);
   const [atBottom, setAtBottom] = createSignal(false);
-  const [saveData, setSaveData] = createSignal(false);
+  // Read at creation so the very first request already knows about Save Data;
+  // reading it in `onSettled` let the albums request start first.
+  const [saveData, setSaveData] = createSignal(
+    typeof navigator !== "undefined" && hasSaveData(),
+  );
+  const [loadAnyway, setLoadAnyway] = createSignal(false);
 
   const [tail, setTail] = createSignal<Tail>({
     source: null,
@@ -486,6 +528,8 @@ function createFavouritesState() {
     setAtBottom,
     saveData,
     setSaveData,
+    loadAnyway,
+    setLoadAnyway,
     tail,
     setTail,
     loadingFor,
@@ -501,7 +545,7 @@ function createFavouritesState() {
 
 export function FavouritesPage(props: { kind: "tracks" | "albums" }) {
   const navigate = useNavigate();
-  const { range, setRange, rawSelected, setRawSelected, atBottom, setAtBottom, saveData, setSaveData, tail, setTail, loadingFor, setLoadingFor, pagingError, setPagingError, loadError, setLoadError, attempt, setAttempt } = createFavouritesState();
+  const { range, setRange, rawSelected, setRawSelected, atBottom, setAtBottom, saveData, setSaveData, loadAnyway, setLoadAnyway, tail, setTail, loadingFor, setLoadingFor, pagingError, setPagingError, loadError, setLoadError, attempt, setAttempt } = createFavouritesState();
 
   const fetchPage = (offset: number) =>
     props.kind === "tracks"
@@ -514,8 +558,14 @@ export function FavouritesPage(props: { kind: "tracks" | "albums" }) {
     // A retry bumps `attempt`, which re-runs this memo's fetch.
     attempt();
 
-    if (props.kind === "albums" && saveData()) {
-      return emptyPage();
+    if (
+      withholdsSavedAlbums({
+        kind: props.kind,
+        saveData: saveData(),
+        loadAnyway: loadAnyway(),
+      })
+    ) {
+      return withheldPage();
     }
 
     try {
@@ -560,6 +610,18 @@ export function FavouritesPage(props: { kind: "tracks" | "albums" }) {
 
   /** A request only counts as loading while it belongs to the current range. */
   const loadingMore = () => isCurrentPage(loadingFor(), firstPageNow());
+
+  /**
+   * The first page was deliberately withheld because the browser saves data.
+   * Read the same signals the first page does: `firstPageNow` is only safe
+   * outside tracking before the page resolves, so it cannot drive the notice.
+   */
+  const saveDataBlocked = () =>
+    withholdsSavedAlbums({
+      kind: props.kind,
+      saveData: saveData(),
+      loadAnyway: loadAnyway(),
+    });
 
   // Derived selection: the raw index is clamped to the loaded rows, so no
   // effect has to write the signal back.
@@ -675,10 +737,12 @@ export function FavouritesPage(props: { kind: "tracks" | "albums" }) {
       <FavouritesList
         items={items()}
         loadError={loadError()}
+        saveDataBlocked={saveDataBlocked()}
         loadingMore={loadingMore()}
         pagingError={pagingError()}
         selectedIndex={selectedIndex()}
         onRetryFirstPage={retryFirstPage}
+        onLoadAnyway={() => setLoadAnyway(true)}
         onSelect={setRawSelected}
         onOpen={openFavourite}
         onRetryMore={() => void loadMore(nextPageOffset())}
