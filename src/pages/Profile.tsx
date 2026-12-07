@@ -779,6 +779,7 @@ function ProfileDashboard(props: {
   phase: WelcomePhase;
   listenCount: number;
   error: string | null;
+  insightsReady: boolean;
   playing: SpotifyItem | null;
   profile: ProfileUser | null;
   stats: TrackingStatus | null;
@@ -795,6 +796,7 @@ function ProfileDashboard(props: {
             phase={props.phase}
             listenCount={props.listenCount}
             error={props.error}
+            insightsReady={props.insightsReady}
             refreshing={props.refreshing}
             onRefresh={props.onRefresh}
             onDismiss={props.onDismiss}
@@ -1111,6 +1113,9 @@ export default function ProfilePage() {
       phase={phase()}
       listenCount={statsNow()?.listenCount ?? 0}
       error={statsNow()?.lastError ?? null}
+      insightsReady={
+        insights.preview() !== null || insights.readyInsights() !== null
+      }
       playing={playingNow()?.is_playing ? (playingNow()?.item ?? null) : null}
       profile={profileNow()}
       stats={stableStats()}

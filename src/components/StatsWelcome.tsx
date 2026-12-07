@@ -78,9 +78,24 @@ function WelcomeHeader(props: { title: string; onDismiss: () => void }) {
   );
 }
 
+/**
+ * Scroll to the insights panel.
+ *
+ * The target only exists once the panel has rendered real or sample data, so a
+ * click while it is absent has nothing to scroll to and must not throw.
+ */
+function scrollToInsights() {
+  const target = document.getElementById("insights");
+
+  if (target) {
+    target.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
+  }
+}
+
 /** The links out of the panel: insights, a retry, and sync settings. */
 function WelcomeActions(props: {
   phase: WelcomePhase;
+  insightsReady: boolean;
   refreshing: boolean;
   onRefresh: () => void;
 }) {
@@ -90,19 +105,36 @@ function WelcomeActions(props: {
     props.phase === "failed";
 
   return (
-    <div class="mt-5 flex flex-wrap gap-3">
+    <div class="mt-5 flex flex-wrap items-center gap-3">
       <Show when={props.phase === "ready"}>
-        <button
-          type="button"
-          onClick={() =>
-            document
-              .getElementById("insights")
-              ?.scrollIntoView({ behavior: scrollBehavior(), block: "start" })
+        <Show
+          when={props.insightsReady}
+          fallback={
+            <button
+              type="button"
+              disabled
+              class="cursor-not-allowed border-4 border-[#0a0a0a] bg-[#0a0a0a] px-6 py-3 text-sm font-black uppercase tracking-wide text-[#1DB954] opacity-50"
+            >
+              Loading insights_
+            </button>
           }
-          class="border-4 border-[#0a0a0a] bg-[#0a0a0a] px-6 py-3 text-sm font-black uppercase tracking-wide text-[#1DB954] transition hover:bg-[#f0ede8] hover:text-[#0a0a0a]"
         >
-          See your insights ↓
-        </button>
+          <button
+            type="button"
+            onClick={scrollToInsights}
+            class="border-4 border-[#0a0a0a] bg-[#0a0a0a] px-6 py-3 text-sm font-black uppercase tracking-wide text-[#1DB954] transition hover:bg-[#f0ede8] hover:text-[#0a0a0a]"
+          >
+            See your insights ↓
+          </button>
+        </Show>
+        <Show when={!props.insightsReady}>
+          <span
+            aria-live="polite"
+            class="text-[0.65rem] font-black uppercase tracking-widest"
+          >
+            Insights are still loading
+          </span>
+        </Show>
       </Show>
       <Show when={waiting()}>
         <button
@@ -137,6 +169,7 @@ export function StatsWelcome(props: {
   phase: WelcomePhase;
   listenCount: number;
   error: string | null;
+  insightsReady: boolean;
   refreshing: boolean;
   onRefresh: () => void;
   onDismiss: () => void;
@@ -188,6 +221,7 @@ export function StatsWelcome(props: {
 
       <WelcomeActions
         phase={props.phase}
+        insightsReady={props.insightsReady}
         refreshing={props.refreshing}
         onRefresh={props.onRefresh}
       />
