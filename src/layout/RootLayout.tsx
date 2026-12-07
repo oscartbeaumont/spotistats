@@ -10,8 +10,9 @@ import { Seo } from "~/components/Seo";
 import { hasSpotifyCallbackResult, logout } from "~/client/auth";
 import { discoveryEnabled } from "~/client/features";
 import { authReady, authStore } from "~/client/storage";
-import { isContentPath, isPublicPath, titleForPath } from "~/lib/seo";
+import { isContentPath, isNotFoundPath, isPublicPath, titleForPath } from "~/lib/seo";
 import LoginPage from "~/pages/Login";
+import NotFoundPage from "~/pages/NotFound";
 import { createShortcut } from "~/lib/shortcut";
 
 function LoadingScreen() {
@@ -34,7 +35,7 @@ function AppHeader(props: {
       </span>
       {/* DOM order matches the visual order at every width: on mobile the
           title takes the first row, then nav and Logout share the second. */}
-      <nav class="flex min-w-0 grow basis-0 items-center gap-0 overflow-x-auto sm:basis-auto sm:justify-center">
+      <nav class="no-scrollbar flex min-w-0 grow basis-0 items-center gap-0 overflow-x-auto sm:basis-auto sm:justify-center">
         <a href="/" class={props.linkClass("/")}>
           Profile <span class="ml-2 hidden text-[0.6rem] opacity-50 md:inline">Alt+1</span>
         </a>
@@ -97,7 +98,7 @@ export function RootLayout(props: {
       // Public routes (the sign-in screen and the policy pages) render signed
       // out, so never bounce them to `/login`. This also stops opening `/`
       // from flashing the sign-in screen and then redirecting to `/login`.
-      if (status === "authenticated" || isPublicPath(path)) return;
+      if (status === "authenticated" || isPublicPath(path) || isNotFoundPath(path)) return;
       navigate("/login", { replace: true });
     },
   );
@@ -157,7 +158,11 @@ export function RootLayout(props: {
         fallback={
           <Show
             when={authStore().status === "authenticated"}
-            fallback={<LoginPage />}
+            fallback={
+              <Show when={notFoundPage()} fallback={<LoginPage />}>
+                <NotFoundPage />
+              </Show>
+            }
           >
             <div>
               <AppHeader

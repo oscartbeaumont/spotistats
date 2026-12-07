@@ -106,6 +106,29 @@ export const isPublicPath = (path: string) =>
 export const isContentPath = (path: string) =>
   path === "/privacy" || path === "/security";
 
+/** Every route the app itself serves. Anything else renders the 404 page. */
+const appPaths = new Set([
+  "/",
+  "/login",
+  "/story",
+  "/favourites/tracks",
+  "/favourites/albums",
+  "/export",
+  "/discover",
+  "/account",
+  "/privacy",
+  "/security",
+]);
+
+/**
+ * Whether a URL matches no route.
+ *
+ * A signed-out visitor to an unknown URL used to get the sign-in page, which
+ * claimed every typo and dead link was a real page. The 404 is public too, so
+ * it can say what happened without a session.
+ */
+export const isNotFoundPath = (path: string) => !appPaths.has(path);
+
 /** One node of the JSON-LD graph: JSON values the crawler can read. */
 type JsonLdNode = Readonly<Record<string, Schema.Json>>;
 
