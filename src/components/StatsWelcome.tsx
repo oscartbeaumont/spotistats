@@ -1,5 +1,6 @@
 import { For, Match, Show, Switch } from "solid-js";
 
+import { scrollBehavior } from "~/lib/motion";
 import { welcomeSteps, type WelcomePhase } from "~/lib/statsWelcome";
 
 /** The accent each step carries once the sync has reached it. */
@@ -96,7 +97,7 @@ function WelcomeActions(props: {
           onClick={() =>
             document
               .getElementById("insights")
-              ?.scrollIntoView({ behavior: "smooth", block: "start" })
+              ?.scrollIntoView({ behavior: scrollBehavior(), block: "start" })
           }
           class="border-4 border-[#0a0a0a] bg-[#0a0a0a] px-6 py-3 text-sm font-black uppercase tracking-wide text-[#1DB954] transition hover:bg-[#f0ede8] hover:text-[#0a0a0a]"
         >
