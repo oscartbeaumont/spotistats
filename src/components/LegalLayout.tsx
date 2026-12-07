@@ -31,7 +31,7 @@ export function LegalLayout(props: {
         <div class="text-[0.65rem] uppercase tracking-[0.25em] text-[#5c5c5c]">
           Last updated {props.updated}
         </div>
-        <h1 class="mt-3 text-4xl font-black uppercase leading-none tracking-tighter md:text-5xl">
+        <h1 class="mt-3 text-display font-black uppercase leading-none tracking-tighter">
           {props.title}
         </h1>
         <div class="mt-8 space-y-8 text-sm leading-7 text-[#333]">

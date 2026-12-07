@@ -51,7 +51,7 @@ export function SeoContent(props: {
           </div>
           <h2
             id="about-spotistats"
-            class="mt-3 max-w-4xl text-3xl font-black uppercase leading-none tracking-tighter md:text-5xl"
+            class="mt-3 max-w-4xl text-display font-black uppercase leading-none tracking-tighter"
           >
             Spotify listening stats that last longer than Wrapped.
           </h2>

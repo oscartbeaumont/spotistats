@@ -5,7 +5,7 @@ export default function NotFoundPage() {
       <div class="text-xs uppercase tracking-[0.2em] mb-4 text-[#5c5c5c]">
         Error 404
       </div>
-      <h1 class="text-5xl md:text-7xl font-black uppercase tracking-tighter leading-none mb-6">
+      <h1 class="text-display-lg font-black uppercase tracking-tighter leading-none mb-6">
         NOT FOUND
       </h1>
       <p class="text-sm mb-10 max-w-xs leading-[1.7] text-[#555]">

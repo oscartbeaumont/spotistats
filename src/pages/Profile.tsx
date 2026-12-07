@@ -151,7 +151,7 @@ function ProfileHeader(props: { user: ProfileUser }) {
           <div class="mb-1 text-[0.65rem] uppercase tracking-[0.25em] text-[#5c5c5c]">
             Your profile
           </div>
-          <h1 class="text-4xl font-black uppercase leading-none tracking-tighter [overflow-wrap:anywhere] md:text-5xl">
+          <h1 class="text-display font-black uppercase leading-none tracking-tighter [overflow-wrap:anywhere]">
             {props.user.display_name ?? props.user.id}
           </h1>
           <p class="mt-2 truncate text-xs uppercase tracking-widest text-[#666]">
@@ -199,7 +199,7 @@ function ProfileHeaderError(props: {
         <div class="mb-1 text-[0.65rem] uppercase tracking-[0.25em] text-red-700">
           Your profile
         </div>
-        <h1 class="text-2xl font-black uppercase leading-none tracking-tighter [overflow-wrap:anywhere] md:text-4xl">
+        <h1 class="text-display-sm font-black uppercase leading-none tracking-tighter [overflow-wrap:anywhere]">
           Couldn't load your Spotify profile
         </h1>
         <p class="mt-3 text-sm leading-7 text-[#555] [overflow-wrap:anywhere]">
@@ -1386,7 +1386,7 @@ function InsightsGate(props: {
       <div class="mb-2 text-xs uppercase tracking-[0.25em] text-[#5c5c5c]">
         Listening Insights
       </div>
-      <h2 class="max-w-3xl text-3xl font-black uppercase leading-none tracking-tighter md:text-5xl">
+      <h2 class="max-w-3xl text-display font-black uppercase leading-none tracking-tighter">
         {props.status.enabled
           ? "Your first listens are on the way"
           : "See what your listening says about you"}

@@ -205,7 +205,7 @@ function ListeningStatsCard(props: {
       <div class="text-xs uppercase tracking-[0.2em] mb-3 text-[#5c5c5c]">
         Listening Stats
       </div>
-      <h2 class="text-4xl md:text-5xl font-black uppercase tracking-tighter leading-none mb-4">
+      <h2 class="text-display font-black uppercase tracking-tighter leading-none mb-4">
         {props.status.enabled ? "Enabled" : "Disabled"}
       </h2>
       <p class="text-sm max-w-xl mb-6 leading-[1.7] text-[#555]">

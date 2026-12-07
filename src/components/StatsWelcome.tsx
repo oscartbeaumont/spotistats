@@ -67,7 +67,7 @@ function WelcomeHeader(props: { title: string; onDismiss: () => void }) {
         </div>
         <h2
           id="stats-welcome-heading"
-          class="mt-1 max-w-2xl text-2xl font-black uppercase leading-none tracking-tighter md:text-4xl"
+          class="mt-1 max-w-2xl text-display-sm font-black uppercase leading-none tracking-tighter"
         >
           {props.title}
         </h2>

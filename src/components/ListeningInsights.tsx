@@ -39,7 +39,7 @@ function StatCard(props: {
       <div class="mb-3 text-[0.65rem] font-black uppercase tracking-[0.25em] opacity-70">
         {props.label}
       </div>
-      <div class="text-3xl font-black uppercase leading-none tracking-tighter [overflow-wrap:anywhere] md:text-4xl">
+      <div class="text-display-sm font-black uppercase leading-none tracking-tighter [overflow-wrap:anywhere]">
         {props.value}
       </div>
       <p class="mt-3 text-xs leading-6 opacity-75 [overflow-wrap:anywhere]">
@@ -628,7 +628,9 @@ function InsightsHeader(props: {
   return (
     <div class="flex flex-wrap items-end justify-between gap-4 border-b-4 border-[#0a0a0a] pb-4">
       <div class="flex min-w-0 items-center gap-4">
-        <div class="insight-vinyl h-12 w-12 shrink-0 rounded-full border-4 border-[#0a0a0a] bg-[#0a0a0a]">
+        {/* Decoration only: at 320px with 200% text it would leave the heading
+            too little width to keep "Listening" whole. */}
+        <div class="insight-vinyl h-12 w-12 shrink-0 rounded-full border-4 border-[#0a0a0a] bg-[#0a0a0a] max-[360px]:hidden">
           <div class="flex h-full w-full items-center justify-center">
             <div class="h-4 w-4 rounded-full border-[3px] border-[#0a0a0a] bg-[#1DB954]" />
           </div>
@@ -639,7 +641,7 @@ function InsightsHeader(props: {
           </div>
           <h2
             id="insights-heading"
-            class="flex flex-wrap items-center gap-3 text-3xl font-black uppercase leading-none tracking-tighter md:text-5xl"
+            class="flex flex-wrap items-center gap-3 text-display font-black uppercase leading-none tracking-tighter"
           >
             Listening Insights
             <span class="border-[3px] border-[#0a0a0a] bg-[#1DB954] px-2 py-1 text-[0.6rem] font-black uppercase tracking-widest">

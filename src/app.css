@@ -22,10 +22,28 @@ body {
   font-family: ui-monospace, "Courier New", Courier, monospace;
   height: 100vh;
   overflow-y: scroll;
-  /* The root clips horizontal overflow, so a word wider than the column (a
-     display heading at 200% text on a 320px phone) would lose letters. Break
-     the word instead; nothing changes while the word fits. */
-  overflow-wrap: anywhere;
+  /* The root clips horizontal overflow, so a word wider than the column must
+     break rather than lose letters. `break-word` only breaks a word that
+     cannot fit on a line, and leaves intrinsic sizing alone; `anywhere`
+     breaks earlier than needed. Deliberately unbreakable user strings (long
+     profile and track names) opt back in with [overflow-wrap:anywhere]. */
+  overflow-wrap: break-word;
+}
+
+/* Display headings grow with the viewport up to the size they take on desktop.
+   A fixed rem size doubles with 200% text and becomes wider than a 320px
+   column, so the viewport term lets words like "PRIVACY" and "SECURITY" stay
+   whole while the ceiling keeps the desktop sizes as they were. */
+@utility text-display {
+  font-size: clamp(1.5rem, 9vw, 3rem);
+}
+
+@utility text-display-sm {
+  font-size: clamp(1.25rem, 9vw, 2.25rem);
+}
+
+@utility text-display-lg {
+  font-size: clamp(1.5rem, 15vw, 4.5rem);
 }
 
 /* Horizontal scrollers (the mobile header nav) keep scrolling, but the
