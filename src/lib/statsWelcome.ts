@@ -18,11 +18,15 @@ export type WelcomePhase =
   /** Nothing landed inside the polling window; the cron will retry. */
   | "slow"
   /** The very first sync failed and nothing is stored yet. */
-  | "failed";
+  | "failed"
+  /** The status service never answered, so nothing is known about the account. */
+  | "unavailable";
 
 export interface WelcomeInput {
   /** Whether a status response has been read at all. */
   seenStatus: boolean;
+  /** Why the most recent status request failed, if it did. */
+  statusError: string | null;
   listenCount: number;
   lastSuccessAt: number | null;
   lastError: string | null;
@@ -37,7 +41,11 @@ export function welcomePhase(input: WelcomeInput): WelcomePhase {
   // Stored listens settle every other question: the feature is working.
   if (input.listenCount > 0) return "ready";
 
-  if (!input.seenStatus) return "connecting";
+  // A failed request is not the same as one still in flight: the panel has
+  // nothing to narrate yet and needs to offer a way to ask again.
+  if (!input.seenStatus) {
+    return input.statusError !== null ? "unavailable" : "connecting";
+  }
 
   // A failure before the first success is the only failure worth reporting;
   // later ones leave earlier plays in place, so the feature still works.
@@ -58,7 +66,7 @@ export function welcomeSteps(
   const importing =
     phase === "ready"
       ? "done"
-      : phase === "connecting" || phase === "syncing"
+      : phase === "connecting" || phase === "syncing" || phase === "unavailable"
         ? "active"
         : "todo";
 

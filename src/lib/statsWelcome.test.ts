@@ -4,6 +4,7 @@ import { welcomePhase, welcomeSteps } from "./statsWelcome";
 
 const input = (overrides: Partial<Parameters<typeof welcomePhase>[0]> = {}) => ({
   seenStatus: true,
+  statusError: null,
   listenCount: 0,
   lastSuccessAt: null,
   lastError: null,
@@ -15,6 +16,24 @@ const input = (overrides: Partial<Parameters<typeof welcomePhase>[0]> = {}) => (
 describe("welcomePhase", () => {
   it("waits for the first status read", () => {
     expect(welcomePhase(input({ seenStatus: false }))).toBe("connecting");
+  });
+
+  it("reports an unreachable status service instead of pretending to connect", () => {
+    expect(
+      welcomePhase(input({ seenStatus: false, statusError: "Spotistats: 502" })),
+    ).toBe("unavailable");
+  });
+
+  it("keeps the last chapter when a later status poll fails", () => {
+    // Stored listens settle it: a poll failure must not undo the dashboard.
+    expect(
+      welcomePhase(
+        input({ listenCount: 3, statusError: "Spotistats: 502" }),
+      ),
+    ).toBe("ready");
+    expect(
+      welcomePhase(input({ statusError: "Spotistats: 502", polls: 3 })),
+    ).toBe("syncing");
   });
 
   it("reports the first sync while it is in flight", () => {
@@ -76,5 +95,13 @@ describe("welcomeSteps", () => {
   it("stops claiming progress once the instant path gives up", () => {
     expect(welcomeSteps("slow")[1]?.state).toBe("todo");
     expect(welcomeSteps("failed")[1]?.state).toBe("todo");
+  });
+
+  it("keeps the import active while the status service is unavailable", () => {
+    expect(welcomeSteps("unavailable")).toEqual([
+      { label: "Spotify connected", state: "done" },
+      { label: "Importing recent plays", state: "active" },
+      { label: "Your insights", state: "todo" },
+    ]);
   });
 });

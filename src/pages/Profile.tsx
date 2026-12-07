@@ -65,22 +65,23 @@ import {
 type ProfileUser = typeof SpotifyProfile.Type;
 type OverviewRange = InsightsRange | "weekly";
 
-const fetchStatus = async (): Promise<TrackingStatus> => {
+/**
+ * One status poll: either the account's state or why it could not be read.
+ *
+ * A failure is not a disabled account. The two used to collapse into the same
+ * fabricated status, which told users their sync was off and offered a
+ * reconnect whenever the status service was down.
+ */
+interface StatsState {
+  status: TrackingStatus | null;
+  error: string | null;
+}
+
+const fetchStatus = async (): Promise<StatsState> => {
   try {
-    return await accountApi.status();
+    return { status: await accountApi.status(), error: null };
   } catch (error) {
-    return {
-      enabled: false,
-      consentedAt: null,
-      authorizationExpiresAt: null,
-      lastReadAt: null,
-      disabledAt: null,
-      lastPlayedAtMs: null,
-      lastSuccessAt: null,
-      lastError: errorMessage(error),
-      listenCount: 0,
-      recent: [],
-    };
+    return { status: null, error: errorMessage(error) };
   }
 };
 
@@ -282,7 +283,10 @@ function RecentListensCard(props: {
 }
 
 /** The sync on/off state, last-sync times and the error line. */
-function SyncStatusCard(props: { status: TrackingStatus }) {
+function SyncStatusCard(props: {
+  status: TrackingStatus;
+  statusError: string | null;
+}) {
   return (
     <section class="border-4 border-[#0a0a0a] p-5">
       <div class="mb-3 flex items-center justify-between gap-3">
@@ -333,6 +337,13 @@ function SyncStatusCard(props: { status: TrackingStatus }) {
           <p class="mt-3 text-[0.65rem] leading-5 text-red-700">{error()}</p>
         )}
       </Show>
+      <Show when={props.statusError}>
+        {(error) => (
+          <p class="mt-3 text-[0.65rem] leading-5 text-red-700">
+            Couldn't refresh status: {error()}
+          </p>
+        )}
+      </Show>
       <a
         href="/account"
         class="mt-3 inline-block text-[0.65rem] font-black uppercase tracking-widest underline"
@@ -345,6 +356,7 @@ function SyncStatusCard(props: { status: TrackingStatus }) {
 
 function StatsRail(props: {
   status: TrackingStatus;
+  statusError: string | null;
   refreshError: string | null;
   refreshing: boolean;
   onRefresh: () => void;
@@ -357,7 +369,41 @@ function StatsRail(props: {
         refreshing={props.refreshing}
         onRefresh={props.onRefresh}
       />
-      <SyncStatusCard status={props.status} />
+      <SyncStatusCard status={props.status} statusError={props.statusError} />
+    </div>
+  );
+}
+
+/**
+ * The rail when no status has ever arrived and the request failed.
+ *
+ * This is not "off": the account may well be enabled, the status service just
+ * could not say. A retry re-polls rather than asking for a reconnect.
+ */
+function StatsStatusUnavailable(props: {
+  message: string;
+  onRetry: () => void;
+}) {
+  return (
+    <div class="content-fade-in space-y-4 xl:sticky xl:top-24">
+      <section role="alert" class="border-4 border-red-800 p-5">
+        <div class="mb-2 text-xs uppercase tracking-[0.2em] text-red-700">
+          Stats status
+        </div>
+        <p class="text-xs font-black uppercase tracking-tight">
+          Stats status unavailable
+        </p>
+        <p class="mt-2 [overflow-wrap:anywhere] text-xs leading-6 text-[#555]">
+          {props.message}
+        </p>
+        <button
+          type="button"
+          onClick={props.onRetry}
+          class="mt-3 border-[3px] border-[#0a0a0a] px-3 py-2 text-[0.6rem] font-black uppercase tracking-widest transition hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
+        >
+          Retry
+        </button>
+      </section>
     </div>
   );
 }
@@ -461,9 +507,11 @@ function createInsightsDashboard(props: {
     () => props.week() !== undefined || props.page() !== undefined,
   );
   const effectiveRange = createMemo<OverviewRange>(() => {
-    if (!weeklyRequested()) return range();
+    // Unknown is not enabled: without a status the weekly endpoints cannot be
+    // known to work, so stay on the plain insights range.
+    if (!weeklyRequested() || props.statsNow()?.enabled !== true) return range();
 
-    return props.statsNow()?.enabled === false ? range() : "weekly";
+    return "weekly";
   });
   const weekly = createWeeklyDashboard({
     timezone: props.timezone,
@@ -790,10 +838,12 @@ function ProfileDashboard(props: {
   playing: SpotifyItem | null;
   profile: ProfileUser | null;
   stats: TrackingStatus | null;
+  statusError: string | null;
   insights: InsightsDashboard;
   refreshError: string | null;
   refreshing: boolean;
   onRefresh: () => void;
+  onRetryStatus: () => void;
   onDismiss: () => void;
 }) {
   return (
@@ -808,6 +858,7 @@ function ProfileDashboard(props: {
             refreshError={props.refreshError}
             refreshing={props.refreshing}
             onRefresh={props.onRefresh}
+            onRetryStatus={props.onRetryStatus}
             onDismiss={props.onDismiss}
           />
         </Show>
@@ -821,10 +872,26 @@ function ProfileDashboard(props: {
           </Show>
 
           <aside class="order-2 xl:col-start-2 xl:row-span-2 xl:row-start-1">
-            <Show when={props.stats} fallback={<StatsRailSkeleton />}>
+            <Show
+              when={props.stats}
+              fallback={
+                <Show
+                  when={props.statusError}
+                  fallback={<StatsRailSkeleton />}
+                >
+                  {(message) => (
+                    <StatsStatusUnavailable
+                      message={message()}
+                      onRetry={props.onRetryStatus}
+                    />
+                  )}
+                </Show>
+              }
+            >
               {(status) => (
                 <StatsRail
                   status={status()}
+                  statusError={props.statusError}
                   refreshError={props.refreshError}
                   refreshing={props.refreshing}
                   onRefresh={props.onRefresh}
@@ -865,6 +932,8 @@ function useProfileEffects(options: {
   welcome: () => boolean;
   phase: () => string;
   statsNow: () => TrackingStatus | null;
+  polls: () => number;
+  pollLimit: number;
   setPolls: (update: (value: number) => number) => void;
   setTick: (update: (value: number) => number) => void;
   reloadInsights: () => void;
@@ -923,8 +992,14 @@ function useProfileEffects(options: {
 
       const interval = setInterval(() => {
         const current = options.phase();
+        const waiting =
+          current === "connecting" ||
+          current === "syncing" ||
+          current === "unavailable";
 
-        if (current !== "connecting" && current !== "syncing") {
+        // An unavailable status service is worth re-polling, but the fast
+        // cadence must not outlive the same budget the phases share.
+        if (!waiting || options.polls() >= options.pollLimit) {
           clearInterval(interval);
 
           return;
@@ -1023,17 +1098,34 @@ export default function ProfilePage() {
     }
   };
 
-  const statsNow = () => {
+  // A failed status poll is not an answer about the account: the status
+  // service may be down while sync itself is fine. Keep the last status that
+  // did arrive and carry the failure separately (stale-while-error).
+  let lastStatus: TrackingStatus | null = null;
+
+  const statsState = createMemo<StatsState>(() => {
+    let state: StatsState;
+
     try {
-      return latest(stats) ?? null;
+      state = latest(stats);
     } catch {
-      return null;
+      return { status: null, error: null };
     }
-  };
+
+    if (state.status !== null) {
+      lastStatus = state.status;
+    }
+
+    return { status: lastStatus, error: state.error };
+  });
+
+  const statsNow = () => statsState().status;
+  const statusError = () => statsState().error;
 
   const phase = createMemo(() =>
     welcomePhase({
       seenStatus: statsNow() !== null,
+      statusError: statusError(),
       listenCount: statsNow()?.listenCount ?? 0,
       lastSuccessAt: statsNow()?.lastSuccessAt ?? null,
       lastError: statsNow()?.lastError ?? null,
@@ -1086,7 +1178,9 @@ export default function ProfilePage() {
   });
 
   const refreshStats = async () => {
-    if (refreshing() || !statsNow()?.enabled) return;
+    // Unknown is not disabled: without a status there is nothing to refresh
+    // yet, but the guard must not read "off" as the same thing.
+    if (refreshing() || statsNow()?.enabled !== true) return;
     setRefreshing(true);
     setRefreshError(null);
 
@@ -1104,12 +1198,18 @@ export default function ProfilePage() {
     }
   };
 
+  // The status failure is not something a sync refresh can fix: ask the
+  // status endpoint again instead of queueing work against an unknown account.
+  const retryStatus = () => setTick((value) => value + 1);
+
   useProfileEffects({
     profileNow,
     connected,
     welcome,
     phase,
     statsNow,
+    polls,
+    pollLimit: firstSyncLimit,
     setPolls,
     setTick,
     reloadInsights: insights.reloadInsights,
@@ -1133,10 +1233,12 @@ export default function ProfilePage() {
       playing={playingNow()?.is_playing ? (playingNow()?.item ?? null) : null}
       profile={profileNow()}
       stats={stableStats()}
+      statusError={statusError()}
       insights={insights}
       refreshError={refreshError()}
       refreshing={refreshing()}
       onRefresh={() => void refreshStats()}
+      onRetryStatus={retryStatus}
       onDismiss={() => setWelcome(false)}
     />
   );

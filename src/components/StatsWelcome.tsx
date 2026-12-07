@@ -51,6 +51,10 @@ const welcomeCopy: Record<
     title: "The first sync did not land",
     body: `Nothing has been stored yet.${error ? ` Spotify said: ${error}` : ""} Try again, and if it keeps failing, the account page explains why.`,
   }),
+  unavailable: () => ({
+    title: "Can't reach stats right now",
+    body: "The stats sync service did not answer, so there is no account state to read yet. It keeps retrying on its own, and you can ask again now.",
+  }),
 };
 
 /** The panel header, with the phase's headline and the dismiss control. */
@@ -99,6 +103,7 @@ function WelcomeActions(props: {
   insightsReady: boolean;
   refreshing: boolean;
   onRefresh: () => void;
+  onRetryStatus: () => void;
 }) {
   const waiting = () =>
     props.phase === "empty" ||
@@ -147,6 +152,15 @@ function WelcomeActions(props: {
           {props.refreshing ? "Refreshing_" : "Refresh now"}
         </button>
       </Show>
+      <Show when={props.phase === "unavailable"}>
+        <button
+          type="button"
+          onClick={props.onRetryStatus}
+          class="border-4 border-[#0a0a0a] px-6 py-3 text-sm font-black uppercase tracking-wide transition hover:bg-[#0a0a0a] hover:text-[#1DB954]"
+        >
+          Try again
+        </button>
+      </Show>
       <a
         href="/account"
         class="self-center text-[0.65rem] font-black uppercase tracking-widest underline"
@@ -174,6 +188,7 @@ export function StatsWelcome(props: {
   refreshError: string | null;
   refreshing: boolean;
   onRefresh: () => void;
+  onRetryStatus: () => void;
   onDismiss: () => void;
 }) {
   const copy = () =>
@@ -226,6 +241,7 @@ export function StatsWelcome(props: {
         insightsReady={props.insightsReady}
         refreshing={props.refreshing}
         onRefresh={props.onRefresh}
+        onRetryStatus={props.onRetryStatus}
       />
 
       <RefreshFailure message={props.refreshError} />
