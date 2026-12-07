@@ -274,8 +274,8 @@ function RecentListensCard(props: {
 }) {
   return (
     <section class="border-4 border-[#0a0a0a] p-5">
-      <div class="mb-4 flex items-start justify-between gap-3">
-        <div>
+      <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div class="min-w-0 flex-1">
           <div class="text-xs uppercase tracking-[0.2em] text-[#5c5c5c]">
             Recently Listened
           </div>

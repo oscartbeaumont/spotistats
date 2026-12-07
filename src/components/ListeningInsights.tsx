@@ -653,7 +653,7 @@ function InsightsHeader(props: {
       <div class="flex flex-wrap items-center gap-3">
         <a
           href={storyHref()}
-          class="shrink-0 border-[3px] border-[#0a0a0a] bg-[#1DB954] px-4 py-2.5 text-[0.7rem] font-black uppercase tracking-widest shadow-[4px_4px_0_#0a0a0a] transition hover:bg-[#0a0a0a] hover:text-[#1DB954]"
+          class="shrink-0 whitespace-nowrap border-[3px] border-[#0a0a0a] bg-[#1DB954] px-[min(1rem,5vw)] py-2.5 text-[min(0.7rem,4.3vw)] font-black uppercase tracking-widest shadow-[4px_4px_0_#0a0a0a] transition hover:bg-[#0a0a0a] hover:text-[#1DB954]"
         >
           ▶ Play your stats
         </a>
