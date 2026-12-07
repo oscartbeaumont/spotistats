@@ -152,7 +152,7 @@ function ProfileHeader(props: { user: ProfileUser }) {
           <div class="mb-1 text-[0.65rem] uppercase tracking-[0.25em] text-[#5c5c5c]">
             Your profile
           </div>
-          <h1 class="text-4xl font-black uppercase leading-none tracking-tighter md:text-5xl">
+          <h1 class="text-4xl font-black uppercase leading-none tracking-tighter [overflow-wrap:anywhere] md:text-5xl">
             {props.user.display_name ?? props.user.id}
           </h1>
           <p class="mt-2 truncate text-xs uppercase tracking-widest text-[#666]">
@@ -928,7 +928,7 @@ function ProfileDashboard(props: {
           {(track) => <NowPlayingCard track={track()} />}
         </Show>
 
-        <div class="grid gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)] xl:items-start">
+        <div class="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)] xl:items-start">
           <Show
             when={props.profile}
             fallback={
@@ -1348,7 +1348,7 @@ export default function ProfilePage() {
 /** The three things listening insights will show. */
 function InsightsFeatureGrid() {
   return (
-    <div class="mt-6 grid gap-3 sm:grid-cols-3">
+    <div class="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
       <div class="border-[3px] border-[#0a0a0a] p-4">
         <p class="text-xs font-black uppercase tracking-widest">
           Top artists & tracks

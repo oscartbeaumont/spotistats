@@ -39,10 +39,12 @@ function StatCard(props: {
       <div class="mb-3 text-[0.65rem] font-black uppercase tracking-[0.25em] opacity-70">
         {props.label}
       </div>
-      <div class="text-3xl font-black uppercase leading-none tracking-tighter md:text-4xl">
+      <div class="text-3xl font-black uppercase leading-none tracking-tighter [overflow-wrap:anywhere] md:text-4xl">
         {props.value}
       </div>
-      <p class="mt-3 text-xs leading-6 opacity-75">{props.detail}</p>
+      <p class="mt-3 text-xs leading-6 opacity-75 [overflow-wrap:anywhere]">
+        {props.detail}
+      </p>
     </div>
   );
 }
@@ -174,7 +176,7 @@ function OverviewStatCards(props: { data: ListeningInsightsData }) {
       : Math.round(props.data.totals.listens / props.data.totals.activeDays);
 
   return (
-    <section class="grid gap-4 sm:grid-cols-2">
+    <section class="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <StatCard
         label="Listens tracked"
         value={<AnimatedNumber value={props.data.totals.listens} />}
@@ -228,7 +230,7 @@ function ListeningHoursSection(props: { data: ListeningInsightsData }) {
     percentage(props.data.lateNightListens, props.data.totals.listens);
 
   return (
-    <section class="grid gap-6 border-4 border-[#0a0a0a] p-5 md:p-8 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,26rem)]">
+    <section class="grid grid-cols-1 gap-6 border-4 border-[#0a0a0a] p-5 md:p-8 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,26rem)]">
       <div>
         <div class="mb-1 flex items-baseline justify-between gap-4">
           <h3 class="text-xl font-black uppercase tracking-tight">When you listen</h3>
@@ -255,7 +257,7 @@ function ListeningHoursSection(props: { data: ListeningInsightsData }) {
           highlight={busiestHour()}
         />
       </div>
-      <div class="grid content-start gap-4">
+      <div class="grid grid-cols-1 content-start gap-4">
         <div class="border-[3px] border-[#0a0a0a] bg-[#fff7c2] p-4">
           <div class="mb-2 text-[0.65rem] font-black uppercase tracking-[0.25em] text-[#3b3200]">
             Night owl index
@@ -410,7 +412,7 @@ function OnRepeatSection(props: { data: ListeningInsightsData }) {
           {(artist, index) => (
             <div class="mb-4">
               <div class="mb-1 flex items-baseline justify-between gap-4">
-                <span class="min-w-0 truncate text-sm font-black uppercase tracking-tight">
+                <span class="min-w-0 flex-1 truncate text-sm font-black uppercase tracking-tight">
                   <span class="mr-2 text-[#5c5c5c]">{index() + 1}</span>
                   {artist.name}
                 </span>
@@ -450,7 +452,7 @@ function MostPlayedSection(props: { data: ListeningInsightsData }) {
           Top 5
         </span>
       </div>
-      <p class="mb-5 text-xs leading-6 text-[#5c5c5c]">
+      <p class="mb-5 text-xs leading-6 text-[#5c5c5c] [overflow-wrap:anywhere]">
         {topTrack()
           ? `${topTrack()?.name} makes up ${repeatShare()}% of plays in this range.`
           : "No tracks in this range."}
@@ -520,7 +522,7 @@ function LongTailStatCards(props: { data: ListeningInsightsData }) {
     percentage(props.data.onePlayTracks, props.data.totals.tracks);
 
   return (
-    <section class="grid gap-4 sm:grid-cols-2">
+    <section class="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <StatCard
         label="Long tail"
         value={`${discoveryShare()}%`}
@@ -571,7 +573,7 @@ function InsightsContent(props: { data: ListeningInsightsData }) {
       <OverviewStatCards data={props.data} />
       <ListeningHoursSection data={props.data} />
       <TimeVsPlaysSection data={props.data} />
-      <section class="grid gap-6 lg:grid-cols-2">
+      <section class="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <TrendSection data={props.data} />
         <OnRepeatSection data={props.data} />
       </section>
@@ -625,13 +627,13 @@ function InsightsHeader(props: {
 
   return (
     <div class="flex flex-wrap items-end justify-between gap-4 border-b-4 border-[#0a0a0a] pb-4">
-      <div class="flex items-center gap-4">
+      <div class="flex min-w-0 items-center gap-4">
         <div class="insight-vinyl h-12 w-12 shrink-0 rounded-full border-4 border-[#0a0a0a] bg-[#0a0a0a]">
           <div class="flex h-full w-full items-center justify-center">
             <div class="h-4 w-4 rounded-full border-[3px] border-[#0a0a0a] bg-[#1DB954]" />
           </div>
         </div>
-        <div>
+        <div class="min-w-0">
           <div class="mb-2 text-xs uppercase tracking-[0.25em] text-[#5c5c5c]">
             {props.preview ? "A preview with sample data" : props.rangeLabel}
           </div>
@@ -646,7 +648,7 @@ function InsightsHeader(props: {
           </h2>
         </div>
       </div>
-      <div class="flex items-center gap-3">
+      <div class="flex flex-wrap items-center gap-3">
         <a
           href={storyHref()}
           class="shrink-0 border-[3px] border-[#0a0a0a] bg-[#1DB954] px-4 py-2.5 text-[0.7rem] font-black uppercase tracking-widest shadow-[4px_4px_0_#0a0a0a] transition hover:bg-[#0a0a0a] hover:text-[#1DB954]"
