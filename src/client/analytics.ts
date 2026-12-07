@@ -412,7 +412,7 @@ export interface AnalyticsEvents {
    * condition the page can wait out, so it travels as an event rather than as
    * an exception that files an app issue.
    */
-  spotify_rate_limited: { surface: "favourites" };
+  spotify_rate_limited: { surface: "favourites" | "export" };
   /**
    * The browser could not reach Spotify: a dropped connection, failed DNS, a
    * VPN, or an extension blocking the request. Nothing answered, so the app

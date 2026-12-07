@@ -7,10 +7,11 @@ import {
   playlistArchiveName,
 } from "~/lib/download";
 import { CoverImage } from "~/components/CoverImage";
+import { LoadFailure } from "~/components/LoadFailure";
 import { PageHeader } from "~/components/PageHeader";
 import { buildPlaylistCsv } from "~/lib/playlistExport";
 import { createShortcut } from "~/lib/shortcut";
-import { capture } from "~/client/analytics";
+import { capture, captureError, isSessionExpiredError } from "~/client/analytics";
 import { authStore } from "~/client/storage";
 import {
   activeExportCount,
@@ -22,6 +23,7 @@ import {
 import {
   getPlaylists,
   isLikedSongs,
+  isRateLimitedError,
   runSpotify,
   type Playlist,
   spotifyFailureMessage,
@@ -315,8 +317,53 @@ export default function ExportPage() {
   const [focusedIndex, setFocusedIndex] = createSignal(0);
   const [selected, setSelected] = createSignal<ReadonlySet<string>>(new Set());
 
-  const playlists = createMemo(() => runSpotify(getPlaylists()));
+  // Bumped by the retry button to re-run the first load.
+  const [attempt, setAttempt] = createSignal(0);
+  const [loadError, setLoadError] = createSignal<{
+    message: string;
+    rateLimited: boolean;
+  } | null>(null);
+
+  const playlists = createMemo(async () => {
+    // A retry bumps `attempt`, which re-runs this memo's fetch.
+    attempt();
+
+    try {
+      const value = await runSpotify(getPlaylists());
+
+      setLoadError(null);
+
+      return value;
+    } catch (error) {
+      // A failed playlist list belongs to this page, not to the whole app: a
+      // rate limit in particular is worth waiting out. Catch it here so the
+      // page offers a retry instead of the system-error boundary taking the
+      // route. A session that expired is different: the boundary has a page
+      // that signs the user out and reconnects, so let it through.
+      if (isSessionExpiredError(error)) throw error;
+      const rateLimited = isRateLimitedError(error);
+
+      if (rateLimited) {
+        capture("spotify_rate_limited", { surface: "export" });
+      } else {
+        captureError(error);
+      }
+
+      setLoadError({
+        message: spotifyFailureMessage(error),
+        rateLimited,
+      });
+
+      return [];
+    }
+  });
   const playlistItems = () => playlists();
+
+  /** Re-runs the playlist load after a failure. */
+  const retryPlaylists = () => {
+    setLoadError(null);
+    setAttempt((value) => value + 1);
+  };
 
   /** Non-suspending read for handlers, effects, and the progress timer. */
   const loadedPlaylists = (): readonly Playlist[] => {
@@ -485,23 +532,36 @@ export default function ExportPage() {
         backupDownloaded={backupDownloaded()}
         onExportMissing={exportMissing}
       />
-      <Loading fallback={<p class="text-sm uppercase tracking-widest text-[#5c5c5c]">LOADING_</p>}>
-        <For each={playlistItems()}>
-          {(playlist, index) => (
-            <PlaylistRow
-              playlist={playlist}
-              index={index()}
-              focused={focusedIndex() === index()}
-              selected={isSelected(playlist)}
-              backingUp={backingUp()}
-              job={jobFor(playlist)}
-              onFocus={() => setFocusedIndex(index())}
-              onToggle={() => toggleSelected(playlist)}
-              onExport={() => exportPlaylist(playlist)}
-            />
-          )}
-        </For>
-      </Loading>
+      <Show
+        when={loadError()}
+        fallback={
+          <Loading fallback={<p class="text-sm uppercase tracking-widest text-[#5c5c5c]">LOADING_</p>}>
+            <For each={playlistItems()}>
+              {(playlist, index) => (
+                <PlaylistRow
+                  playlist={playlist}
+                  index={index()}
+                  focused={focusedIndex() === index()}
+                  selected={isSelected(playlist)}
+                  backingUp={backingUp()}
+                  job={jobFor(playlist)}
+                  onFocus={() => setFocusedIndex(index())}
+                  onToggle={() => toggleSelected(playlist)}
+                  onExport={() => exportPlaylist(playlist)}
+                />
+              )}
+            </For>
+          </Loading>
+        }
+      >
+        {(failure) => (
+          <LoadFailure
+            message={failure().message}
+            rateLimited={failure().rateLimited}
+            onRetry={retryPlaylists}
+          />
+        )}
+      </Show>
     </main>
   );
 }
