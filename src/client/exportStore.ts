@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js";
 
 import { capture } from "~/client/analytics";
-import { downloadTextFile, safeFileName } from "~/lib/download";
+import { downloadTextFile, playlistArchiveName } from "~/lib/download";
 import { buildPlaylistCsv } from "~/lib/playlistExport";
 import { isLikedSongs, type Playlist, spotifyFailureMessage } from "./spotify";
 
@@ -48,14 +48,25 @@ export const exportJobId = (playlist: Playlist) =>
 export interface ExportDependencies {
   buildPlaylistCsv: typeof buildPlaylistCsv;
   downloadTextFile: typeof downloadTextFile;
-  safeFileName: typeof safeFileName;
+  playlistArchiveName: typeof playlistArchiveName;
 }
 
 const realDependencies: ExportDependencies = {
   buildPlaylistCsv,
   downloadTextFile,
-  safeFileName,
+  playlistArchiveName,
 };
+
+/**
+ * The file name each playlist's download last used, for this session.
+ *
+ * Two playlist names can sanitise to the same file name ("A/B" and "A:B" both
+ * become "A_B"), and browsers would then treat the second download as a
+ * duplicate of the first. Remembering the name per playlist keeps a re-export
+ * of the same playlist stable while a different playlist takes the next
+ * suffix.
+ */
+const usedFileNames = new Map<string, string>();
 
 const queue: string[] = [];
 
@@ -146,7 +157,13 @@ const drainQueue = (() => {
             patchExportJob(id, { progress: fraction }),
           );
 
-          dependencies.downloadTextFile(`${dependencies.safeFileName(playlist.name)}.csv`, csv);
+          const fileName = dependencies.playlistArchiveName(
+            playlist.name,
+            (name) => usedFileNames.has(name) && usedFileNames.get(name) !== id,
+          );
+
+          usedFileNames.set(fileName, id);
+          dependencies.downloadTextFile(fileName, csv);
           capture("playlist_exported", {
             kind: isLikedSongs(playlist) ? "liked_songs" : "playlist",
             trackCount,

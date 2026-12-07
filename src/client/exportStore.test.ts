@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ExportDependencies } from "./exportStore";
+import { playlistArchiveName } from "~/lib/download";
 
 const deps = {
   buildPlaylistCsv: vi.fn(),
   downloadTextFile: vi.fn(),
-  safeFileName: (name: string) => name,
+  playlistArchiveName,
 } satisfies ExportDependencies;
 
 import {
@@ -74,6 +75,34 @@ describe("export store", () => {
     const [job] = exportJobs();
     expect(job?.status).toBe("error");
     expect(job?.error).toContain("rate limited");
+  });
+
+  it("disambiguates playlist names that sanitise to one file name", async () => {
+    deps.buildPlaylistCsv.mockResolvedValue({ csv: "csv", trackCount: 1 });
+    startPlaylistExports(
+      [
+        { id: "slash", name: "A/B" },
+        { id: "colon", name: "A:B" },
+      ],
+      deps,
+    );
+    await flush();
+    await flush();
+    const names = (deps.downloadTextFile.mock.calls as unknown[][]).map(
+      ([name]) => name,
+    );
+
+    expect(names).toEqual([
+      "A_B.csv",
+      "A_B (2).csv",
+    ]);
+
+    // Re-exporting the same playlist keeps its earlier name instead of
+    // drifting to the next suffix.
+    startPlaylistExports([{ id: "slash", name: "A/B" }], deps);
+    await flush();
+    await flush();
+    expect(deps.downloadTextFile).toHaveBeenLastCalledWith("A_B.csv", "csv");
   });
 
   it("drops finished jobs on clear", async () => {
