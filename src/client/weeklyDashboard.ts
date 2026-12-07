@@ -8,8 +8,7 @@ import type {
   WeeklyInsights,
 } from "~/api";
 
-import { accountApi } from "./api";
-import { errorMessage } from "~/lib/errors";
+import { accountApi, apiFailureMessage } from "./api";
 import {
   currentWeekStart,
   formatWeekRange,
@@ -191,7 +190,7 @@ export function createWeeklyDashboard(props: {
       if (Predicate.isTagged(error, "Forbidden")) {
         return {
           data: null,
-          error: errorMessage(error),
+          error: apiFailureMessage(error),
           weekly: null,
           forbidden: true,
         };
@@ -199,7 +198,7 @@ export function createWeeklyDashboard(props: {
 
       return {
         data: null,
-        error: errorMessage(error),
+        error: apiFailureMessage(error),
         weekly: null,
         forbidden: false,
       };
@@ -337,7 +336,7 @@ export function createWeeklyDashboard(props: {
               { replace: true, scroll: false },
             );
           }
-          setHistoryError(errorMessage(error));
+          setHistoryError(apiFailureMessage(error));
           setHistoryLoadedKey(`${page}:${tick}`);
         })
 

@@ -13,7 +13,7 @@ import {
 import { useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 
-import { accountApi } from "~/client/api";
+import { accountApi, apiFailureMessage } from "~/client/api";
 import {
   capture,
   captureError,
@@ -41,7 +41,6 @@ import {
 } from "~/components/ProfileSkeleton";
 import { RefreshFailure } from "~/components/RefreshFailure";
 import { StatsWelcome } from "~/components/StatsWelcome";
-import { errorMessage } from "~/lib/errors";
 import { formatDate } from "~/lib/format";
 import { firstImageUrl } from "~/lib/images";
 import {
@@ -98,7 +97,7 @@ const fetchStatus = async (): Promise<StatsState> => {
   try {
     return { status: await accountApi.status(), error: null };
   } catch (error) {
-    return { status: null, error: errorMessage(error) };
+    return { status: null, error: apiFailureMessage(error) };
   }
 };
 
@@ -128,7 +127,7 @@ const fetchInsights = async (query: InsightsQuery): Promise<InsightsState> => {
       weekly: null,
     };
   } catch (error) {
-    return { data: null, error: errorMessage(error), weekly: null };
+    return { data: null, error: apiFailureMessage(error), weekly: null };
   }
 };
 
@@ -1289,7 +1288,7 @@ export default function ProfilePage() {
     } catch (error) {
       // The button used to reject into the void, so a failed refresh was
       // silent. The next status poll shows the stored error; report this one.
-      setRefreshError(errorMessage(error));
+      setRefreshError(apiFailureMessage(error));
       console.error("Stats refresh failed", error);
       captureError(error);
     } finally {

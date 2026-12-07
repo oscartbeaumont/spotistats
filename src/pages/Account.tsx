@@ -11,12 +11,11 @@ import {
   untrack,
 } from "solid-js";
 
-import { accountApi } from "~/client/api";
+import { accountApi, apiFailureMessage } from "~/client/api";
 import { capture } from "~/client/analytics";
 import { PageHeader } from "~/components/PageHeader";
 import { authorizationNeedsReconnect } from "~/lib/authorization";
 import { downloadTextFile } from "~/lib/download";
-import { errorMessage } from "~/lib/errors";
 import { formatDate } from "~/lib/format";
 import { createShortcut } from "~/lib/shortcut";
 import { type StatsOutcome, statsOutcome } from "~/lib/statsOutcome";
@@ -358,7 +357,7 @@ function createAccountActions(
       setOverride(null);
       setRefreshError(null);
     } catch (error) {
-      setRefreshError(errorMessage(error));
+      setRefreshError(apiFailureMessage(error));
     }
   };
 
@@ -373,7 +372,7 @@ function createAccountActions(
       setStatsDisabled(true);
       capture("stats_sync_disabled", {});
     } catch (error) {
-      setActionError(errorMessage(error));
+      setActionError(apiFailureMessage(error));
       return;
     } finally {
       setDisabling(false);
@@ -404,7 +403,7 @@ function createAccountActions(
 
       capture("account_data_deleted", {});
     } catch (error) {
-      setActionError(errorMessage(error));
+      setActionError(apiFailureMessage(error));
       return;
     } finally {
       setDeleting(false);
@@ -433,7 +432,7 @@ function createAccountActions(
 
       capture("listening_data_exported", { format });
     } catch (error) {
-      setActionError(errorMessage(error));
+      setActionError(apiFailureMessage(error));
     } finally {
       setExporting(null);
     }

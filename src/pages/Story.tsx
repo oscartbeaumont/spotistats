@@ -11,11 +11,10 @@ import {
 } from "solid-js";
 
 import type { InsightsRange, ListeningInsights } from "~/api";
-import { accountApi } from "~/client/api";
+import { accountApi, apiFailureMessage } from "~/client/api";
 import { SpotifyUnauthenticatedError } from "~/client/spotify";
 import { AnimatedNumber } from "~/components/AnimatedNumber";
 import { CoverImage } from "~/components/CoverImage";
-import { errorMessage } from "~/lib/errors";
 import { browserTimezoneOffset, formatHour } from "~/lib/insights";
 import { createPreviewInsights } from "~/lib/previewInsights";
 import {
@@ -669,7 +668,7 @@ export default function StoryPage() {
       // `error` unset lets the redirect happen cleanly.
       if (cause instanceof SpotifyUnauthenticatedError) return;
 
-      setError(errorMessage(cause));
+      setError(apiFailureMessage(cause));
       setData(null);
     } finally {
       setLoading(false);
