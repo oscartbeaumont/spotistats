@@ -289,11 +289,17 @@ export function readDiscoveryDraft(): DiscoveryDraft | null {
 
 export function writeDiscoveryDraft(draft: DiscoveryDraft) {
   // Persist before every write so reloads cannot silently repeat playlist creation.
+  // Throws so callers can warn when the tab cannot remember the draft.
   sessionStorage.setItem(draftKey, JSON.stringify(draft));
 }
 
+/** Drops the draft without letting blocked storage break the caller. */
 export function clearDiscoveryDraft() {
-  sessionStorage.removeItem(draftKey);
+  try {
+    sessionStorage.removeItem(draftKey);
+  } catch {
+    // Storage may be blocked; the in-memory draft is cleared by its owner.
+  }
 }
 
 export async function saveDiscoveryPlaylist(
@@ -325,9 +331,16 @@ export async function saveDiscoveryPlaylist(
 
   if (draft.stage === "saved") return;
 
+  // In-memory state always wins: a blocked write must not undo a mutation
+  // that already reached Spotify.
   const persist = (next: DiscoveryDraft) => {
-    writeDiscoveryDraft(next);
     update(next);
+
+    try {
+      writeDiscoveryDraft(next);
+    } catch {
+      // The caller keeps the draft in memory; only a reload loses it.
+    }
 
     return next;
   };
@@ -350,7 +363,12 @@ export async function saveDiscoveryPlaylist(
     draft = { ...draft, playlist, stage: "filling" };
     // Keep the returned ID in memory even if storage fills after creation.
     update(draft);
-    writeDiscoveryDraft(draft);
+
+    try {
+      writeDiscoveryDraft(draft);
+    } catch {
+      // Storage filled after creation; the playlist ID must not be lost.
+    }
   }
 
   if (currentToken() !== token) {

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  clearDiscoveryDraft,
   generateDiscovery,
   readDiscoveryDraft,
   saveDiscoveryPlaylist,
@@ -188,12 +189,25 @@ describe("private playlist writes", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it("does not create a playlist if recovery storage is unavailable", async () => {
-    vi.stubGlobal("sessionStorage", { setItem: () => { throw new Error("Storage blocked"); } });
-    const fetch = vi.fn(async () => Response.json(profile));
+  it("continues saving when recovery storage is blocked", async () => {
+    vi.stubGlobal("sessionStorage", {
+      getItem: () => null,
+      setItem: () => { throw new Error("Storage blocked"); },
+      removeItem: () => {},
+    });
+    const fetch = vi.fn(async (input: string, init?: RequestInit) => {
+      if (input.endsWith("/me")) return Response.json(profile);
+
+      return init?.method === "POST"
+        ? Response.json({ id: "playlist", external_urls: { spotify: "https://open.spotify.com/playlist/playlist" } })
+        : Response.json({ snapshot_id: "snapshot" });
+    });
+
     vi.stubGlobal("fetch", fetch);
-    await expect(saveDiscoveryPlaylist(draft(), () => {})).rejects.toThrow("Storage blocked");
-    expect(fetch).toHaveBeenCalledTimes(1);
+    const updates: string[] = [];
+    await saveDiscoveryPlaylist(draft(), (next) => updates.push(next.stage));
+    expect(updates).toEqual(["creating", "filling", "saved"]);
+    expect(fetch).toHaveBeenCalledTimes(3);
   });
 
   it("does not automatically retry either Spotify write on rate limiting", async () => {
@@ -209,5 +223,16 @@ describe("private playlist writes", () => {
     expect(readDiscoveryDraft()).toEqual(draft());
     sessionStorage.setItem("spotistats-discovery-draft", "{}");
     expect(readDiscoveryDraft()).toBeNull();
+  });
+
+  it("treats unavailable storage as an empty draft", () => {
+    vi.stubGlobal("sessionStorage", {
+      getItem: () => { throw new Error("Storage blocked"); },
+      setItem: () => { throw new Error("Storage blocked"); },
+      removeItem: () => { throw new Error("Storage blocked"); },
+    });
+    expect(readDiscoveryDraft()).toBeNull();
+    expect(() => writeDiscoveryDraft(draft())).toThrow("Storage blocked");
+    expect(() => clearDiscoveryDraft()).not.toThrow();
   });
 });

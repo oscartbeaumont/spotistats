@@ -54,9 +54,22 @@ function Discover() {
   const [draft, setDraft] = createSignal<DiscoveryDraft | null>(null);
   const [busy, setBusy] = createSignal(true);
   const [error, setError] = createSignal<string | null>(null);
+  const [storageWarning, setStorageWarning] = createSignal<string | null>(null);
 
   const editable = () => draft()?.stage === "review" && !busy();
-  const persist = (next: DiscoveryDraft) => { writeDiscoveryDraft(next); setDraft(next); };
+
+  // The selection lives in memory first; storage only makes it survive a
+  // reload. A blocked write warns without discarding what was generated.
+  const persist = (next: DiscoveryDraft) => {
+    setDraft(next);
+
+    try {
+      writeDiscoveryDraft(next);
+      setStorageWarning(null);
+    } catch {
+      setStorageWarning("Your selection couldn't be saved in this tab, so it will be lost if you reload.");
+    }
+  };
 
   onSettled(() => {
     void (async () => {
@@ -102,7 +115,20 @@ function Discover() {
     try {
       const current = draft();
 
-      if (current) writeDiscoveryDraft(current);
+      if (current) {
+        try {
+          writeDiscoveryDraft(current);
+          setStorageWarning(null);
+        } catch {
+          setStorageWarning("Your selection couldn't be saved in this tab, so it will be lost if you reload.");
+
+          if (!confirm("Your selection couldn't be saved in this tab, so it will be lost if you reload. Continue to Spotify anyway?")) {
+            setBusy(false);
+            return;
+          }
+        }
+      }
+
       window.location.href = await createLoginUrl(window.location.origin, true);
     } catch (cause) { setError(discoveryError(cause)); setBusy(false); }
   };
@@ -164,6 +190,7 @@ function Discover() {
         <p>Moods use Spotify musical attributes, not inferred emotions. Restricted recommendation or audio-feature access is reported rather than replaced with guessed results. No data is sent to an AI model.</p>
       </div>
       <Show when={error()}>{(message) => <p role="alert" class="mb-6 border-4 border-red-800 p-4 text-sm leading-7">{message()}</p>}</Show>
+      <Show when={storageWarning()}>{(message) => <p role="status" class="mb-6 border-4 border-[#0a0a0a] bg-[#fff7c2] p-4 text-sm leading-7 text-[#3b3200]">{message()}</p>}</Show>
       <Show when={draft()}>{(value) => (
         <section aria-label="Review selection" class="space-y-5">
           <div class="flex flex-wrap items-center justify-between gap-4 border-b-4 border-[#0a0a0a] pb-4">
@@ -187,8 +214,7 @@ function Discover() {
               </div>
               <Show when={editable()}>
                 <button type="button" class="shrink-0 text-xs font-bold underline" aria-label={`Remove ${track.name}`} onClick={() => {
-                  try { persist({ ...value(), tracks: value().tracks.filter((item) => item.id !== track.id) }); }
-                  catch (cause) { setError(discoveryError(cause)); }
+                  persist({ ...value(), tracks: value().tracks.filter((item) => item.id !== track.id) });
                 }}>Remove</button>
               </Show>
             </div>
@@ -197,8 +223,7 @@ function Discover() {
             <label class="grid max-w-xl gap-2 text-xs font-black uppercase tracking-widest">
               Playlist name
               <input class={`${control} bg-transparent`} maxlength={100} value={value().name} disabled={!editable()} onInput={(event) => {
-                try { persist({ ...value(), name: event.currentTarget.value }); }
-                catch (cause) { setError(discoveryError(cause)); }
+                persist({ ...value(), name: event.currentTarget.value });
               }} />
             </label>
             <Show when={!hasPermission()}>
