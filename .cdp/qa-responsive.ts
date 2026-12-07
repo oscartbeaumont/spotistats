@@ -91,6 +91,31 @@ const check = async (page: any, label: string) => {
   await clippedBoxes(page, label);
 };
 
+const openMenu = async (page: any) => {
+  await page.locator("header details > summary").click();
+  await page.waitForFunction(() => document.querySelector("header details")?.open === true);
+};
+
+const menuOpen = (page: any) =>
+  page.evaluate(() => document.querySelector("header details")?.open === true);
+
+/** The disclosure holds every destination plus Logout. */
+const assertMenuLinks = async (page: any, label: string) => {
+  for (const name of ["Profile", "Favourites", "Export Data", "Account", "Discover"]) {
+    assert.equal(
+      await page.getByRole("link", { name: new RegExp(name) }).isVisible(),
+      true,
+      `${label}: ${name} link visible`,
+    );
+  }
+
+  assert.equal(
+    await page.getByRole("button", { name: "Logout" }).isVisible(),
+    true,
+    `${label}: Logout visible`,
+  );
+};
+
 export default {
   title: "QA: responsive, large text, focus and reduced motion",
   baseUrl: "http://127.0.0.1:5173",
@@ -126,18 +151,131 @@ export default {
       },
     },
     {
-      name: "390px profile keeps the mobile header scrollable, not broken",
+      name: "1280px keeps the desktop header unchanged and hides the Menu",
+      run: async (page: any) => {
+        await page.setViewportSize({ width: 1280, height: 900 });
+        await page.goto("/");
+        await page.getByRole("heading", { name: "Demo listener" }).waitFor();
+        await check(page, "profile 1280");
+        assert.equal(await page.locator("header details").isVisible(), false);
+        assert.equal(await page.getByRole("link", { name: /Profile/ }).isVisible(), true);
+        assert.equal(await page.getByRole("button", { name: "Logout" }).isVisible(), true);
+        const links = await page.evaluate(() =>
+          [...document.querySelectorAll("header nav a")]
+            .filter((link) => link.getClientRects().length > 0)
+            .map((link) => (link.textContent ?? "").trim().split(" ")[0]),
+        );
+        assert.deepEqual(links, ["Profile", "Favourites", "Export", "Account", "Discover"]);
+      },
+    },
+    {
+      name: "390px at 200% text opens a Menu with every link and Logout",
       run: async (page: any) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await page.goto("/");
         await page.getByRole("heading", { name: "Demo listener" }).waitFor();
-        await check(page, "profile 390");
-        const scrollbar = await page.evaluate(() => {
-          const nav = document.querySelector("header nav");
+        await setFontScale(page, 200);
+        assert.equal(await page.locator("header > nav").isVisible(), false);
+        await openMenu(page);
+        await assertMenuLinks(page, "390 200%");
+        await assertNoHorizontalOverflow(page, "menu 390 200%");
 
-          return nav ? getComputedStyle(nav).scrollbarWidth : null;
-        });
-        assert.equal(scrollbar, "none");
+        // A link to the page already open still closes the menu.
+        await page.getByRole("link", { name: /Profile/ }).click();
+        assert.equal(await menuOpen(page), false, "menu closed after clicking the current page");
+
+        await openMenu(page);
+        await page.getByRole("link", { name: /Favourites/ }).click();
+        await page.waitForURL((url: URL) => url.pathname === "/favourites/tracks");
+        await page.getByRole("heading", { name: "Top Tracks" }).waitFor();
+        assert.equal(await menuOpen(page), false, "menu closed after navigating");
+        await assertNoHorizontalOverflow(page, "favourites 390 200%");
+        await setFontScale(page, 100);
+      },
+    },
+    {
+      name: "320px at 200% text opens a Menu with every link and Logout",
+      run: async (page: any) => {
+        await page.setViewportSize({ width: 320, height: 800 });
+        await page.goto("/");
+        await page.getByRole("heading", { name: "Demo listener" }).waitFor();
+        await setFontScale(page, 200);
+        await openMenu(page);
+        await assertMenuLinks(page, "320 200%");
+        await check(page, "menu 320 200%");
+
+        await page.getByRole("link", { name: /Favourites/ }).click();
+        await page.waitForURL((url: URL) => url.pathname === "/favourites/tracks");
+        await page.getByRole("heading", { name: "Top Tracks" }).waitFor();
+        assert.equal(await menuOpen(page), false, "menu closed after navigating");
+        await check(page, "favourites 320 200%");
+        await setFontScale(page, 100);
+      },
+    },
+    {
+      name: "390px at 200% text shows every destination in the open Menu",
+      run: async (page: any) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.goto("/");
+        await page.getByRole("heading", { name: "Demo listener" }).waitFor();
+        await setFontScale(page, 200);
+        await openMenu(page);
+        await assertMenuLinks(page, "390 open menu");
+        await assertNoHorizontalOverflow(page, "390 open menu");
+      },
+    },
+    {
+      name: "320px at 200% text shows every destination in the open Menu",
+      run: async (page: any) => {
+        await page.setViewportSize({ width: 320, height: 800 });
+        await page.goto("/");
+        await page.getByRole("heading", { name: "Demo listener" }).waitFor();
+        await setFontScale(page, 200);
+        await openMenu(page);
+        await assertMenuLinks(page, "320 open menu");
+        await assertNoHorizontalOverflow(page, "320 open menu");
+      },
+    },
+    {
+      name: "the Menu summary toggles from the keyboard and Alt shortcuts still work",
+      run: async (page: any) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.goto("/");
+        await page.getByRole("heading", { name: "Demo listener" }).waitFor();
+
+        const summary = page.locator("header details > summary");
+        await summary.focus();
+        assert.equal(
+          await page.evaluate(() => document.activeElement?.tagName),
+          "SUMMARY",
+          "summary takes focus",
+        );
+
+        await page.keyboard.press("Enter");
+        assert.equal(await menuOpen(page), true, "Enter opens the menu");
+        await page.keyboard.press("Space");
+        assert.equal(await menuOpen(page), false, "Space closes the menu");
+        await page.keyboard.press("Enter");
+        assert.equal(await menuOpen(page), true, "Enter reopens the menu");
+        await page.keyboard.press("Escape");
+        assert.equal(await menuOpen(page), false, "Escape closes the menu");
+
+        // Leave the menu open: the first shortcut should still navigate and
+        // the route effect should close it.
+        await page.keyboard.press("Enter");
+        assert.equal(await menuOpen(page), true, "Enter leaves the menu open for the shortcut");
+
+        for (const [key, path] of [
+          ["2", "/favourites/tracks"],
+          ["3", "/export"],
+          ["4", "/account"],
+          ["5", "/discover"],
+          ["1", "/"],
+        ] as const) {
+          await page.keyboard.press(`Alt+${key}`);
+          await page.waitForURL((url: URL) => url.pathname === path);
+          assert.equal(await menuOpen(page), false, `menu closed after Alt+${key}`);
+        }
       },
     },
     {

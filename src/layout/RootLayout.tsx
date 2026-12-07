@@ -29,35 +29,83 @@ function AppHeader(props: {
   linkClass: (href: string) => string;
   onLogout: () => void;
 }) {
+  const location = useLocation();
+  let menu: HTMLDetailsElement | undefined;
+
+  const closeMenu = () => {
+    if (menu) menu.open = false;
+  };
+
+  // The menu is a shortcut to the links, not a place to stay: close it once the
+  // route changes so the next page is not hidden behind an open list. Clicking
+  // a link also closes it, which covers links to the page already open.
+  createEffect(
+    () => location.pathname,
+    () => closeMenu(),
+  );
+
+  const navLinks = (withLogout: boolean) => (
+    <>
+      <a href="/" class={props.linkClass("/")}>
+        Profile <span class="ml-2 hidden text-[0.6rem] opacity-50 md:inline">Alt+1</span>
+      </a>
+      <a href="/favourites/tracks" class={props.linkClass("/favourites/tracks")}>
+        Favourites <span class="ml-2 hidden text-[0.6rem] opacity-50 md:inline">Alt+2</span>
+      </a>
+      <a href="/export" class={props.linkClass("/export")}>
+        Export Data <span class="ml-2 hidden text-[0.6rem] opacity-50 md:inline">Alt+3</span>
+      </a>
+      <a href="/account" class={props.linkClass("/account")}>
+        Account <span class="ml-2 hidden text-[0.6rem] opacity-50 md:inline">Alt+4</span>
+      </a>
+      <Show when={discoveryEnabled()}>
+        <a href="/discover" class={props.linkClass("/discover")}>
+          Discover <span class="ml-2 hidden text-[0.6rem] opacity-50 md:inline">Alt+5</span>
+        </a>
+      </Show>
+      <Show when={withLogout}>
+        <button
+          onClick={props.onLogout}
+          class="shrink-0 self-start py-2 text-left text-xs uppercase tracking-widest font-bold text-[#5c5c5c] transition hover:underline"
+        >
+          Logout
+        </button>
+      </Show>
+    </>
+  );
+
   return (
     <header class="relative z-50 flex flex-wrap items-center justify-between gap-2 border-b-4 border-[#0a0a0a] bg-[#f0ede8] p-4 sm:fixed sm:left-0 sm:right-0 sm:top-0 sm:flex-nowrap sm:gap-4 sm:p-5">
       <span class="shrink-0 basis-full font-black text-xl tracking-tighter uppercase select-none sm:basis-auto">
         SPOTISTATS
       </span>
       {/* DOM order matches the visual order at every width: on mobile the
-          title takes the first row, then nav and Logout share the second. */}
-      <nav class="no-scrollbar flex min-w-0 grow basis-0 items-center gap-0 overflow-x-auto sm:basis-auto sm:justify-center">
-        <a href="/" class={props.linkClass("/")}>
-          Profile <span class="ml-2 hidden text-[0.6rem] opacity-50 md:inline">Alt+1</span>
-        </a>
-        <a href="/favourites/tracks" class={props.linkClass("/favourites/tracks")}>
-          Favourites <span class="ml-2 hidden text-[0.6rem] opacity-50 md:inline">Alt+2</span>
-        </a>
-        <a href="/export" class={props.linkClass("/export")}>
-          Export Data <span class="ml-2 hidden text-[0.6rem] opacity-50 md:inline">Alt+3</span>
-        </a>
-        <a href="/account" class={props.linkClass("/account")}>
-          Account <span class="ml-2 hidden text-[0.6rem] opacity-50 md:inline">Alt+4</span>
-        </a>
-        <Show when={discoveryEnabled()}>
-          <a href="/discover" class={props.linkClass("/discover")}>
-            Discover <span class="ml-2 hidden text-[0.6rem] opacity-50 md:inline">Alt+5</span>
-          </a>
-        </Show>
+          title takes the first row, then the menu on the second. Only one nav
+          is visible at a time (display:none removes the other from the
+          accessibility tree). */}
+      <details
+        ref={(element) => (menu = element)}
+        class="basis-full sm:hidden"
+        onKeyDown={(event) => {
+          if (event.key === "Escape") closeMenu();
+        }}
+      >
+        <summary class="inline-flex cursor-pointer list-none items-center gap-2 border-4 border-[#0a0a0a] px-2 py-2 font-black text-[0.65rem] uppercase tracking-wide transition select-none hover:bg-[#0a0a0a] hover:text-[#f0ede8] [&::-webkit-details-marker]:hidden">
+          <span aria-hidden="true">☰</span> Menu
+        </summary>
+        <nav aria-label="Main" onClick={closeMenu} class="flex flex-col gap-2 pt-2">
+          {navLinks(true)}
+        </nav>
+      </details>
+      <nav
+        aria-label="Main"
+        class="no-scrollbar hidden min-w-0 grow basis-0 items-center gap-0 overflow-x-auto sm:flex sm:basis-auto sm:justify-center"
+      >
+        {navLinks(false)}
       </nav>
       <button
         onClick={props.onLogout}
-        class="shrink-0 text-xs uppercase tracking-widest font-bold text-[#5c5c5c] transition hover:underline"
+        class="hidden shrink-0 text-xs uppercase tracking-widest font-bold text-[#5c5c5c] transition hover:underline sm:inline-block"
       >
         Logout
       </button>

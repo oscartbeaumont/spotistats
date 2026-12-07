@@ -46,8 +46,9 @@ body {
   font-size: clamp(1.5rem, 15vw, 4.5rem);
 }
 
-/* Horizontal scrollers (the mobile header nav) keep scrolling, but the
-   global scrollbar styling would otherwise draw a 14px bar inside them. */
+/* The header nav's horizontal scroller keeps scrolling on narrow desktop
+   widths, but the global scrollbar styling would otherwise draw a 14px bar
+   inside it. */
 .no-scrollbar {
   scrollbar-width: none;
 }
