@@ -34,6 +34,8 @@ minimumReleaseAgeExclude:
 # which is affected by GHSA-g7r4-m6w7-qqqr.
 overrides:
   tsx: ^4.23.15
+  # Covers the ws DoS advisory (GHSA-37g9-w4hg-h9qr) pulled in by miniflare.
+  ws: ^8.23.1
   # The Solid 2 server serializer; keep both packages on a patched release.
   seroval: ^1.7.6
   seroval-plugins: ^1.7.6
