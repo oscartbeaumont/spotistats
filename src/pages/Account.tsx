@@ -173,7 +173,7 @@ function StatsActions(props: {
           onClick={() => {
             window.location.href = "/account/stats/login";
           }}
-          class="font-black text-sm uppercase tracking-widest py-4 px-8 transition border-4 border-[#0a0a0a] bg-[#0a0a0a] text-[#f0ede8] hover:bg-[#1DB954] hover:text-black"
+          class="font-black text-[min(0.875rem,4.8vw)] uppercase tracking-widest py-4 px-4 sm:px-8 transition border-4 border-[#0a0a0a] bg-[#0a0a0a] text-[#f0ede8] hover:bg-[#1DB954] hover:text-black"
         >
           Connect Spotify Stats →
         </button>
@@ -184,7 +184,7 @@ function StatsActions(props: {
           type="button"
           disabled={props.disabling}
           onClick={props.onDisable}
-          class="font-black text-sm uppercase tracking-widest py-4 px-8 transition disabled:opacity-50 border-4 border-[#0a0a0a] hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
+          class="font-black text-[min(0.875rem,4.8vw)] uppercase tracking-widest py-4 px-4 sm:px-8 transition disabled:opacity-50 border-4 border-[#0a0a0a] hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
           title="Shortcut: Shift+D"
         >
           {props.disabling ? "Disabling_" : "Disable Stats (Shift+D)"}
@@ -201,7 +201,7 @@ function ListeningStatsCard(props: {
   onDisable: () => void;
 }) {
   return (
-    <div class="p-5 border-4 border-[#0a0a0a] lg:col-start-1 lg:row-start-1">
+    <div class="min-w-0 p-3 sm:p-5 border-4 border-[#0a0a0a] lg:col-start-1 lg:row-start-1">
       <div class="text-xs uppercase tracking-[0.2em] mb-3 text-[#5c5c5c]">
         Listening Stats
       </div>
@@ -250,7 +250,7 @@ function ExportDataCard(props: {
   onExport: (format: "json" | "csv") => void;
 }) {
   return (
-    <div class="p-5 border-4 border-[#0a0a0a] bg-[#f8f5ef] lg:col-start-2 lg:row-start-1">
+    <div class="min-w-0 p-3 sm:p-5 border-4 border-[#0a0a0a] bg-[#f8f5ef] lg:col-start-2 lg:row-start-1">
       <div class="text-xs uppercase tracking-[0.2em] mb-3 text-[#5c5c5c]">
         Export Your Data
       </div>
@@ -267,7 +267,7 @@ function ExportDataCard(props: {
           type="button"
           disabled={props.exporting !== null}
           onClick={() => props.onExport("json")}
-          class="font-black text-sm uppercase tracking-widest py-4 px-8 transition disabled:opacity-50 border-4 border-[#0a0a0a] hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
+          class="font-black text-[min(0.875rem,4.8vw)] uppercase tracking-widest py-4 px-4 sm:px-8 transition disabled:opacity-50 border-4 border-[#0a0a0a] hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
         >
           {props.exporting === "json" ? "Preparing_" : "Download JSON ↓"}
         </button>
@@ -275,7 +275,7 @@ function ExportDataCard(props: {
           type="button"
           disabled={props.exporting !== null}
           onClick={() => props.onExport("csv")}
-          class="font-black text-sm uppercase tracking-widest py-4 px-8 transition disabled:opacity-50 border-4 border-[#0a0a0a] hover:bg-[#1DB954] hover:text-black"
+          class="font-black text-[min(0.875rem,4.8vw)] uppercase tracking-widest py-4 px-4 sm:px-8 transition disabled:opacity-50 border-4 border-[#0a0a0a] hover:bg-[#1DB954] hover:text-black"
         >
           {props.exporting === "csv" ? "Preparing_" : "Download CSV ↓"}
         </button>
@@ -287,7 +287,7 @@ function ExportDataCard(props: {
 /** The permanent-delete card. */
 function DangerZoneCard(props: { deleting: boolean; onDelete: () => void }) {
   return (
-    <div class="p-5 border-4 border-red-800 lg:col-start-1 lg:row-start-2">
+    <div class="min-w-0 p-3 sm:p-5 border-4 border-red-800 lg:col-start-1 lg:row-start-2">
       <div class="text-xs uppercase tracking-[0.2em] mb-3 text-red-700">
         Danger Zone
       </div>
@@ -299,7 +299,7 @@ function DangerZoneCard(props: { deleting: boolean; onDelete: () => void }) {
         type="button"
         disabled={props.deleting}
         onClick={props.onDelete}
-        class="font-black text-sm uppercase tracking-widest py-4 px-8 text-red-700 transition disabled:opacity-50 border-4 border-red-800 hover:bg-red-700 hover:text-[#f0ede8]"
+        class="font-black text-[min(0.875rem,4.8vw)] uppercase tracking-widest py-4 px-4 sm:px-8 text-red-700 transition disabled:opacity-50 border-4 border-red-800 hover:bg-red-700 hover:text-[#f0ede8]"
       >
         {props.deleting ? "Deleting_" : "Delete Site Data"}
       </button>
@@ -549,7 +549,7 @@ export default function AccountPage() {
       />
 
       <Loading fallback={<p class="text-sm uppercase tracking-widest text-[#5c5c5c]">LOADING_</p>}>
-        <section class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(22rem,28rem)]">
+        <section class="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(22rem,28rem)]">
           <div class="contents">
             <ListeningStatsCard
               status={actions.status()}
