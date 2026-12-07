@@ -71,6 +71,7 @@ export function RootLayout(props: {
   const navigate = useNavigate();
   const publicPage = () => isPublicPath(location.pathname);
   const contentPage = () => isContentPath(location.pathname);
+  const notFoundPage = () => isNotFoundPath(location.pathname);
 
   const canonicalPath = () =>
     location.pathname === "/login" ? "/" : location.pathname;

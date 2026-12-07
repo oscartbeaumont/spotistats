@@ -135,7 +135,7 @@ const fetchInsights = async (query: InsightsQuery): Promise<InsightsState> => {
 function ProfileHeader(props: { user: ProfileUser }) {
   return (
     <header class="content-fade-in order-1 border-b-4 border-[#0a0a0a] pb-6 xl:col-start-1 xl:row-start-1">
-      <div class="flex flex-wrap items-start gap-5">
+      <div class="profile-header-row flex flex-wrap items-start gap-5">
         <a
           href={externalHref(props.user.external_urls.spotify)}
           target="_blank"
@@ -726,7 +726,7 @@ function NowPlayingCard(props: { track: SpotifyItem }) {
       href={externalHref(props.track.external_urls.spotify)}
       target="_blank"
       rel="noopener"
-      class="content-fade-in group flex items-center gap-4 border-4 border-[#0a0a0a] bg-[#1DB954] p-4 text-[#0a0a0a] shadow-[8px_8px_0_#0a0a0a] transition hover:-translate-y-0.5 hover:shadow-[10px_10px_0_#0a0a0a]"
+      class="now-playing-card content-fade-in group flex items-center gap-4 border-4 border-[#0a0a0a] bg-[#1DB954] p-4 text-[#0a0a0a] shadow-[8px_8px_0_#0a0a0a] transition hover:-translate-y-0.5 hover:shadow-[10px_10px_0_#0a0a0a]"
     >
       <CoverImage
         src={

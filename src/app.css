@@ -22,6 +22,20 @@ body {
   font-family: ui-monospace, "Courier New", Courier, monospace;
   height: 100vh;
   overflow-y: scroll;
+  /* The root clips horizontal overflow, so a word wider than the column (a
+     display heading at 200% text on a 320px phone) would lose letters. Break
+     the word instead; nothing changes while the word fits. */
+  overflow-wrap: anywhere;
+}
+
+/* Horizontal scrollers (the mobile header nav) keep scrolling, but the
+   global scrollbar styling would otherwise draw a 14px bar inside them. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 .app-main {
@@ -62,6 +76,24 @@ body {
 @media (max-width: 639px) {
   .app-main {
     padding-top: 0;
+  }
+}
+
+/* At 200% text on a 320px phone, rem-based page padding would eat most of the
+   screen. Keep the side gutter in pixels so the content column stays usable
+   instead of stacking one letter per line. */
+@media (max-width: 360px) {
+  .app-main {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  /* With 200% text there is no room for the artwork beside the text. Stack
+     them so the track and profile names keep a readable column. */
+  .now-playing-card,
+  .profile-header-row {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }
 

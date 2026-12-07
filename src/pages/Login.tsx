@@ -148,7 +148,7 @@ function LoginPitch() {
         </span>
       </div>
 
-      <h1 class="mt-5 text-6xl font-black uppercase leading-[0.88] tracking-[-0.055em] sm:text-7xl xl:text-[88px]">
+      <h1 class="mt-5 text-[clamp(1.5rem,15vw,3.75rem)] font-black uppercase leading-[0.88] tracking-[-0.055em] sm:text-7xl xl:text-[88px]">
         <span class="block">Listen.</span>
         <span class="block">Learn.</span>
         <span class="block">Repeat.</span>
