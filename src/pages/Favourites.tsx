@@ -235,6 +235,11 @@ function FavouritesList(props: {
   onOpen: (item: SpotifyItem) => void;
   onRetryMore: () => void;
 }) {
+  // The parent keeps the raw index; clamp it against the rows this render
+  // already has so a stale index cannot highlight a row that is gone.
+  const selectedIndex = () =>
+    Math.max(0, Math.min(props.selectedIndex, props.items.length - 1));
+
   return (
     <>
       <Loading fallback={<p class="text-sm uppercase tracking-widest text-[#5c5c5c]">LOADING_</p>}>
@@ -271,7 +276,7 @@ function FavouritesList(props: {
               <FavouriteRow
                 item={item}
                 index={index()}
-                selected={props.selectedIndex === index()}
+                selected={selectedIndex() === index()}
                 onFocus={() => props.onSelect(index())}
                 onOpen={() => props.onOpen(item)}
               />
@@ -632,11 +637,18 @@ export function FavouritesPage(props: { kind: "tracks" | "albums" }) {
       loadAnyway: loadAnyway(),
     });
 
-  // Derived selection: the raw index is clamped to the loaded rows, so no
-  // effect has to write the signal back.
-  const selectedIndex = createMemo(() =>
-    Math.max(0, Math.min(rawSelected(), loadedItems().length - 1)),
-  );
+  /**
+   * The raw index clamped to the rows that are actually loaded.
+   *
+   * Used from event handlers, which are not tracking scopes, so the
+   * non-suspending read is safe there. Rendering clamps against the rows it
+   * already has instead of reading the list before it resolves.
+   */
+  const selectedIndexNow = () => {
+    const count = loadedItems().length;
+
+    return Math.max(0, Math.min(rawSelected(), count - 1));
+  };
 
   const resetPaging = () => {
     setTail({ source: null, items: [], next: null, nextOffset: 0 });
@@ -708,9 +720,12 @@ export function FavouritesPage(props: { kind: "tracks" | "albums" }) {
   });
 
   const moveSelection = (delta: number) => {
+    const count = loadedItems().length;
+
+    if (count === 0) return;
     const next = Math.max(
       0,
-      Math.min(selectedIndex() + delta, loadedItems().length - 1),
+      Math.min(selectedIndexNow() + delta, count - 1),
     );
 
     setRawSelected(next);
@@ -725,7 +740,7 @@ export function FavouritesPage(props: { kind: "tracks" | "albums" }) {
   registerFavouritesShortcuts({
     kind: props.kind,
     onMove: moveSelection,
-    onOpen: () => openFavourite(loadedItems()[selectedIndex()]),
+    onOpen: () => openFavourite(loadedItems()[selectedIndexNow()]),
     onToggleKind: () => {
       capture("favourites_kind_changed", {
         kind: props.kind === "tracks" ? "albums" : "tracks",
@@ -749,7 +764,7 @@ export function FavouritesPage(props: { kind: "tracks" | "albums" }) {
         saveDataBlocked={saveDataBlocked()}
         loadingMore={loadingMore()}
         pagingError={pagingError()}
-        selectedIndex={selectedIndex()}
+        selectedIndex={rawSelected()}
         onRetryFirstPage={retryFirstPage}
         onLoadAnyway={() => setLoadAnyway(true)}
         onSelect={setRawSelected}
