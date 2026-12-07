@@ -14,11 +14,17 @@ import { useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 
 import { accountApi } from "~/client/api";
-import { capture, captureError, identifyUser } from "~/client/analytics";
+import {
+  capture,
+  captureError,
+  identifyUser,
+  isSessionExpiredError,
+} from "~/client/analytics";
 import {
   getCurrentlyPlaying,
   getProfile,
   runSpotify,
+  spotifyFailureMessage,
   type SpotifyItem,
   type SpotifyProfile,
 } from "~/client/spotify";
@@ -64,6 +70,17 @@ import {
 
 type ProfileUser = typeof SpotifyProfile.Type;
 type OverviewRange = InsightsRange | "weekly";
+
+/** Why the Spotify profile could not be read. */
+interface ProfileFailure {
+  message: string;
+  /** A revoked session needs a fresh login, not another request. */
+  sessionExpired: boolean;
+}
+
+type ProfileResult =
+  | { user: ProfileUser; error: null }
+  | { user: null; error: ProfileFailure };
 
 /**
  * One status poll: either the account's state or why it could not be read.
@@ -166,6 +183,49 @@ function ProfileHeader(props: { user: ProfileUser }) {
             Open Spotify ↗
           </a>
         </div>
+      </div>
+    </header>
+  );
+}
+
+/** The header's failure state: Spotify did not return the profile. */
+function ProfileHeaderError(props: {
+  message: string;
+  sessionExpired: boolean;
+  onRetry: () => void;
+}) {
+  return (
+    <header class="content-fade-in order-1 border-b-4 border-[#0a0a0a] pb-6 xl:col-start-1 xl:row-start-1">
+      <div role="alert" class="border-4 border-red-800 p-5">
+        <div class="mb-1 text-[0.65rem] uppercase tracking-[0.25em] text-red-700">
+          Your profile
+        </div>
+        <h1 class="text-2xl font-black uppercase leading-none tracking-tighter [overflow-wrap:anywhere] md:text-4xl">
+          Couldn't load your Spotify profile
+        </h1>
+        <p class="mt-3 text-sm leading-7 text-[#555] [overflow-wrap:anywhere]">
+          {props.message}
+        </p>
+        <Show
+          when={props.sessionExpired}
+          fallback={
+            <button
+              type="button"
+              onClick={props.onRetry}
+              class="mt-4 border-4 border-[#0a0a0a] px-6 py-3 text-sm font-black uppercase tracking-wide transition hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
+            >
+              Retry
+            </button>
+          }
+        >
+          <a
+            href="/login"
+            rel="external"
+            class="mt-4 inline-block border-4 border-[#0a0a0a] bg-[#0a0a0a] px-6 py-3 text-sm font-black uppercase tracking-wide text-[#f0ede8] transition hover:bg-[#1DB954] hover:text-black"
+          >
+            Log in again →
+          </a>
+        </Show>
       </div>
     </header>
   );
@@ -837,6 +897,7 @@ function ProfileDashboard(props: {
   insightsReady: boolean;
   playing: SpotifyItem | null;
   profile: ProfileUser | null;
+  profileError: ProfileFailure | null;
   stats: TrackingStatus | null;
   statusError: string | null;
   insights: InsightsDashboard;
@@ -844,6 +905,7 @@ function ProfileDashboard(props: {
   refreshing: boolean;
   onRefresh: () => void;
   onRetryStatus: () => void;
+  onRetryProfile: () => void;
   onDismiss: () => void;
 }) {
   return (
@@ -867,7 +929,23 @@ function ProfileDashboard(props: {
         </Show>
 
         <div class="grid gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)] xl:items-start">
-          <Show when={props.profile} fallback={<ProfileHeaderSkeleton />}>
+          <Show
+            when={props.profile}
+            fallback={
+              <Show
+                when={props.profileError}
+                fallback={<ProfileHeaderSkeleton />}
+              >
+                {(failure) => (
+                  <ProfileHeaderError
+                    message={failure().message}
+                    sessionExpired={failure().sessionExpired}
+                    onRetry={props.onRetryProfile}
+                  />
+                )}
+              </Show>
+            }
+          >
             {(user) => <ProfileHeader user={user()} />}
           </Show>
 
@@ -1072,7 +1150,25 @@ export default function ProfilePage() {
   const [polls, setPolls] = createSignal(0);
   const timezone = browserTimezoneOffset();
 
-  const profile = createMemo(() => runSpotify(getProfile()));
+  const [profileAttempt, setProfileAttempt] = createSignal(0);
+
+  // A failed profile request used to reject into the boundary, leaving the
+  // header a skeleton forever. Catch it into a result the header can explain
+  // and retry.
+  const profile = createMemo(() => {
+    profileAttempt();
+
+    return runSpotify(getProfile()).then(
+      (user): ProfileResult => ({ user, error: null }),
+      (error: unknown): ProfileResult => ({
+        user: null,
+        error: {
+          message: spotifyFailureMessage(error),
+          sessionExpired: isSessionExpiredError(error),
+        },
+      }),
+    );
+  });
 
   const stats = createMemo(() => {
     tick();
@@ -1090,13 +1186,16 @@ export default function ProfilePage() {
   // 10-second refresh does not tear down and re-mount the dashboard (which can
   // leave a `<Show>` child reading its narrowed accessor after it unmounts).
   // It only throws before the first value arrives, which is the skeleton case.
-  const profileNow = () => {
+  const profileResult = () => {
     try {
       return latest(profile) ?? null;
     } catch {
       return null;
     }
   };
+
+  const profileNow = () => profileResult()?.user ?? null;
+  const profileError = () => profileResult()?.error ?? null;
 
   // A failed status poll is not an answer about the account: the status
   // service may be down while sync itself is fine. Keep the last status that
@@ -1232,6 +1331,7 @@ export default function ProfilePage() {
       }
       playing={playingNow()?.is_playing ? (playingNow()?.item ?? null) : null}
       profile={profileNow()}
+      profileError={profileError()}
       stats={stableStats()}
       statusError={statusError()}
       insights={insights}
@@ -1239,6 +1339,7 @@ export default function ProfilePage() {
       refreshing={refreshing()}
       onRefresh={() => void refreshStats()}
       onRetryStatus={retryStatus}
+      onRetryProfile={() => setProfileAttempt((value) => value + 1)}
       onDismiss={() => setWelcome(false)}
     />
   );
