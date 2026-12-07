@@ -627,7 +627,7 @@ function InsightsHeader(props: {
 
   return (
     <div class="flex flex-wrap items-end justify-between gap-4 border-b-4 border-[#0a0a0a] pb-4">
-      <div class="flex min-w-0 items-center gap-4">
+      <div class="flex min-w-0 flex-wrap items-center gap-4">
         {/* Decoration only: at 320px with 200% text it would leave the heading
             too little width to keep "Listening" whole. */}
         <div class="insight-vinyl h-12 w-12 shrink-0 rounded-full border-4 border-[#0a0a0a] bg-[#0a0a0a] max-[360px]:hidden">
@@ -635,13 +635,13 @@ function InsightsHeader(props: {
             <div class="h-4 w-4 rounded-full border-[3px] border-[#0a0a0a] bg-[#1DB954]" />
           </div>
         </div>
-        <div class="min-w-0">
+        <div class="text-column">
           <div class="mb-2 text-xs uppercase tracking-[0.25em] text-[#5c5c5c]">
             {props.preview ? "A preview with sample data" : props.rangeLabel}
           </div>
           <h2
             id="insights-heading"
-            class="flex flex-wrap items-center gap-3 text-display font-black uppercase leading-none tracking-tighter"
+            class="flex flex-wrap items-center gap-3 text-display font-black uppercase leading-none tracking-tighter [overflow-wrap:anywhere]"
           >
             Listening Insights
             <span class="border-[3px] border-[#0a0a0a] bg-[#1DB954] px-2 py-1 text-[0.6rem] font-black uppercase tracking-widest">

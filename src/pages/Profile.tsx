@@ -147,7 +147,7 @@ function ProfileHeader(props: { user: ProfileUser }) {
             class="h-24 w-24 border-4 border-[#0a0a0a] object-cover md:h-28 md:w-28"
           />
         </a>
-        <div class="min-w-0 flex-1">
+        <div class="text-column flex-1">
           <div class="mb-1 text-[0.65rem] uppercase tracking-[0.25em] text-[#5c5c5c]">
             Your profile
           </div>

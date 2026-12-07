@@ -279,21 +279,26 @@ export default {
       },
     },
     {
-      name: "320px at 200% text keeps every page readable",
+      name: "320px and 390px at 200% text keep every page readable",
       run: async (page: any) => {
-        await page.setViewportSize({ width: 320, height: 800 });
-        for (const [path, ready] of [
-          ["/", async () => page.getByRole("heading", { name: "Demo listener" }).waitFor()],
-          ["/favourites/tracks", async () => page.getByRole("heading", { name: "Top Tracks" }).waitFor()],
-          ["/export", async () => page.getByRole("checkbox").first().waitFor()],
-          ["/account", async () => page.getByRole("heading", { name: "Enabled" }).waitFor()],
-          ["/discover", async () => page.getByRole("button", { name: "Generate selection" }).waitFor()],
+        for (const [width, height] of [
+          [320, 800],
+          [390, 844],
         ] as const) {
-          await page.goto(path);
-          await ready();
-          await setFontScale(page, 200);
-          await check(page, `${path} 320 200%`);
-          await setFontScale(page, 100);
+          await page.setViewportSize({ width, height });
+          for (const [path, ready] of [
+            ["/", async () => page.getByRole("heading", { name: "Demo listener" }).waitFor()],
+            ["/favourites/tracks", async () => page.getByRole("heading", { name: "Top Tracks" }).waitFor()],
+            ["/export", async () => page.getByRole("checkbox").first().waitFor()],
+            ["/account", async () => page.getByRole("heading", { name: "Enabled" }).waitFor()],
+            ["/discover", async () => page.getByRole("button", { name: "Generate selection" }).waitFor()],
+          ] as const) {
+            await page.goto(path);
+            await ready();
+            await setFontScale(page, 200);
+            await check(page, `${path} ${width} 200%`);
+            await setFontScale(page, 100);
+          }
         }
       },
     },

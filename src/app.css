@@ -46,6 +46,14 @@ body {
   font-size: clamp(1.5rem, 15vw, 4.5rem);
 }
 
+/* A heading column that shares a row with artwork keeps a readable minimum.
+   The floor is in rem, so at 200% text it outgrows the row and the flex
+   container wraps the artwork above the heading instead of squeezing the
+   heading into a one-letter column. Never wider than the container. */
+@utility text-column {
+  min-width: min(10rem, 100%);
+}
+
 /* The header nav's horizontal scroller keeps scrolling on narrow desktop
    widths, but the global scrollbar styling would otherwise draw a 14px bar
    inside it. */
