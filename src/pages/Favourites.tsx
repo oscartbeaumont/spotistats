@@ -26,6 +26,7 @@ import { authStore } from "~/client/storage";
 import { CoverImage } from "~/components/CoverImage";
 import { PageHeader } from "~/components/PageHeader";
 import { firstImageUrl } from "~/lib/images";
+import { isCurrentPage } from "~/lib/paging";
 import { createShortcut } from "~/lib/shortcut";
 import { externalHref, spotifyUri } from "~/lib/url";
 
@@ -463,7 +464,9 @@ function createFavouritesState() {
     nextOffset: 0,
   });
 
-  const [loadingMore, setLoadingMore] = createSignal(false);
+  // The first page the in-flight paging request belongs to, so a request from
+  // an abandoned range can neither write rows nor block the new range's paging.
+  const [loadingFor, setLoadingFor] = createSignal<Page | null>(null);
   const [pagingError, setPagingError] = createSignal<string | null>(null);
 
   const [loadError, setLoadError] = createSignal<{
@@ -485,8 +488,8 @@ function createFavouritesState() {
     setSaveData,
     tail,
     setTail,
-    loadingMore,
-    setLoadingMore,
+    loadingFor,
+    setLoadingFor,
     pagingError,
     setPagingError,
     loadError,
@@ -498,7 +501,7 @@ function createFavouritesState() {
 
 export function FavouritesPage(props: { kind: "tracks" | "albums" }) {
   const navigate = useNavigate();
-  const { range, setRange, rawSelected, setRawSelected, atBottom, setAtBottom, saveData, setSaveData, tail, setTail, loadingMore, setLoadingMore, pagingError, setPagingError, loadError, setLoadError, attempt, setAttempt } = createFavouritesState();
+  const { range, setRange, rawSelected, setRawSelected, atBottom, setAtBottom, saveData, setSaveData, tail, setTail, loadingFor, setLoadingFor, pagingError, setPagingError, loadError, setLoadError, attempt, setAttempt } = createFavouritesState();
 
   const fetchPage = (offset: number) =>
     props.kind === "tracks"
@@ -555,6 +558,9 @@ export function FavouritesPage(props: { kind: "tracks" | "albums" }) {
     tail,
   );
 
+  /** A request only counts as loading while it belongs to the current range. */
+  const loadingMore = () => isCurrentPage(loadingFor(), firstPageNow());
+
   // Derived selection: the raw index is clamped to the loaded rows, so no
   // effect has to write the signal back.
   const selectedIndex = createMemo(() =>
@@ -586,7 +592,7 @@ export function FavouritesPage(props: { kind: "tracks" | "albums" }) {
     const source = firstPageNow();
 
     if (!source) return;
-    setLoadingMore(true);
+    setLoadingFor(source);
 
     try {
       const page = await fetchPage(offset);
@@ -609,9 +615,15 @@ export function FavouritesPage(props: { kind: "tracks" | "albums" }) {
       // would escape as an unhandled rejection rather than reaching the error
       // boundary. Keep the rows already loaded and offer a retry instead.
       console.error("Loading the next favourites page failed", error);
-      setPagingError(spotifyFailureMessage(error));
+
+      // A range change during the request means this failure belongs to the
+      // old list; showing it under the new range would make it look broken.
+      if (isCurrentPage(source, firstPageNow())) {
+        setPagingError(spotifyFailureMessage(error));
+      }
     } finally {
-      setLoadingMore(false);
+      // A newer request may already own the flag; only clear our own.
+      if (isCurrentPage(source, loadingFor())) setLoadingFor(null);
     }
   };
 
