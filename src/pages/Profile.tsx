@@ -33,6 +33,7 @@ import {
   ProfileHeaderSkeleton,
   StatsRailSkeleton,
 } from "~/components/ProfileSkeleton";
+import { RefreshFailure } from "~/components/RefreshFailure";
 import { StatsWelcome } from "~/components/StatsWelcome";
 import { errorMessage } from "~/lib/errors";
 import { formatDate } from "~/lib/format";
@@ -207,6 +208,7 @@ function RecentTrackRow(props: { item: TrackingStatus["recent"][number] }) {
 /** The "recently listened" card, including its off and empty states. */
 function RecentListensCard(props: {
   status: TrackingStatus;
+  refreshError: string | null;
   refreshing: boolean;
   onRefresh: () => void;
 }) {
@@ -233,6 +235,7 @@ function RecentListensCard(props: {
           {props.refreshing ? "Queued_" : "Refresh (R)"}
         </button>
       </div>
+      <RefreshFailure message={props.refreshError} />
       <Show
         when={props.status.enabled}
         fallback={
@@ -342,6 +345,7 @@ function SyncStatusCard(props: { status: TrackingStatus }) {
 
 function StatsRail(props: {
   status: TrackingStatus;
+  refreshError: string | null;
   refreshing: boolean;
   onRefresh: () => void;
 }) {
@@ -349,6 +353,7 @@ function StatsRail(props: {
     <div class="content-fade-in space-y-4 xl:sticky xl:top-24">
       <RecentListensCard
         status={props.status}
+        refreshError={props.refreshError}
         refreshing={props.refreshing}
         onRefresh={props.onRefresh}
       />
@@ -647,6 +652,7 @@ function InsightsPanel(props: {
   preview: ListeningInsightsData | null;
   ready: { state: InsightsState; status: TrackingStatus } | null;
   rangeLabel: string;
+  refreshError: string | null;
   refreshing: boolean;
   range: OverviewRange;
   weekly: ReturnType<typeof createWeeklyDashboard>;
@@ -748,6 +754,7 @@ function InsightsPanel(props: {
                   fallback={
                     <InsightsGate
                       status={ready().status}
+                      refreshError={props.refreshError}
                       refreshing={props.refreshing}
                       onPreview={props.onPreview}
                       onRefresh={props.onRefresh}
@@ -784,6 +791,7 @@ function ProfileDashboard(props: {
   profile: ProfileUser | null;
   stats: TrackingStatus | null;
   insights: InsightsDashboard;
+  refreshError: string | null;
   refreshing: boolean;
   onRefresh: () => void;
   onDismiss: () => void;
@@ -797,6 +805,7 @@ function ProfileDashboard(props: {
             listenCount={props.listenCount}
             error={props.error}
             insightsReady={props.insightsReady}
+            refreshError={props.refreshError}
             refreshing={props.refreshing}
             onRefresh={props.onRefresh}
             onDismiss={props.onDismiss}
@@ -816,6 +825,7 @@ function ProfileDashboard(props: {
               {(status) => (
                 <StatsRail
                   status={status()}
+                  refreshError={props.refreshError}
                   refreshing={props.refreshing}
                   onRefresh={props.onRefresh}
                 />
@@ -827,6 +837,7 @@ function ProfileDashboard(props: {
             preview={props.insights.preview()}
             ready={props.insights.readyInsights()}
             rangeLabel={props.insights.rangeLabel()}
+            refreshError={props.refreshError}
             refreshing={props.refreshing}
             range={props.insights.range()}
             weekly={props.insights.weekly}
@@ -978,6 +989,7 @@ export default function ProfilePage() {
   const [params, setParams] = useSearchParams<{ week?: string; page?: string }>();
   const [tick, setTick] = createSignal(0);
   const [refreshing, setRefreshing] = createSignal(false);
+  const [refreshError, setRefreshError] = createSignal<string | null>(null);
 
   const connected = statsCallbackConnected();
 
@@ -1076,6 +1088,7 @@ export default function ProfilePage() {
   const refreshStats = async () => {
     if (refreshing() || !statsNow()?.enabled) return;
     setRefreshing(true);
+    setRefreshError(null);
 
     try {
       await queueRefresh();
@@ -1083,6 +1096,7 @@ export default function ProfilePage() {
     } catch (error) {
       // The button used to reject into the void, so a failed refresh was
       // silent. The next status poll shows the stored error; report this one.
+      setRefreshError(errorMessage(error));
       console.error("Stats refresh failed", error);
       captureError(error);
     } finally {
@@ -1120,6 +1134,7 @@ export default function ProfilePage() {
       profile={profileNow()}
       stats={stableStats()}
       insights={insights}
+      refreshError={refreshError()}
       refreshing={refreshing()}
       onRefresh={() => void refreshStats()}
       onDismiss={() => setWelcome(false)}
@@ -1157,6 +1172,7 @@ function InsightsFeatureGrid() {
 
 function InsightsGate(props: {
   status: TrackingStatus;
+  refreshError: string | null;
   refreshing: boolean;
   onPreview: () => void;
   onRefresh: () => void;
@@ -1217,6 +1233,7 @@ function InsightsGate(props: {
           Preview with sample data →
         </button>
       </div>
+      <RefreshFailure message={props.refreshError} />
     </section>
   );
 }

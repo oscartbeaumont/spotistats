@@ -1,5 +1,6 @@
 import { For, Match, Show, Switch } from "solid-js";
 
+import { RefreshFailure } from "~/components/RefreshFailure";
 import { scrollBehavior } from "~/lib/motion";
 import { welcomeSteps, type WelcomePhase } from "~/lib/statsWelcome";
 
@@ -170,6 +171,7 @@ export function StatsWelcome(props: {
   listenCount: number;
   error: string | null;
   insightsReady: boolean;
+  refreshError: string | null;
   refreshing: boolean;
   onRefresh: () => void;
   onDismiss: () => void;
@@ -225,6 +227,8 @@ export function StatsWelcome(props: {
         refreshing={props.refreshing}
         onRefresh={props.onRefresh}
       />
+
+      <RefreshFailure message={props.refreshError} />
     </section>
   );
 }
