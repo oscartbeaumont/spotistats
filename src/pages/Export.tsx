@@ -114,6 +114,7 @@ function PlaylistRow(props: {
       </button>
       <button
         type="button"
+        data-shortcut-row
         onFocus={props.onFocus}
         onClick={props.onExport}
         disabled={props.backingUp}

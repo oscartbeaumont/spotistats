@@ -83,6 +83,7 @@ function FavouriteRow(props: {
     <button
       id={`favourite-${props.index}`}
       type="button"
+      data-shortcut-row
       onFocus={props.onFocus}
       onClick={props.onOpen}
       class={`w-full flex items-center gap-4 py-3 text-left transition outline-none border-b-[3px] border-[#0a0a0a] ${
