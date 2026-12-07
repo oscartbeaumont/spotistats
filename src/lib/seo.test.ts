@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { appPaths } from "./routes";
 import {
   canonicalUrl,
   isContentPath,
@@ -20,6 +21,10 @@ describe("public route helpers", () => {
     expect(isNotFoundPath("/this-page-does-not-exist")).toBe(true);
     expect(isNotFoundPath("/favourites/albums")).toBe(false);
     expect(isNotFoundPath("/")).toBe(false);
+  });
+
+  it("knows every path the router serves", () => {
+    for (const path of appPaths) expect(isNotFoundPath(path)).toBe(false);
   });
 
   it("keeps the authenticated app private", () => {

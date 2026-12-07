@@ -1,6 +1,8 @@
 import { createRouter } from "@solidjs/router";
 import { lazy } from "solid-js";
+import type { Component } from "solid-js";
 
+import { appPaths, type AppPath } from "./lib/routes";
 import LoginPage from "./pages/Login";
 
 /**
@@ -38,18 +40,23 @@ const SecurityPage = lazy(() => import("./pages/Security"));
 
 const NotFoundPage = lazy(() => import("./pages/NotFound"));
 
+/** Every app path must name a page, and every page must be reachable. */
+const pages: Record<AppPath, Component> = {
+  "/": ProfilePage,
+  "/story": StoryPage,
+  "/favourites/tracks": FavouritesTracks,
+  "/favourites/albums": FavouritesAlbums,
+  "/export": ExportPage,
+  "/discover": DiscoverPage,
+  "/account": AccountPage,
+  "/privacy": PrivacyPage,
+  "/security": SecurityPage,
+  "/login": LoginPage,
+};
+
 export const Router = createRouter({
   routes: [
-    { path: "/", component: ProfilePage },
-    { path: "/story", component: StoryPage },
-    { path: "/favourites/tracks", component: FavouritesTracks },
-    { path: "/favourites/albums", component: FavouritesAlbums },
-    { path: "/export", component: ExportPage },
-    { path: "/discover", component: DiscoverPage },
-    { path: "/account", component: AccountPage },
-    { path: "/privacy", component: PrivacyPage },
-    { path: "/security", component: SecurityPage },
-    { path: "/login", component: LoginPage },
+    ...appPaths.map((path) => ({ path, component: pages[path] })),
     { path: "*404", component: NotFoundPage },
   ],
 });

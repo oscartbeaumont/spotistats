@@ -6,6 +6,7 @@ import type { JSX } from "@solidjs/web";
 import { AppError } from "~/components/AppError";
 import { ExportProgress } from "~/components/ExportProgress";
 import { ProfileSkeleton } from "~/components/ProfileSkeleton";
+import { PublicLayout } from "~/components/PublicLayout";
 import { Seo } from "~/components/Seo";
 import { hasSpotifyCallbackResult, logout } from "~/client/auth";
 import { discoveryEnabled } from "~/client/features";
@@ -161,7 +162,9 @@ export function RootLayout(props: {
             when={authStore().status === "authenticated"}
             fallback={
               <Show when={notFoundPage()} fallback={<LoginPage />}>
-                <NotFoundPage />
+                <PublicLayout>
+                  <NotFoundPage chrome="public" />
+                </PublicLayout>
               </Show>
             }
           >

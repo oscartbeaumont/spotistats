@@ -1,5 +1,7 @@
 import type { Schema } from "effect";
 
+import { appPaths } from "./routes";
+
 export const siteUrl = "https://spotistats.otbeaumont.me";
 
 export const siteName = "Spotistats";
@@ -107,18 +109,7 @@ export const isContentPath = (path: string) =>
   path === "/privacy" || path === "/security";
 
 /** Every route the app itself serves. Anything else renders the 404 page. */
-const appPaths = new Set([
-  "/",
-  "/login",
-  "/story",
-  "/favourites/tracks",
-  "/favourites/albums",
-  "/export",
-  "/discover",
-  "/account",
-  "/privacy",
-  "/security",
-]);
+const appPathSet = new Set<string>(appPaths);
 
 /**
  * Whether a URL matches no route.
@@ -127,7 +118,7 @@ const appPaths = new Set([
  * claimed every typo and dead link was a real page. The 404 is public too, so
  * it can say what happened without a session.
  */
-export const isNotFoundPath = (path: string) => !appPaths.has(path);
+export const isNotFoundPath = (path: string) => !appPathSet.has(path);
 
 /** One node of the JSON-LD graph: JSON values the crawler can read. */
 type JsonLdNode = Readonly<Record<string, Schema.Json>>;

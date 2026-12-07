@@ -1,10 +1,13 @@
 import type { JSX } from "@solidjs/web";
 
+import { PublicLayout } from "~/components/PublicLayout";
+
 /**
  * Shared chrome for the public policy pages.
  *
  * These pages are readable without a Spotify session, so they carry the same
- * minimal header as the sign-in screen instead of the authenticated nav.
+ * minimal header as the sign-in screen instead of the authenticated nav. The
+ * frame itself lives in PublicLayout so the signed-out 404 can use it too.
  */
 export function LegalLayout(props: {
   title: string;
@@ -12,21 +15,7 @@ export function LegalLayout(props: {
   children: JSX.Element;
 }) {
   return (
-    <div class="flex min-h-screen flex-col">
-      <header class="flex flex-wrap items-center justify-between gap-3 border-b-4 border-[#0a0a0a] p-5">
-        <a href="/" class="font-black text-xl tracking-tighter uppercase">
-          SPOTISTATS
-        </a>
-        <nav class="flex flex-wrap items-center gap-5 text-[0.65rem] uppercase tracking-[0.2em] text-[#5c5c5c]">
-          <a href="/privacy" class="whitespace-nowrap hover:underline">
-            Privacy
-          </a>
-          <a href="/security" class="whitespace-nowrap hover:underline">
-            Security
-          </a>
-        </nav>
-      </header>
-
+    <PublicLayout>
       <main class="mx-auto w-full max-w-3xl p-5 py-10 md:p-10">
         <div class="text-[0.65rem] uppercase tracking-[0.25em] text-[#5c5c5c]">
           Last updated {props.updated}
@@ -38,15 +27,6 @@ export function LegalLayout(props: {
           {props.children}
         </div>
       </main>
-
-      <footer class="border-t-4 border-[#0a0a0a] p-5 text-[0.65rem] uppercase tracking-[0.2em] text-[#5c5c5c]">
-        <div class="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-3">
-          <span>Created by Oscar Beaumont</span>
-          <a href="/" class="hover:underline">
-            Back to Spotistats →
-          </a>
-        </div>
-      </footer>
-    </div>
+    </PublicLayout>
   );
 }

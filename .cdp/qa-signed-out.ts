@@ -55,13 +55,30 @@ export default {
       },
     },
     {
-      name: "unknown URL while signed out shows the 404 page",
-      note: "The 404 is public: a typo must not pretend to be the sign-in screen.",
+      name: "unknown URL while signed out shows the public 404",
+      note: "The 404 is public and carries the public header and footer, not the app shell.",
       run: async (page: any) => {
         await page.goto("/this-page-does-not-exist");
         await page.getByRole("heading", { name: "NOT FOUND" }).waitFor();
         assert.equal(new URL(page.url()).pathname, "/this-page-does-not-exist");
-        await page.getByRole("link", { name: /Back to Profile/ }).waitFor();
+        await page.getByRole("link", { name: "SPOTISTATS", exact: true }).waitFor();
+        await page.getByRole("link", { name: "Privacy", exact: true }).waitFor();
+        await page.getByRole("link", { name: "Security", exact: true }).waitFor();
+        await page.locator("footer").waitFor();
+        assert.match(await page.locator("footer").innerText(), /Created by Oscar Beaumont/i);
+        await page.getByRole("link", { name: "← Back to Spotistats", exact: true }).waitFor();
+        const mainClass = await page.locator("main").getAttribute("class");
+        assert.ok(!mainClass?.includes("app-main"), "public 404 keeps the app header padding");
+      },
+    },
+    {
+      name: "public 404 fits 320px at 200% text",
+      run: async (page: any) => {
+        await page.setViewportSize({ width: 320, height: 800 });
+        await page.goto("/this-page-does-not-exist");
+        await page.getByRole("heading", { name: "NOT FOUND" }).waitFor();
+        await setFontScale(page, 200);
+        await assertNoHorizontalOverflow(page, "404 320 200%");
       },
     },
     {
