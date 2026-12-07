@@ -588,38 +588,38 @@ function createInsightsDashboard(props: {
 
   const [toDate, setToDate] = createSignal(localDay(Date.now(), props.timezone));
 
-  const insights = createMemo(() => {
-    insightsTick();
-    const selected = effectiveRange();
+  const insights = createMemo(
+    () => {
+      insightsTick();
+      const selected = effectiveRange();
 
-    if (selected === "weekly") return Promise.resolve(null);
+      if (selected === "weekly") return Promise.resolve(null);
 
-    return fetchInsights({
-      tzOffset: props.timezone,
-      range: selected,
-      fromMs: selected === "custom" ? localDateStart(fromDate()) : null,
-      toMs: selected === "custom" ? localDateEnd(toDate()) : null,
-    });
-  });
+      return fetchInsights({
+        tzOffset: props.timezone,
+        range: selected,
+        fromMs: selected === "custom" ? localDateStart(fromDate()) : null,
+        toMs: selected === "custom" ? localDateEnd(toDate()) : null,
+      });
+    },
+    // Commit #0: the first load reads as "no insights yet" instead of
+    // suspending, so the welcome panel can render while insights are still
+    // loading. Refetches use normal pending semantics.
+    { loadingValue: null },
+  );
 
-  const insightsNow = () => {
-    try {
-      return latest(insights) ?? null;
-    } catch {
-      return null;
-    }
-  };
+  // The last settled answer, so a range change keeps the previous insights on
+  // screen while the new ones load.
+  const insightsNow = () => latest(insights);
 
   const insightsPending = () => {
     if (effectiveRange() === "weekly") {
       return props.statsNow()?.enabled !== true || weekly.detailPending();
     }
 
-    try {
-      return isPending(insights);
-    } catch {
-      return false;
-    }
+    // The loading value answers the first read, so this only reports a
+    // refetch and never throws.
+    return isPending(insights);
   };
 
   const readyInsights = () => {
@@ -1169,29 +1169,36 @@ export default function ProfilePage() {
     );
   });
 
-  const stats = createMemo(() => {
-    tick();
+  const stats = createMemo(
+    () => {
+      tick();
 
-    return fetchStatus();
-  });
+      return fetchStatus();
+    },
+    // The first read has no status yet, which the welcome panel reports as
+    // "connecting"; no read should have to catch a not-ready throw for it.
+    { loadingValue: { status: null, error: null } },
+  );
 
-  const currentlyPlaying = createMemo(() => {
-    tick();
+  const currentlyPlaying = createMemo(
+    () => {
+      tick();
 
-    return runSpotify(getCurrentlyPlaying());
-  });
+      // A failed now-playing read hides the card. It is not an error for the
+      // whole page, so resolve it as "nothing playing".
+      return runSpotify(getCurrentlyPlaying()).catch(() => null);
+    },
+    // No card is shown until the first answer arrives; the page does not wait
+    // on Spotify's player endpoint.
+    { loadingValue: null },
+  );
 
   // `latest` keeps the last settled value while a poll is in flight, so the
   // 10-second refresh does not tear down and re-mount the dashboard (which can
   // leave a `<Show>` child reading its narrowed accessor after it unmounts).
-  // It only throws before the first value arrives, which is the skeleton case.
-  const profileResult = () => {
-    try {
-      return latest(profile) ?? null;
-    } catch {
-      return null;
-    }
-  };
+  // Before the first value arrives there is nothing to keep, so the read
+  // suspends to the app's <Loading> boundary and the route skeleton shows.
+  const profileResult = () => latest(profile) ?? null;
 
   const profileNow = () => profileResult()?.user ?? null;
   const profileError = () => profileResult()?.error ?? null;
@@ -1202,13 +1209,9 @@ export default function ProfilePage() {
   let lastStatus: TrackingStatus | null = null;
 
   const statsState = createMemo<StatsState>(() => {
-    let state: StatsState;
-
-    try {
-      state = latest(stats);
-    } catch {
-      return { status: null, error: null };
-    }
+    // The status memo is born with a "nothing yet" answer, so this read never
+    // suspends. `latest` keeps the last settled status while a poll runs.
+    const state = latest(stats);
 
     if (state.status !== null) {
       lastStatus = state.status;
@@ -1253,13 +1256,9 @@ export default function ProfilePage() {
     return { ...status, recent };
   });
 
-  const playingNow = () => {
-    try {
-      return latest(currentlyPlaying) ?? null;
-    } catch {
-      return null;
-    }
-  };
+  // The memo's loading value is `null`, so this never throws; `latest` keeps
+  // the current track on screen while a poll runs.
+  const playingNow = () => latest(currentlyPlaying);
 
   const insights = createInsightsDashboard({
     timezone,

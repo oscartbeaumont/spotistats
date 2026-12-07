@@ -358,7 +358,12 @@ export default function ExportPage() {
       return [];
     }
   });
-  const playlistItems = () => playlists();
+  /**
+   * The list as rendered: the last settled answer, so a retry keeps the rows
+   * it already has. The first load has no answer, so this suspends to the
+   * app's <Loading> boundary instead of catching the not-ready throw.
+   */
+  const playlistItems = (): readonly Playlist[] => latest(playlists) ?? [];
 
   /** Re-runs the playlist load after a failure. */
   const retryPlaylists = () => {
@@ -366,7 +371,10 @@ export default function ExportPage() {
     setAttempt((value) => value + 1);
   };
 
-  /** Non-suspending read for handlers, effects, and the progress timer. */
+  /**
+   * Non-suspending read for event handlers and the progress timer, which are
+   * not tracking scopes. Reads as an empty list before the first answer.
+   */
   const loadedPlaylists = (): readonly Playlist[] => {
     try {
       return isPending(playlists) ? [] : (latest(playlists) ?? []);
@@ -390,11 +398,12 @@ export default function ExportPage() {
   };
 
   const selectedPlaylists = () =>
-    loadedPlaylists().filter((playlist) => isSelected(playlist));
+    playlistItems().filter((playlist) => isSelected(playlist));
 
   const exportSelected = () => {
     if (backingUp()) return;
-    const chosen = selectedPlaylists();
+    // A handler is not a tracking scope, so the non-suspending read is safe.
+    const chosen = loadedPlaylists().filter((playlist) => isSelected(playlist));
 
     if (chosen.length === 0) return;
     setExportError(null);
@@ -421,10 +430,10 @@ export default function ExportPage() {
   async function backupAll() {
     const all = loadedPlaylists();
 
-    // The header renders before the playlist list resolves. Starting here with
-    // an empty list downloaded a `Music.zip` that held only `user.json`.
-    // The background store also runs one export at a time for rate limits, so
-    // do not start a second batch on top of it.
+    // A failed load resolves to an empty list. Starting here with an empty
+    // list downloaded a `Music.zip` that held only `user.json`. The
+    // background store also runs one export at a time for rate limits, so do
+    // not start a second batch on top of it.
     if (backingUp() || activeExportCount() > 0 || all.length === 0) return;
     setBackingUp(true);
     setBackupProgress(0);
@@ -516,29 +525,31 @@ export default function ExportPage() {
 
   return (
     <main class="app-main p-8 md:p-12">
-      <ExportHeader
-        selectedCount={selectedPlaylists().length}
-        backingUp={backingUp()}
-        backupDisabled={
-          backingUp() ||
-          activeExportCount() > 0 ||
-          loadedPlaylists().length === 0
-        }
-        onExportSelected={() => void exportSelected()}
-        onBackupAll={() => void backupAll()}
-      />
-      <ExportNotices
-        backingUp={backingUp()}
-        progress={backupProgress()}
-        error={exportError()}
-        backupFailures={backupFailures()}
-        backupDownloaded={backupDownloaded()}
-        onExportMissing={exportMissing}
-      />
-      <Show
-        when={loadError()}
-        fallback={
-          <Loading fallback={<p class="text-sm uppercase tracking-widest text-[#5c5c5c]">LOADING_</p>}>
+      {/* The header's counts and the rows both come from the playlist list, so
+          one boundary covers the page until its first answer arrives. */}
+      <Loading fallback={<p class="text-sm uppercase tracking-widest text-[#5c5c5c]">LOADING_</p>}>
+        <ExportHeader
+          selectedCount={selectedPlaylists().length}
+          backingUp={backingUp()}
+          backupDisabled={
+            backingUp() ||
+            activeExportCount() > 0 ||
+            playlistItems().length === 0
+          }
+          onExportSelected={() => void exportSelected()}
+          onBackupAll={() => void backupAll()}
+        />
+        <ExportNotices
+          backingUp={backingUp()}
+          progress={backupProgress()}
+          error={exportError()}
+          backupFailures={backupFailures()}
+          backupDownloaded={backupDownloaded()}
+          onExportMissing={exportMissing}
+        />
+        <Show
+          when={loadError()}
+          fallback={
             <For each={playlistItems()}>
               {(playlist, index) => (
                 <PlaylistRow
@@ -554,17 +565,17 @@ export default function ExportPage() {
                 />
               )}
             </For>
-          </Loading>
-        }
-      >
-        {(failure) => (
-          <LoadFailure
-            message={failure().message}
-            rateLimited={failure().rateLimited}
-            onRetry={retryPlaylists}
-          />
-        )}
-      </Show>
+          }
+        >
+          {(failure) => (
+            <LoadFailure
+              message={failure().message}
+              rateLimited={failure().rateLimited}
+              onRetry={retryPlaylists}
+            />
+          )}
+        </Show>
+      </Loading>
     </main>
   );
 }
