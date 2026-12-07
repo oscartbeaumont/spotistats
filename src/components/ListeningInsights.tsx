@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import type { ListeningInsights as ListeningInsightsData } from "~/api";
 import { capture } from "~/client/analytics";
+import { CoverImage } from "~/components/CoverImage";
 import { formatDate } from "~/lib/format";
 import {
   busiestIndex,
@@ -518,8 +519,8 @@ function MostPlayedSection(props: { data: ListeningInsightsData }) {
               <span class="w-7 shrink-0 text-lg font-black text-[#5c5c5c]">
                 {index() + 1}
               </span>
-              <img
-                src={track.imageUrl ?? "/assets/placeholder.svg"}
+              <CoverImage
+                src={track.imageUrl}
                 alt={track.name}
                 class="h-12 w-12 shrink-0 border-2 border-[#0a0a0a] object-cover"
               />
