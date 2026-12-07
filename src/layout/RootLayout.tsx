@@ -1,6 +1,14 @@
 import { useLocation, useNavigate } from "@solidjs/router";
+import {
+  Dialog,
+  DialogBackdrop,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+  DialogTrigger,
+} from "@ui-sdk/solid/dialog";
 import { Match } from "effect";
-import { createEffect, Errored, Loading, Show } from "solid-js";
+import { createEffect, createSignal, Errored, For, Loading, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 
 import { AppError } from "~/components/AppError";
@@ -12,186 +20,158 @@ import { hasSpotifyCallbackResult, logout } from "~/client/auth";
 import { discoveryEnabled } from "~/client/features";
 import { authReady, authStore } from "~/client/storage";
 import { isContentPath, isNotFoundPath, isPublicPath, titleForPath } from "~/lib/seo";
-import { routeKey } from "~/lib/routes";
+import { createShortcut } from "~/lib/shortcut";
 import LoginPage from "~/pages/Login";
 import NotFoundPage from "~/pages/NotFound";
-import { createShortcut } from "~/lib/shortcut";
+import { Button, buttonClass } from "~/ui/Button";
+
+interface NavItem {
+  path: string;
+  label: string;
+  shortcut: string;
+  enabled?: () => boolean;
+}
+
+const navItems: ReadonlyArray<NavItem> = [
+  { path: "/", label: "Profile", shortcut: "1" },
+  { path: "/favourites/tracks", label: "Favourites", shortcut: "2" },
+  { path: "/export", label: "Export Data", shortcut: "3" },
+  { path: "/account", label: "Account", shortcut: "4" },
+  {
+    path: "/discover",
+    label: "Discover",
+    shortcut: "5",
+    enabled: discoveryEnabled,
+  },
+];
+
+const visibleNavItems = () =>
+  navItems.filter((item) => item.enabled?.() !== false);
 
 function LoadingScreen() {
-  return (
-    <main class="app-main p-8 md:p-16 text-sm uppercase tracking-widest text-[#5c5c5c]">
-      LOADING_
-    </main>
-  );
+  return <main class="page meta">Loading_</main>;
 }
 
 /** The signed-in navigation bar, with the logout control. */
-function AppHeader(props: {
-  linkClass: (href: string) => string;
-  onLogout: () => void;
-}) {
+function AppHeader(props: { onLogout: () => void }) {
   const location = useLocation();
-  let menu: HTMLDetailsElement | undefined;
+  const [menuOpen, setMenuOpen] = createSignal(false);
 
-  const closeMenu = () => {
-    if (menu) menu.open = false;
-  };
-
-  // The menu is a shortcut to the links, not a place to stay: close it once the
-  // route changes so the next page is not hidden behind an open list. Clicking
-  // a link also closes it, which covers links to the page already open.
   createEffect(
     () => location.pathname,
-    () => closeMenu(),
-  );
-
-  const navLinks = (withLogout: boolean) => (
-    <>
-      <a href="/" class={props.linkClass("/")}>
-        Profile <span class="ml-2 hidden text-[0.6rem] opacity-50 md:inline">Alt+1</span>
-      </a>
-      <a href="/favourites/tracks" class={props.linkClass("/favourites/tracks")}>
-        Favourites <span class="ml-2 hidden text-[0.6rem] opacity-50 md:inline">Alt+2</span>
-      </a>
-      <a href="/export" class={props.linkClass("/export")}>
-        Export Data <span class="ml-2 hidden text-[0.6rem] opacity-50 md:inline">Alt+3</span>
-      </a>
-      <a href="/account" class={props.linkClass("/account")}>
-        Account <span class="ml-2 hidden text-[0.6rem] opacity-50 md:inline">Alt+4</span>
-      </a>
-      <Show when={discoveryEnabled()}>
-        <a href="/discover" class={props.linkClass("/discover")}>
-          Discover <span class="ml-2 hidden text-[0.6rem] opacity-50 md:inline">Alt+5</span>
-        </a>
-      </Show>
-      <Show when={withLogout}>
-        <button
-          onClick={props.onLogout}
-          class="shrink-0 self-start py-2 text-left text-xs uppercase tracking-widest font-bold text-[#5c5c5c] transition hover:underline"
-        >
-          Logout
-        </button>
-      </Show>
-    </>
-  );
-
-  return (
-    <header class="relative z-50 flex flex-wrap items-center justify-between gap-2 border-b-4 border-[#0a0a0a] bg-[#f0ede8] p-4 sm:fixed sm:left-0 sm:right-0 sm:top-0 sm:flex-nowrap sm:gap-4 sm:p-5">
-      <span class="shrink-0 basis-full font-black text-xl tracking-tighter uppercase select-none sm:basis-auto">
-        SPOTISTATS
-      </span>
-      {/* DOM order matches the visual order at every width: on mobile the
-          title takes the first row, then the menu on the second. Only one nav
-          is visible at a time (display:none removes the other from the
-          accessibility tree). */}
-      <details
-        ref={(element) => (menu = element)}
-        class="basis-full sm:hidden"
-        onKeyDown={(event) => {
-          if (event.key === "Escape") closeMenu();
-        }}
-      >
-        <summary class="inline-flex cursor-pointer list-none items-center gap-2 border-4 border-[#0a0a0a] px-2 py-2 font-black text-[0.65rem] uppercase tracking-wide transition select-none hover:bg-[#0a0a0a] hover:text-[#f0ede8] [&::-webkit-details-marker]:hidden">
-          <span aria-hidden="true">☰</span> Menu
-        </summary>
-        <nav aria-label="Main" onClick={closeMenu} class="flex flex-col gap-2 pt-2">
-          {navLinks(true)}
-        </nav>
-      </details>
-      <nav
-        aria-label="Main"
-        class="no-scrollbar hidden min-w-0 grow basis-0 items-center gap-0 overflow-x-auto sm:flex sm:basis-auto sm:justify-center"
-      >
-        {navLinks(false)}
-      </nav>
-      <button
-        onClick={props.onLogout}
-        class="hidden shrink-0 text-xs uppercase tracking-widest font-bold text-[#5c5c5c] transition hover:underline sm:inline-block"
-      >
-        Logout
-      </button>
-    </header>
-  );
-}
-
-export function RootLayout(props: {
-  children?: JSX.Element;
-}) {
-  const location = useLocation();
-  const navigate = useNavigate();
-  // The router ignores case and one trailing slash, so `/Account/` is the
-  // account page. Route checks and the canonical URL use the same form.
-  const path = () => routeKey(location.pathname);
-  const publicPage = () => isPublicPath(path());
-  const contentPage = () => isContentPath(path());
-  const notFoundPage = () => isNotFoundPath(path());
-
-  const canonicalPath = () => (path() === "/login" ? "/" : path());
-
-  const loadingFallback = () =>
-    path() === "/" ? <ProfileSkeleton /> : <LoadingScreen />;
-
-  createEffect(
-    () => ({
-      path: path(),
-      status: authStore().status,
-      ready: authReady(),
-    }),
-    ({ path, status, ready }) => {
-      // Wait for the client to load the session before redirecting.
-      if (!ready) return;
-
-      // Everything below reads the browser's URL and session, so it only runs
-      // once the client owns the page.
-      if (typeof window === "undefined") return;
-
-      // A Spotify login callback owns the URL until it is consumed.
-      if (hasSpotifyCallbackResult()) return;
-
-      // Public routes (the sign-in screen and the policy pages) render signed
-      // out, so never bounce them to `/login`. This also stops opening `/`
-      // from flashing the sign-in screen and then redirecting to `/login`.
-      if (status === "authenticated" || isPublicPath(path) || isNotFoundPath(path)) return;
-      navigate("/login", { replace: true });
+    () => {
+      setMenuOpen(false);
     },
   );
 
   const isActive = (href: string) =>
     Match.value(href).pipe(
-      Match.when("/", () => path() === "/"),
-      Match.when("/favourites/tracks", () => path().startsWith("/favourites/")),
-      Match.orElse(() => path() === href),
+      Match.when("/", () => location.pathname === "/"),
+      Match.when("/favourites/tracks", () =>
+        location.pathname.startsWith("/favourites/"),
+      ),
+      Match.orElse(() => location.pathname === href),
     );
 
-  const linkClass = (href: string) =>
-    `shrink-0 whitespace-nowrap font-black text-[0.65rem] sm:text-sm uppercase px-1 sm:px-4 py-2 tracking-wide transition ${
-      isActive(href)
-        ? "bg-[#0a0a0a] text-[#f0ede8]"
-        : "border-4 border-[#0a0a0a] hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
-    }`;
+  const NavLink = (navProps: { item: NavItem; onNavigate?: () => void }) => (
+    <a
+      href={navProps.item.path}
+      class="nav-link"
+      aria-current={isActive(navProps.item.path) ? "page" : undefined}
+      onClick={navProps.onNavigate}
+    >
+      {navProps.item.label}
+      <span class="ml-2 hidden text-[0.55rem] opacity-50 md:inline" aria-hidden="true">
+        Alt+{navProps.item.shortcut}
+      </span>
+    </a>
+  );
 
-  const go = (path: string) => () => navigate(path);
+  return (
+    <header class="relative z-50 flex flex-wrap items-center justify-between gap-3 border-b-4 border-[var(--ink)] bg-[var(--paper)] p-4 sm:fixed sm:inset-x-0 sm:top-0 sm:flex-nowrap sm:p-5">
+      <a href="/" class="shrink-0 text-xl font-black uppercase tracking-tighter">
+        Spotistats
+      </a>
+
+      <nav
+        aria-label="Main"
+        class="no-scrollbar hidden min-w-0 grow basis-0 items-center gap-2 overflow-x-auto sm:flex"
+      >
+        <For each={visibleNavItems()}>
+          {(item) => <NavLink item={item} />}
+        </For>
+      </nav>
+
+      <Dialog open={menuOpen()} onOpenChange={setMenuOpen}>
+        <DialogTrigger class={buttonClass("outline", "sm:hidden")}>
+          <span aria-hidden="true">☰</span> Menu
+        </DialogTrigger>
+        <DialogBackdrop />
+        <DialogContent>
+          <DialogTitle>Menu</DialogTitle>
+          <nav aria-label="Main" class="mt-4 grid gap-2">
+            <For each={visibleNavItems()}>
+              {(item) => <NavLink item={item} onNavigate={() => setMenuOpen(false)} />}
+            </For>
+          </nav>
+          <DialogClose
+            class={buttonClass("ghost", "mt-4 justify-start")}
+            onClick={props.onLogout}
+          >
+            Log out
+          </DialogClose>
+        </DialogContent>
+      </Dialog>
+
+      <Button variant="ghost" class="hidden sm:inline-flex" onClick={props.onLogout}>
+        Log out
+      </Button>
+    </header>
+  );
+}
+
+export function RootLayout(props: { children?: JSX.Element }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const publicPage = () => isPublicPath(location.pathname);
+  const contentPage = () => isContentPath(location.pathname);
+  const notFoundPage = () => isNotFoundPath(location.pathname);
+
+  const canonicalPath = () =>
+    location.pathname === "/login" ? "/" : location.pathname;
+
+  const loadingFallback = () =>
+    location.pathname === "/" ? <ProfileSkeleton /> : <LoadingScreen />;
+
+  createEffect(
+    () => ({
+      path: location.pathname,
+      status: authStore().status,
+      ready: authReady(),
+    }),
+    ({ path, status, ready }) => {
+      if (!ready) return;
+      if (typeof window === "undefined") return;
+      if (hasSpotifyCallbackResult()) return;
+      if (
+        status === "authenticated" ||
+        isPublicPath(path) ||
+        isNotFoundPath(path)
+      ) {
+        return;
+      }
+
+      navigate("/login", { replace: true });
+    },
+  );
 
   // Discovery is flagged, so the shortcut stays registered but does nothing
-  // while the feature is off. Gating here rather than at registration keeps the
-  // listener in step with the flag without re-binding it.
-  const shortcuts: ReadonlyArray<{
-    path: string;
-    key: string;
-    enabled?: () => boolean;
-  }> = [
-    { path: "/", key: "1" },
-    { path: "/favourites/tracks", key: "2" },
-    { path: "/export", key: "3" },
-    { path: "/account", key: "4" },
-    { path: "/discover", key: "5", enabled: discoveryEnabled },
-  ];
-
-  for (const shortcut of shortcuts) {
+  // while the feature is off.
+  for (const shortcut of navItems) {
     for (const modifier of ["Alt", "Control", "Meta"]) {
-      createShortcut([modifier, shortcut.key], () => {
+      createShortcut([modifier, shortcut.shortcut], () => {
         if (shortcut.enabled?.() === false) return;
-        go(shortcut.path)();
+        navigate(shortcut.path);
       });
     }
   }
@@ -199,7 +179,7 @@ export function RootLayout(props: {
   return (
     <>
       <Seo
-        title={titleForPath(path())}
+        title={titleForPath(location.pathname)}
         path={canonicalPath()}
         publicPage={publicPage()}
         faq={!contentPage()}
@@ -219,13 +199,16 @@ export function RootLayout(props: {
           >
             <div>
               <AppHeader
-                linkClass={linkClass}
                 onLogout={() => {
                   logout();
                   navigate("/login");
                 }}
               />
-              <Errored fallback={(error, reset) => <AppError error={error()} reset={reset} />}>
+              <Errored
+                fallback={(error, reset) => (
+                  <AppError error={error()} reset={reset} />
+                )}
+              >
                 <Loading fallback={loadingFallback()}>{props.children}</Loading>
               </Errored>
               <ExportProgress />

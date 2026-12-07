@@ -25,6 +25,8 @@
     "@solidjs/meta": "2.0.0",
     "@solidjs/router": "2.0.1",
     "@solidjs/web": "2.0.4",
+    "@ui-sdk/core": "0.1.0-beta.24",
+    "@ui-sdk/solid": "0.1.0-beta.24",
     "effect": "^4.2.0",
     "jszip": "^3.10.2",
     "posthog-js": "^1.457.11",

@@ -1,4 +1,9 @@
 import { useNavigate } from "@solidjs/router";
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@ui-sdk/solid/segmented-control";
 import { Schema } from "effect";
 import {
   createEffect,
@@ -31,6 +36,8 @@ import { isCurrentPage } from "~/lib/paging";
 import { withholdsSavedAlbums } from "~/lib/saveData";
 import { createShortcut } from "~/lib/shortcut";
 import { externalHref, spotifyUri } from "~/lib/url";
+import { Alert } from "~/ui/Alert";
+import { Button, buttonClass } from "~/ui/Button";
 
 type Range = "long" | "medium" | "short";
 
@@ -94,25 +101,23 @@ function FavouriteRow(props: {
       data-shortcut-row
       onFocus={props.onFocus}
       onClick={props.onOpen}
-      class={`w-full flex items-center gap-4 py-3 text-left transition outline-none border-b-[3px] border-[#0a0a0a] focus-visible:outline-[3px] outline-[#1DB954] outline-offset-[-3px] ${
-        props.selected ? "bg-[#0a0a0a] pl-2 text-[#f0ede8]" : ""
+      class={`row-link w-full text-left outline-none focus-visible:outline-[3px] focus-visible:outline-[var(--green)] focus-visible:outline-offset-[-3px] ${
+        props.selected ? "bg-[var(--ink)] pl-2 text-[var(--paper)]" : ""
       }`}
     >
-      <span class="font-black text-lg w-8 shrink-0 text-[#5c5c5c]">
+      <span class="w-8 shrink-0 text-lg font-black opacity-60">
         {props.index + 1}
       </span>
       <CoverImage
         src={image()}
         alt={props.item.name}
-        class="h-10 w-10 object-cover shrink-0 border-2 border-[#0a0a0a]"
+        class="h-10 w-10 shrink-0 border-2 border-[var(--ink)] object-cover"
       />
       <div class="min-w-0">
-        <p class="text-sm font-black uppercase tracking-tight truncate">
+        <p class="truncate text-sm font-black uppercase tracking-tight">
           {props.item.name}
         </p>
-        <p class="text-xs truncate mt-0.5 text-[#5c5c5c]">
-          {subtitle()}
-        </p>
+        <p class="mt-0.5 truncate text-xs opacity-70">{subtitle()}</p>
       </div>
     </button>
   );
@@ -121,23 +126,22 @@ function FavouriteRow(props: {
 /** Why Saved Albums was not fetched, with the one action that overrides it. */
 function SaveDataNotice(props: { onLoadAnyway: () => void }) {
   return (
-    <div class="mt-6 border-4 border-[#0a0a0a] p-4">
-      <p class="text-sm font-black uppercase tracking-[0.2em]">DATA SAVER ON_</p>
-      <p class="mt-2 text-sm text-[#5c5c5c]">
-        Saved Albums aren't loaded while your browser's Data Saver is on.
-      </p>
-      <button
-        type="button"
-        onClick={props.onLoadAnyway}
-        class="mt-3 border-[3px] border-[#0a0a0a] px-3 py-1.5 text-[0.65rem] font-black uppercase tracking-widest transition hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
-      >
+    <Alert tone="info" title="Data saver on_" class="mt-6">
+      <p>Saved Albums aren't loaded while your browser's Data Saver is on.</p>
+      <Button variant="outline" class="btn-sm justify-self-start" onClick={props.onLoadAnyway}>
         Load anyway
-      </button>
-    </div>
+      </Button>
+    </Alert>
   );
 }
 
-/** The type tabs, range tabs and keyboard hints above the list. */
+const ranges: ReadonlyArray<[Range, string]> = [
+  ["short", "Month"],
+  ["medium", "6 Months"],
+  ["long", "All Time"],
+];
+
+/** The type links, range control and keyboard hints above the list. */
 function FavouritesHeader(props: {
   kind: "tracks" | "albums";
   range: Range;
@@ -146,63 +150,48 @@ function FavouritesHeader(props: {
   return (
     <PageHeader
       title={props.kind === "tracks" ? "Top Tracks" : "Saved Albums"}
+      eyebrow={props.kind === "tracks" ? "Spotify's top tracks" : "Your saved albums"}
       actions={
         <>
           <a
             href="/favourites/tracks"
+            aria-current={props.kind === "tracks" ? "page" : undefined}
             onClick={() => {
               if (props.kind !== "tracks")
                 capture("favourites_kind_changed", { kind: "tracks" });
             }}
-            class={`font-black text-xs uppercase px-4 py-2 tracking-wide transition border-[3px] border-[#0a0a0a] ${
-              props.kind === "tracks"
-                ? "bg-[#0a0a0a] text-[#f0ede8]"
-                : "text-[#0a0a0a]"
-            }`}
+            class={buttonClass("outline")}
           >
             Tracks
           </a>
           <a
             href="/favourites/albums"
+            aria-current={props.kind === "albums" ? "page" : undefined}
             onClick={() => {
               if (props.kind !== "albums")
                 capture("favourites_kind_changed", { kind: "albums" });
             }}
-            class={`font-black text-xs uppercase px-4 py-2 tracking-wide transition border-[3px] border-[#0a0a0a] ${
-              props.kind === "albums"
-                ? "bg-[#0a0a0a] text-[#f0ede8]"
-                : "text-[#0a0a0a]"
-            }`}
+            class={buttonClass("outline")}
           >
             Albums
           </a>
           <Show when={props.kind === "tracks"}>
-            <span class="mx-2 font-black text-[#5c5c5c]">/</span>
-            <For
-              each={
-                [
-                  ["short", "Month"],
-                  ["medium", "6 Months"],
-                  ["long", "All Time"],
-                ] satisfies [Range, string][]
-              }
+            <SegmentedControl<Range>
+              aria-label="Time range"
+              value={props.range}
+              onValueChange={(value) => {
+                if (value !== null) props.onSelectRange(value);
+              }}
             >
-              {([optionRange, label], index) => (
-                <button
-                  onClick={() => props.onSelectRange(optionRange)}
-                  class={`text-xs uppercase tracking-wide px-3 py-2 font-bold transition border-[3px] ${
-                    props.range === optionRange
-                      ? "border-[#1DB954] bg-[#1DB954] text-black"
-                      : "border-transparent text-[#5c5c5c]"
-                  }`}
-                >
-                  {label}{" "}
-                  <span class="ml-1 text-[0.6rem] opacity-50">
-                    {index() + 1}
-                  </span>
-                </button>
-              )}
-            </For>
+              <SegmentedControlIndicator />
+              <For each={ranges}>
+                {([value, label]) => (
+                  <SegmentedControlItem value={value}>
+                    {label}
+                  </SegmentedControlItem>
+                )}
+              </For>
+            </SegmentedControl>
           </Show>
         </>
       }
@@ -211,7 +200,7 @@ function FavouritesHeader(props: {
           <span>J/↓ Next</span>
           <span>K/↑ Previous</span>
           <span>Enter Open</span>
-          <span>T Toggle Type</span>
+          <span>T Toggle type</span>
           <Show when={props.kind === "tracks"}>
             <span>1/2/3 Range</span>
           </Show>
@@ -242,7 +231,7 @@ function FavouritesList(props: {
 
   return (
     <>
-      <Loading fallback={<p class="text-sm uppercase tracking-widest text-[#5c5c5c]">LOADING_</p>}>
+      <Loading fallback={<p class="meta">Loading_</p>}>
         <Show
           when={props.items.length > 0}
           fallback={
@@ -252,9 +241,9 @@ function FavouritesList(props: {
                 <Show
                   when={props.loadError}
                   fallback={
-                    <p class="py-8 text-sm font-bold uppercase tracking-widest text-[#5c5c5c]">
-                      NO FAVOURITES FOUND_
-                    </p>
+                    <Alert tone="info" class="mt-6" title="No favourites found_">
+                      Nothing on this list yet.
+                    </Alert>
                   }
                 >
                   {(failure) => (
@@ -283,24 +272,18 @@ function FavouritesList(props: {
             )}
           </For>
           <Show when={props.loadingMore}>
-            <p class="py-6 text-xs uppercase tracking-[0.2em] text-[#5c5c5c]">
-              LOADING MORE_
-            </p>
+            <p class="meta py-6">Loading more_</p>
           </Show>
         </Show>
       </Loading>
       <Show when={props.pagingError}>
         {(message) => (
-          <div class="mt-6 border-4 border-red-800 p-4">
-            <p class="text-sm text-red-700">Loading more failed: {message()}</p>
-            <button
-              type="button"
-              onClick={props.onRetryMore}
-              class="mt-3 border-[3px] border-[#0a0a0a] px-3 py-1.5 text-[0.65rem] font-black uppercase tracking-widest transition hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
-            >
+          <Alert tone="danger" title="Loading more failed" class="mt-6">
+            <p>{message()}</p>
+            <Button variant="outline" class="btn-sm justify-self-start" onClick={props.onRetryMore}>
               Retry
-            </button>
-          </div>
+            </Button>
+          </Alert>
         )}
       </Show>
     </>
@@ -752,7 +735,7 @@ export function FavouritesPage(props: { kind: "tracks" | "albums" }) {
   });
 
   return (
-    <main class="app-main p-8 md:p-12">
+    <main class="page app-main">
       <FavouritesHeader
         kind={props.kind}
         range={range()}

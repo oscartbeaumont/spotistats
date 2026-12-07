@@ -1,3 +1,4 @@
+import { OverlayHost } from "@ui-sdk/solid/overlays";
 import { onSettled } from "solid-js";
 
 import { bootstrapClient } from "./client/bootstrap";
@@ -16,8 +17,11 @@ export default function App() {
   onSettled(bootstrapClient);
 
   return (
-    <Router>
-      {(props) => <RootLayout>{props.children}</RootLayout>}
-    </Router>
+    <>
+      <Router>
+        {(props) => <RootLayout>{props.children}</RootLayout>}
+      </Router>
+      <OverlayHost />
+    </>
   );
 }

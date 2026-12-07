@@ -1,4 +1,6 @@
 import JSZip from "jszip";
+import { Checkbox, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
+import { Progress, ProgressIndicator, ProgressTrack } from "@ui-sdk/solid/progress";
 import { createMemo, createSignal, For, isPending, latest, Loading, Show } from "solid-js";
 
 import {
@@ -29,6 +31,8 @@ import {
   type Playlist,
   spotifyFailureMessage,
 } from "~/client/spotify";
+import { Alert } from "~/ui/Alert";
+import { Button } from "~/ui/Button";
 
 /** The progress line under an export job. */
 function exportStatusLabel(job: ExportJob): string {
@@ -110,22 +114,17 @@ function PlaylistRow(props: {
   return (
     <div
       id={`playlist-${props.index}`}
-      class={`flex w-full items-center gap-4 border-b-[3px] border-[#0a0a0a] py-3 transition ${
-        props.focused ? "bg-[#0a0a0a] pl-2 text-[#f0ede8]" : ""
+      class={`flex w-full items-center gap-4 border-b-[3px] border-[var(--ink)] py-3 transition ${
+        props.focused ? "bg-[var(--ink)] pl-2 text-[var(--paper)]" : ""
       }`}
     >
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={props.selected ? "true" : "false"}
+      <Checkbox
+        checked={props.selected}
         aria-label={`Select ${props.playlist.name}`}
-        onClick={props.onToggle}
-        class={`h-6 w-6 shrink-0 border-[3px] border-current text-center text-xs font-black leading-none ${
-          props.selected ? "bg-[#1DB954] text-[#0a0a0a]" : ""
-        }`}
+        onCheckedChange={props.onToggle}
       >
-        {props.selected ? "✓" : ""}
-      </button>
+        <CheckboxIndicator />
+      </Checkbox>
       <button
         id={`playlist-${props.index}-open`}
         type="button"
@@ -133,32 +132,33 @@ function PlaylistRow(props: {
         onFocus={props.onFocus}
         onClick={props.onExport}
         disabled={props.backingUp}
-        class="flex min-w-0 flex-1 items-center gap-4 text-left outline-none focus-visible:outline-[3px] outline-[#1DB954] outline-offset-[-3px] disabled:opacity-60"
+        class="flex min-w-0 flex-1 items-center gap-4 text-left outline-none focus-visible:outline-[3px] focus-visible:outline-[var(--green)] focus-visible:outline-offset-[-3px] disabled:opacity-60"
       >
         <CoverImage
           src={props.playlist.images?.[0]?.url}
           alt={props.playlist.name}
-          class="h-10 w-10 shrink-0 border-2 border-[#0a0a0a] object-cover"
+          class="h-10 w-10 shrink-0 border-2 border-current object-cover"
         />
         <div class="min-w-0 flex-1">
           <p class="truncate text-sm font-black uppercase tracking-tight">
             {props.playlist.name}
           </p>
-          <p class="mt-0.5 truncate text-xs text-[#5c5c5c]">
+          <p class="mt-0.5 truncate text-xs opacity-70">
             {props.playlist.owner?.display_name}
           </p>
           <Show when={props.job}>
             {(value) => (
               <div class="mt-2">
-                <div class="h-2 w-full border-[2px] border-current">
-                  <div
-                    class={`h-full origin-left ${
-                      value().status === "error" ? "bg-red-600" : "bg-[#1DB954]"
-                    }`}
-                    style={`width:${Math.round(value().progress * 100)}%`}
-                  />
-                </div>
-                <p class="mt-1 text-[0.6rem] uppercase tracking-widest">
+                <Progress
+                  aria-label={`${props.playlist.name}: ${exportStatusLabel(value())}`}
+                  class={value().status === "error" ? "progress-error" : undefined}
+                  value={Math.round(value().progress * 100)}
+                >
+                  <ProgressTrack>
+                    <ProgressIndicator />
+                  </ProgressTrack>
+                </Progress>
+                <p class="meta mt-1 text-[0.6rem]">
                   {exportStatusLabel(value())}
                 </p>
               </div>
@@ -168,16 +168,16 @@ function PlaylistRow(props: {
       </button>
       <div class="flex shrink-0 gap-2">
         {props.playlist.collaborative && (
-          <span class="text-xs uppercase tracking-widest font-bold text-[#5c5c5c]">
+          <span class="text-[0.65rem] font-bold uppercase tracking-widest opacity-70">
             Collab
           </span>
         )}
         {!props.playlist.public && !props.playlist.collaborative && (
-          <span class="text-xs uppercase tracking-widest font-bold text-[#5c5c5c]">
+          <span class="text-[0.65rem] font-bold uppercase tracking-widest opacity-70">
             Private
           </span>
         )}
-        <span class="text-xs uppercase tracking-widest font-bold text-[#1DB954]">
+        <span class="text-[0.65rem] font-bold uppercase tracking-widest text-[var(--green)]">
           ↓ CSV
         </span>
       </div>
@@ -199,21 +199,17 @@ function ExportHeader(props: {
       actions={
         <>
           <Show when={props.selectedCount > 0}>
-            <button
+            <Button
+              variant="primary"
               onClick={props.onExportSelected}
               disabled={props.backingUp}
-              class="font-black text-xs uppercase px-4 py-2 tracking-wide transition border-[3px] border-[#0a0a0a] bg-[#1DB954] hover:bg-[#0a0a0a] hover:text-[#1DB954] disabled:opacity-50"
             >
               Export selected ({props.selectedCount})
-            </button>
+            </Button>
           </Show>
-          <button
-            onClick={props.onBackupAll}
-            disabled={props.backupDisabled}
-            class="font-black text-xs uppercase px-4 py-2 tracking-wide transition border-[3px] border-[#0a0a0a] hover:bg-[#0a0a0a] hover:text-[#f0ede8] disabled:opacity-50"
-          >
-            Backup All <span class="ml-2 text-[0.6rem] opacity-50">B</span> →
-          </button>
+          <Button onClick={props.onBackupAll} disabled={props.backupDisabled}>
+            Backup all <span class="text-[0.6rem] opacity-60">B</span> →
+          </Button>
         </>
       }
       hints={
@@ -237,15 +233,18 @@ function BackupWarning(props: {
   onExportMissing: () => void;
 }) {
   return (
-    <div class="mb-6 border-4 border-red-800 p-4">
-      <p class="text-sm font-black uppercase tracking-[0.2em] text-red-700">
-        {props.downloaded
+    <Alert
+      tone="danger"
+      title={
+        props.downloaded
           ? `Backup downloaded without ${props.failures.length} playlist${
               props.failures.length === 1 ? "" : "s"
             }`
-          : "Backup failed: no playlists could be exported"}
-      </p>
-      <ul class="mt-2 space-y-1 text-sm text-red-700">
+          : "Backup failed: no playlists could be exported"
+      }
+      class="mb-6"
+    >
+      <ul class="space-y-1">
         <For each={props.failures}>
           {(failure) => (
             <li>
@@ -256,15 +255,15 @@ function BackupWarning(props: {
         </For>
       </ul>
       <Show when={props.downloaded}>
-        <button
-          type="button"
+        <Button
+          variant="outline"
+          class="btn-sm justify-self-start"
           onClick={props.onExportMissing}
-          class="mt-3 border-[3px] border-[#0a0a0a] px-3 py-1.5 text-[0.65rem] font-black uppercase tracking-widest transition hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
         >
           Export missing as CSV
-        </button>
+        </Button>
       </Show>
-    </div>
+    </Alert>
   );
 }
 
@@ -280,12 +279,15 @@ function ExportNotices(props: {
   return (
     <>
       <Show when={props.backingUp}>
-        <progress
+        <Progress
           aria-label="Backup progress"
-          class="mb-6 h-4 w-full border-[3px] border-[#0a0a0a] accent-[#1DB954]"
-          value={props.progress}
-          max="1"
-        />
+          class="mb-6"
+          value={Math.round(props.progress * 100)}
+        >
+          <ProgressTrack>
+            <ProgressIndicator />
+          </ProgressTrack>
+        </Progress>
       </Show>
       <Show when={props.backupFailures.length > 0}>
         <BackupWarning
@@ -296,9 +298,9 @@ function ExportNotices(props: {
       </Show>
       <Show when={props.error}>
         {(error) => (
-          <p class="mb-6 border-4 border-red-800 p-4 text-sm text-red-700">
-            Export failed: {error()}
-          </p>
+          <Alert tone="danger" title="Export failed" class="mb-6">
+            {error()}
+          </Alert>
         )}
       </Show>
     </>
@@ -524,10 +526,10 @@ export default function ExportPage() {
   createShortcut(["e"], exportSelected);
 
   return (
-    <main class="app-main p-8 md:p-12">
+    <main class="page app-main">
       {/* The header's counts and the rows both come from the playlist list, so
           one boundary covers the page until its first answer arrives. */}
-      <Loading fallback={<p class="text-sm uppercase tracking-widest text-[#5c5c5c]">LOADING_</p>}>
+      <Loading fallback={<p class="meta">Loading_</p>}>
         <ExportHeader
           selectedCount={selectedPlaylists().length}
           backingUp={backingUp()}

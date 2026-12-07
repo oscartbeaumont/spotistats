@@ -1,12 +1,13 @@
 import type { JSX } from "@solidjs/web";
+import { Progress, ProgressIndicator, ProgressTrack } from "@ui-sdk/solid/progress";
 import { createMemo, For, Show } from "solid-js";
 
 import type {
   InsightsRange,
   ListeningInsights as ListeningInsightsData,
 } from "~/api";
-import { AnimatedNumber } from "~/components/AnimatedNumber";
 import { capture } from "~/client/analytics";
+import { AnimatedNumber } from "~/components/AnimatedNumber";
 import { CoverImage } from "~/components/CoverImage";
 import { formatDate } from "~/lib/format";
 import {
@@ -21,6 +22,8 @@ import {
   weekdayNames,
 } from "~/lib/insights";
 import { externalHref } from "~/lib/url";
+import { Alert } from "~/ui/Alert";
+import { Button, buttonClass } from "~/ui/Button";
 
 function StatCard(props: {
   label: string;
@@ -31,18 +34,20 @@ function StatCard(props: {
 }) {
   return (
     <div
-      class={`insight-rise border-4 border-[#0a0a0a] p-5 ${
-        props.accent ? "bg-[#1DB954] text-[#0a0a0a]" : "bg-transparent"
-      }`}
+      class={`insight-rise card ${props.accent ? "card-accent" : ""}`}
       style={`animation-delay:${props.delay}ms`}
     >
-      <div class="mb-3 text-[0.65rem] font-black uppercase tracking-[0.25em] opacity-70">
+      <div
+        class={`eyebrow mb-3 ${props.accent ? "text-[var(--ink)]" : ""}`}
+      >
         {props.label}
       </div>
       <div class="text-display-sm font-black uppercase leading-none tracking-tighter [overflow-wrap:anywhere]">
         {props.value}
       </div>
-      <p class="mt-3 text-xs leading-6 opacity-75 [overflow-wrap:anywhere]">
+      <p
+        class={`prose mt-3 text-xs [overflow-wrap:anywhere] ${props.accent ? "text-[var(--ink)]" : ""}`}
+      >
         {props.detail}
       </p>
     </div>
@@ -60,21 +65,23 @@ function BucketChart(props: {
   return (
     <figure aria-label={props.label}>
       <div
-        class="flex h-36 items-end gap-[3px] border-b-4 border-[#0a0a0a] pb-1"
+        class="flex h-36 items-end gap-[3px] border-b-4 border-[var(--ink)] pb-1"
         role="img"
         aria-label={props.label}
       >
         <For each={props.values}>
           {(count, index) => (
             <div
-              class="group relative flex-1"
+              class="relative flex-1"
               style={`height:${Math.max(2, (count / max()) * 100)}%`}
               title={`${props.labels(index())}: ${count.toLocaleString()}`}
               aria-hidden="true"
             >
               <div
                 class={`insight-bar h-full w-full origin-bottom ${
-                  index() === props.highlight ? "bg-[#1DB954]" : "bg-[#0a0a0a]"
+                  index() === props.highlight
+                    ? "bg-[var(--green)]"
+                    : "bg-[var(--ink)]"
                 }`}
                 style={`animation-delay:${index() * 24}ms`}
               />
@@ -82,7 +89,7 @@ function BucketChart(props: {
           )}
         </For>
       </div>
-      <div class="mt-2 flex justify-between text-[0.6rem] font-black uppercase tracking-widest text-[#5c5c5c]">
+      <div class="meta mt-2 flex justify-between text-[0.6rem]">
         <span>{props.labels(0)}</span>
         <span>{props.labels(Math.floor(props.values.length / 2))}</span>
         <span>{props.labels(props.values.length - 1)}</span>
@@ -93,16 +100,18 @@ function BucketChart(props: {
 
 /**
  * Two series over the same buckets: plays as bars and listening time as a
- * line. They answer different questions, so a month with more plays but a
- * shorter bar-line gap is a month of shorter tracks, not of less listening.
+ * line. A month with more plays but a shorter line is a month of shorter
+ * tracks, not of less listening.
  */
 function TimeVsPlaysChart(props: {
   label: string;
   buckets: ReadonlyArray<{ listens: number; listeningMs: number }>;
   labels: (index: number) => string;
 }) {
-  const maxListens = () => Math.max(1, ...props.buckets.map((bucket) => bucket.listens));
-  const maxMs = () => Math.max(1, ...props.buckets.map((bucket) => bucket.listeningMs));
+  const maxListens = () =>
+    Math.max(1, ...props.buckets.map((bucket) => bucket.listens));
+  const maxMs = () =>
+    Math.max(1, ...props.buckets.map((bucket) => bucket.listeningMs));
   const lastIndex = () => Math.max(1, props.buckets.length - 1);
 
   const xPercent = (index: number) =>
@@ -117,7 +126,7 @@ function TimeVsPlaysChart(props: {
 
   return (
     <figure aria-label={props.label}>
-      <div class="relative h-40 border-b-4 border-[#0a0a0a]">
+      <div class="relative h-40 border-b-4 border-[var(--ink)]">
         <div class="flex h-full items-end gap-[3px]">
           <For each={props.buckets}>
             {(bucket, index) => (
@@ -128,7 +137,7 @@ function TimeVsPlaysChart(props: {
                 aria-hidden="true"
               >
                 <div
-                  class="insight-bar h-full w-full origin-bottom bg-[#0a0a0a]"
+                  class="insight-bar h-full w-full origin-bottom bg-[var(--ink)]"
                   style={`animation-delay:${index() * 24}ms`}
                 />
               </div>
@@ -144,7 +153,7 @@ function TimeVsPlaysChart(props: {
           <polyline
             points={points()}
             fill="none"
-            stroke="#1DB954"
+            stroke="var(--green)"
             stroke-width="2"
             vector-effect="non-scaling-stroke"
           />
@@ -152,14 +161,14 @@ function TimeVsPlaysChart(props: {
         <For each={props.buckets}>
           {(bucket, index) => (
             <span
-              class="pointer-events-none absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 border border-[#0a0a0a] bg-[#1DB954]"
+              class="pointer-events-none absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 border border-[var(--ink)] bg-[var(--green)]"
               style={`left:${xPercent(index())}%;top:${yPercent(bucket.listeningMs)}%`}
               aria-hidden="true"
             />
           )}
         </For>
       </div>
-      <div class="mt-2 flex justify-between text-[0.6rem] font-black uppercase tracking-widest text-[#5c5c5c]">
+      <div class="meta mt-2 flex justify-between text-[0.6rem]">
         <span>{props.labels(0)}</span>
         <span>{props.labels(Math.floor(props.buckets.length / 2))}</span>
         <span>{props.labels(props.buckets.length - 1)}</span>
@@ -168,7 +177,6 @@ function TimeVsPlaysChart(props: {
   );
 }
 
-/** The four headline cards: listens, time, artists and the current streak. */
 function OverviewStatCards(props: { data: ListeningInsightsData }) {
   const averagePerDay = () =>
     props.data.totals.activeDays === 0
@@ -215,7 +223,6 @@ function OverviewStatCards(props: { data: ListeningInsightsData }) {
   );
 }
 
-/** The hour-of-day chart, the night-owl share and the favourite weekday. */
 function ListeningHoursSection(props: { data: ListeningInsightsData }) {
   const busiestHour = () => busiestIndex(props.data.hours);
   const busiestWeekday = () => busiestIndex(props.data.weekdays);
@@ -230,19 +237,19 @@ function ListeningHoursSection(props: { data: ListeningInsightsData }) {
     percentage(props.data.lateNightListens, props.data.totals.listens);
 
   return (
-    <section class="grid grid-cols-1 gap-6 border-4 border-[#0a0a0a] p-5 md:p-8 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,26rem)]">
+    <section class="card grid grid-cols-1 gap-6 md:p-8 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,26rem)]">
       <div>
         <div class="mb-1 flex items-baseline justify-between gap-4">
-          <h3 class="text-xl font-black uppercase tracking-tight">When you listen</h3>
-          <span class="text-[0.65rem] font-black uppercase tracking-widest text-[#5c5c5c]">
-            Local time
-          </span>
+          <h3 class="text-xl font-black uppercase tracking-tight">
+            When you listen
+          </h3>
+          <span class="meta">Local time</span>
         </div>
-        <p class="mb-5 max-w-xl text-xs leading-6 text-[#5c5c5c]">
+        <p class="prose mb-5 max-w-xl text-xs">
           Every hour of the day, stacked. Your peak is{" "}
           <Show when={peak()} fallback="still loading">
             {(value) => (
-              <strong class="text-[#0a0a0a]">
+              <strong class="text-[var(--ink)]">
                 {formatHour(value().hour)} with{" "}
                 {value().listens.toLocaleString()} listens
               </strong>
@@ -258,27 +265,23 @@ function ListeningHoursSection(props: { data: ListeningInsightsData }) {
         />
       </div>
       <div class="grid grid-cols-1 content-start gap-4">
-        <div class="border-[3px] border-[#0a0a0a] bg-[#fff7c2] p-4">
-          <div class="mb-2 text-[0.65rem] font-black uppercase tracking-[0.25em] text-[#3b3200]">
-            Night owl index
-          </div>
+        <div class="card-sm card-warn">
+          <div class="eyebrow mb-2">Night owl index</div>
           <p class="text-3xl font-black uppercase leading-none tracking-tighter">
             {lateNightShare()}%
           </p>
-          <p class="mt-2 text-xs leading-6 text-[#3b3200]">
+          <p class="mt-2 text-xs leading-6">
             of listens happen after 10pm, when the day is finally yours.
           </p>
         </div>
-        <div class="border-[3px] border-[#0a0a0a] p-4">
-          <div class="mb-2 text-[0.65rem] font-black uppercase tracking-[0.25em] text-[#5c5c5c]">
-            Favourite day
-          </div>
+        <div class="card-sm">
+          <div class="eyebrow mb-2">Favourite day</div>
           <p class="text-3xl font-black uppercase leading-none tracking-tighter">
             {busiestWeekday() === null
               ? "—"
               : weekdayNames[busiestWeekday() ?? 0]}
           </p>
-          <p class="mt-2 text-xs leading-6 text-[#555]">
+          <p class="prose mt-2 text-xs">
             {(props.data.weekdays[busiestWeekday() ?? 0] ?? 0).toLocaleString()}{" "}
             listens on your busiest weekday.
           </p>
@@ -288,7 +291,6 @@ function ListeningHoursSection(props: { data: ListeningInsightsData }) {
   );
 }
 
-/** The plays-versus-hours comparison chart. */
 function TimeVsPlaysSection(props: { data: ListeningInsightsData }) {
   const trendUnitLabel = () => (props.data.trendUnit === "day" ? "day" : "month");
 
@@ -300,34 +302,34 @@ function TimeVsPlaysSection(props: { data: ListeningInsightsData }) {
         );
 
   return (
-    <section class="border-4 border-[#0a0a0a] p-5 md:p-8">
+    <section class="card md:p-8">
       <div class="mb-1 flex flex-wrap items-baseline justify-between gap-4">
         <h3 class="text-xl font-black uppercase tracking-tight">
           Time vs plays
         </h3>
-        <span class="flex items-center gap-4 text-[0.6rem] font-black uppercase tracking-widest text-[#5c5c5c]">
+        <span class="meta flex flex-wrap items-center gap-4 text-[0.6rem]">
           <span class="flex items-center gap-2">
-            <span class="inline-block h-3 w-3 border-[2px] border-[#0a0a0a] bg-[#0a0a0a]" />
+            <span class="inline-block h-3 w-3 border-[2px] border-[var(--ink)] bg-[var(--ink)]" />
             Plays
           </span>
           <span class="flex items-center gap-2">
-            <span class="inline-block h-[3px] w-5 bg-[#1DB954]" />
+            <span class="inline-block h-[3px] w-5 bg-[var(--green)]" />
             Hours
           </span>
         </span>
       </div>
-      <p class="mb-5 max-w-2xl text-xs leading-6 text-[#5c5c5c]">
-        Plays per {trendUnitLabel()} as bars, listening time as the green
-        line. They usually rise and fall together; when they drift apart, your{" "}
+      <p class="prose mb-5 max-w-2xl text-xs">
+        Plays per {trendUnitLabel()} as bars, listening time as the green line.
+        They usually rise and fall together; when they drift apart, your{" "}
         {trendUnitLabel()}s got shorter or longer tracks. You average{" "}
-        <strong class="text-[#0a0a0a]">{averageTrackTime()}</strong> a track.
+        <strong class="text-[var(--ink)]">{averageTrackTime()}</strong> a track.
       </p>
       <Show
         when={props.data.trend.length > 0}
         fallback={
-          <p class="border-[3px] border-dashed border-[#0a0a0a] p-4 text-xs text-[#555]">
+          <Alert tone="info" class="border-dashed">
             No history in this range.
-          </p>
+          </Alert>
         }
       >
         <TimeVsPlaysChart
@@ -346,19 +348,18 @@ function TimeVsPlaysSection(props: { data: ListeningInsightsData }) {
   );
 }
 
-/** Listen counts over the selected range. */
 function TrendSection(props: { data: ListeningInsightsData }) {
   return (
-    <div class="border-4 border-[#0a0a0a] p-5 md:p-6">
+    <div class="card">
       <div class="mb-1 flex items-baseline justify-between gap-4">
         <h3 class="text-xl font-black uppercase tracking-tight">
           Listening over time
         </h3>
-        <span class="text-[0.65rem] font-black uppercase tracking-widest text-[#5c5c5c]">
+        <span class="meta">
           {props.data.trendUnit === "day" ? "Daily" : "Monthly"}
         </span>
       </div>
-      <p class="mb-5 text-xs leading-6 text-[#5c5c5c]">
+      <p class="prose mb-5 text-xs">
         {props.data.trendUnit === "day"
           ? "Plays per day in this range. Quiet days stay visible so gaps are honest."
           : "Plays per month in this range. Bars are relative, so a quiet month still reads at a glance."}
@@ -366,9 +367,9 @@ function TrendSection(props: { data: ListeningInsightsData }) {
       <Show
         when={props.data.trend.length > 0}
         fallback={
-          <p class="border-[3px] border-dashed border-[#0a0a0a] p-4 text-xs text-[#555]">
+          <Alert tone="info" class="border-dashed">
             No history in this range.
-          </p>
+          </Alert>
         }
       >
         <BucketChart
@@ -387,48 +388,47 @@ function TrendSection(props: { data: ListeningInsightsData }) {
   );
 }
 
-/** The top-artist bars. */
 function OnRepeatSection(props: { data: ListeningInsightsData }) {
   return (
-    <div class="border-4 border-[#0a0a0a] p-5 md:p-6">
+    <div class="card">
       <div class="mb-1 flex items-baseline justify-between gap-4">
         <h3 class="text-xl font-black uppercase tracking-tight">On repeat</h3>
-        <span class="text-[0.65rem] font-black uppercase tracking-widest text-[#5c5c5c]">
-          Top artists
-        </span>
+        <span class="meta">Top artists</span>
       </div>
-      <p class="mb-5 text-xs leading-6 text-[#5c5c5c]">
+      <p class="prose mb-5 text-xs">
         Your most-played artists, with featured credits included.
       </p>
       <Show
         when={props.data.topArtists.length > 0}
         fallback={
-          <p class="border-[3px] border-dashed border-[#0a0a0a] p-4 text-xs text-[#555]">
+          <Alert tone="info" class="border-dashed">
             No artists in this range.
-          </p>
+          </Alert>
         }
       >
         <For each={props.data.topArtists}>
           {(artist, index) => (
-            <div class="mb-4">
+            <div class="mb-4 last:mb-0">
               <div class="mb-1 flex items-baseline justify-between gap-4">
                 <span class="min-w-0 flex-1 truncate text-sm font-black uppercase tracking-tight">
-                  <span class="mr-2 text-[#5c5c5c]">{index() + 1}</span>
+                  <span class="mr-2 opacity-60">{index() + 1}</span>
                   {artist.name}
                 </span>
-                <span class="shrink-0 text-[0.65rem] font-bold uppercase tracking-widest text-[#5c5c5c]">
+                <span class="meta shrink-0">
                   {artist.listens.toLocaleString()} plays
                 </span>
               </div>
-              <div class="h-3 border-[2px] border-[#0a0a0a]">
-                <div
-                  class="insight-stretch h-full origin-left bg-[#0a0a0a]"
-                  style={`width:${Math.max(
-                    4,
-                    (artist.listens / (props.data.topArtists[0]?.listens ?? 1)) * 100,
-                  )}%;animation-delay:${index() * 80}ms`}
-                />
-              </div>
+              <Progress
+                aria-label={`${artist.name}: ${artist.listens.toLocaleString()} plays`}
+                value={Math.max(
+                  4,
+                  (artist.listens / (props.data.topArtists[0]?.listens ?? 1)) * 100,
+                )}
+              >
+                <ProgressTrack>
+                  <ProgressIndicator />
+                </ProgressTrack>
+              </Progress>
             </div>
           )}
         </For>
@@ -437,7 +437,6 @@ function OnRepeatSection(props: { data: ListeningInsightsData }) {
   );
 }
 
-/** The top-five track list, with the repeat share above it. */
 function MostPlayedSection(props: { data: ListeningInsightsData }) {
   const topTrack = () => props.data.topTracks[0];
 
@@ -445,14 +444,14 @@ function MostPlayedSection(props: { data: ListeningInsightsData }) {
     percentage(topTrack()?.listens ?? 0, props.data.totals.listens);
 
   return (
-    <section class="border-4 border-[#0a0a0a] p-5 md:p-6">
+    <section class="card">
       <div class="mb-1 flex items-baseline justify-between gap-4">
-        <h3 class="text-xl font-black uppercase tracking-tight">Most played tracks</h3>
-        <span class="text-[0.65rem] font-black uppercase tracking-widest text-[#5c5c5c]">
-          Top 5
-        </span>
+        <h3 class="text-xl font-black uppercase tracking-tight">
+          Most played tracks
+        </h3>
+        <span class="meta">Top 5</span>
       </div>
-      <p class="mb-5 text-xs leading-6 text-[#5c5c5c] [overflow-wrap:anywhere]">
+      <p class="prose mb-5 text-xs [overflow-wrap:anywhere]">
         {topTrack()
           ? `${topTrack()?.name} makes up ${repeatShare()}% of plays in this range.`
           : "No tracks in this range."}
@@ -460,9 +459,9 @@ function MostPlayedSection(props: { data: ListeningInsightsData }) {
       <Show
         when={props.data.topTracks.length > 0}
         fallback={
-          <p class="border-[3px] border-dashed border-[#0a0a0a] p-4 text-xs text-[#555]">
+          <Alert tone="info" class="border-dashed">
             No tracks in this range.
-          </p>
+          </Alert>
         }
       >
         <For each={props.data.topTracks}>
@@ -477,30 +476,28 @@ function MostPlayedSection(props: { data: ListeningInsightsData }) {
                   surface: "insights",
                 })
               }
-              class="insight-rise flex items-center gap-4 border-b-[3px] border-[#0a0a0a] py-3 transition hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
+              class="row-link insight-rise"
               style={`animation-delay:${index() * 60}ms`}
             >
-              <span class="w-7 shrink-0 text-lg font-black text-[#5c5c5c]">
+              <span class="w-7 shrink-0 text-lg font-black opacity-60">
                 {index() + 1}
               </span>
               <CoverImage
                 src={track.imageUrl}
                 alt={track.name}
-                class="h-12 w-12 shrink-0 border-2 border-[#0a0a0a] object-cover"
+                class="h-12 w-12 shrink-0 border-2 border-[var(--ink)] object-cover"
               />
               <div class="min-w-0 flex-1">
                 <p class="truncate text-sm font-black uppercase tracking-tight">
                   {track.name}
                 </p>
-                <p class="mt-0.5 truncate text-xs text-[#5c5c5c]">
+                <p class="mt-0.5 truncate text-xs opacity-70">
                   {track.artistNames}
                 </p>
               </div>
               <div class="shrink-0 text-right">
                 <p class="text-sm font-black">{track.listens.toLocaleString()}</p>
-                <p class="text-[0.6rem] uppercase tracking-widest text-[#5c5c5c]">
-                  plays
-                </p>
+                <p class="meta text-[0.6rem]">plays</p>
               </div>
             </a>
           )}
@@ -510,7 +507,6 @@ function MostPlayedSection(props: { data: ListeningInsightsData }) {
   );
 }
 
-/** The four long-tail cards: one-play tracks, repeats, top artist and best day. */
 function LongTailStatCards(props: { data: ListeningInsightsData }) {
   const topTrack = () => props.data.topTracks[0];
   const topArtist = () => props.data.topArtists[0];
@@ -583,36 +579,22 @@ function InsightsContent(props: { data: ListeningInsightsData }) {
   );
 }
 
-/** The sample-data notice shown above a preview. */
 function PreviewBanner(props: { onExit?: () => void }) {
   return (
-    <div
-      class="insight-rise border-4 border-[#0a0a0a] bg-[#fff7c2] p-4 md:p-5"
-      role="status"
-    >
+    <Alert tone="warn" title="Sample data" class="insight-rise" role="status">
       <div class="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <p class="mb-1 text-xs font-black uppercase tracking-[0.25em] text-[#3b3200]">
-            Sample data
-          </p>
-          <p class="max-w-2xl text-sm leading-6 text-[#3b3200]">
-            This is a preview of the insights you get once listening stats
-            are connected. None of these plays are from your account.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={props.onExit}
-          class="shrink-0 border-[3px] border-[#0a0a0a] px-3 py-2 text-[0.65rem] font-black uppercase tracking-widest transition hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
-        >
+        <p class="max-w-2xl">
+          This is a preview of the insights you get once listening stats are
+          connected. None of these plays are from your account.
+        </p>
+        <Button class="btn-sm shrink-0" onClick={props.onExit}>
           Exit preview
-        </button>
+        </Button>
       </div>
-    </div>
+    </Alert>
   );
 }
 
-/** The insights title row, with the range and the reload control. */
 function InsightsHeader(props: {
   preview?: boolean;
   rangeLabel: string;
@@ -626,48 +608,37 @@ function InsightsHeader(props: {
       : `/story?range=${props.range ?? "month"}`;
 
   return (
-    <div class="flex flex-wrap items-end justify-between gap-4 border-b-4 border-[#0a0a0a] pb-4">
+    <div class="flex flex-wrap items-end justify-between gap-4 border-b-4 border-[var(--ink)] pb-4">
       <div class="flex min-w-0 flex-wrap items-center gap-4">
-        {/* Decoration only: at 320px with 200% text it would leave the heading
-            too little width to keep "Listening" whole. */}
-        <div class="insight-vinyl h-12 w-12 shrink-0 rounded-full border-4 border-[#0a0a0a] bg-[#0a0a0a] max-[360px]:hidden">
+        <div class="insight-vinyl h-12 w-12 shrink-0 rounded-full border-4 border-[var(--ink)] bg-[var(--ink)] max-[360px]:hidden">
           <div class="flex h-full w-full items-center justify-center">
-            <div class="h-4 w-4 rounded-full border-[3px] border-[#0a0a0a] bg-[#1DB954]" />
+            <div class="h-4 w-4 rounded-full border-[3px] border-[var(--ink)] bg-[var(--green)]" />
           </div>
         </div>
         <div class="text-column">
-          <div class="mb-2 text-xs uppercase tracking-[0.25em] text-[#5c5c5c]">
+          <div class="eyebrow mb-2">
             {props.preview ? "A preview with sample data" : props.rangeLabel}
           </div>
           <h2
             id="insights-heading"
             class="text-display font-black uppercase leading-none tracking-tighter [overflow-wrap:anywhere]"
           >
-            Listening Insights
+            Listening insights
           </h2>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-3">
-        <a
-          href={storyHref()}
-          class="shrink-0 whitespace-nowrap border-[3px] border-[#0a0a0a] bg-[#1DB954] px-[min(1rem,5vw)] py-2.5 text-[min(0.7rem,4.3vw)] font-black uppercase tracking-widest shadow-[4px_4px_0_#0a0a0a] transition hover:bg-[#0a0a0a] hover:text-[#1DB954]"
-        >
+        <a href={storyHref()} class={buttonClass("primary", "shadow-hard")}>
           ▶ Play your stats
         </a>
         <Show when={!props.preview}>
-          <span class="text-[0.65rem] font-black uppercase tracking-widest text-[#5c5c5c]">
-            Updated {formatDate(props.generatedAt)}
-          </span>
-          <button
-            type="button"
-            onClick={props.onReload}
-            class="whitespace-nowrap border-[3px] border-[#0a0a0a] px-3 py-2 text-[0.65rem] font-black uppercase tracking-widest transition hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
-          >
+          <span class="meta">Updated {formatDate(props.generatedAt)}</span>
+          <Button class="btn-sm" onClick={props.onReload}>
             Reload
-          </button>
+          </Button>
         </Show>
         <Show when={props.preview}>
-          <span class="border-[3px] border-[#0a0a0a] bg-[#1DB954] px-3 py-2 text-[0.65rem] font-black uppercase tracking-widest">
+          <span class="border-[3px] border-[var(--ink)] bg-[var(--green)] px-3 py-2 text-[0.65rem] font-black uppercase tracking-widest">
             Preview
           </span>
         </Show>
@@ -708,9 +679,9 @@ export function ListeningInsights(props: {
       </Show>
 
       <Show when={!props.preview && props.data.totals.listens === 0}>
-        <div class="border-[3px] border-dashed border-[#0a0a0a] p-4 text-xs leading-6 text-[#555]">
+        <Alert tone="info" class="border-dashed">
           No listens in this range. Try a wider range or another date.
-        </div>
+        </Alert>
       </Show>
 
       <InsightsContent data={props.data} />

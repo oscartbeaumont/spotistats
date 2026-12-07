@@ -34,15 +34,13 @@ export default function Document(props: { children?: JSX.Element }) {
       </head>
       <body>
         <noscript>
-          <main class="min-h-screen bg-[#f0ede8] p-8 md:p-16 text-[#0a0a0a]">
-            <section class="max-w-xl border-4 border-[#0a0a0a] bg-[#f8f5ef] p-6 shadow-[8px_8px_0_#0a0a0a]">
-              <div class="mb-3 text-xs font-black uppercase tracking-[0.2em] text-[#5c5c5c]">
-                JavaScript Required
-              </div>
+          <main class="min-h-screen bg-[var(--paper)] p-8 text-[var(--ink)] md:p-16">
+            <section class="card shadow-hard max-w-xl p-6">
+              <div class="eyebrow mb-3">JavaScript required</div>
               <p class="mb-4 text-4xl font-black uppercase tracking-tighter">
                 Spotistats needs JavaScript
               </p>
-              <p class="text-sm leading-7 text-[#555]">
+              <p class="prose">
                 This app connects to Spotify in your browser and uses
                 JavaScript to load your music data. Enable JavaScript, then
                 refresh the page.

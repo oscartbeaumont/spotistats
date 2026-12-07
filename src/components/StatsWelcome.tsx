@@ -3,26 +3,25 @@ import { For, Match, Show, Switch } from "solid-js";
 import { RefreshFailure } from "~/components/RefreshFailure";
 import { scrollBehavior } from "~/lib/motion";
 import { welcomeSteps, type WelcomePhase } from "~/lib/statsWelcome";
+import { Button, buttonClass } from "~/ui/Button";
 
 /** The accent each step carries once the sync has reached it. */
 const stepClass = (state: "done" | "active" | "todo") => {
   switch (state) {
     case "done":
-      return "bg-[#0a0a0a] text-[#1DB954]";
+      return "bg-[var(--ink)] text-[var(--green)]";
     case "active":
-      return "bg-[#f0ede8]";
+      return "bg-[var(--paper)]";
     case "todo":
       return "opacity-70";
   }
 };
 
-/** The details the copy needs from the account's sync state. */
 interface WelcomeDetails {
   readonly listenCount: number;
   readonly error: string | null;
 }
 
-/** The headline and explanation for each phase, in one place. */
 const welcomeCopy: Record<
   WelcomePhase,
   (details: WelcomeDetails) => { title: string; body: string }
@@ -57,38 +56,7 @@ const welcomeCopy: Record<
   }),
 };
 
-/** The panel header, with the phase's headline and the dismiss control. */
-function WelcomeHeader(props: { title: string; onDismiss: () => void }) {
-  return (
-    <div class="flex flex-wrap items-start justify-between gap-4">
-      <div class="min-w-0">
-        <div class="text-[0.65rem] font-black uppercase tracking-[0.25em]">
-          Stats sync enabled
-        </div>
-        <h2
-          id="stats-welcome-heading"
-          class="mt-1 max-w-2xl text-display-sm font-black uppercase leading-none tracking-tighter"
-        >
-          {props.title}
-        </h2>
-      </div>
-      <button
-        type="button"
-        onClick={props.onDismiss}
-        class="shrink-0 border-[3px] border-[#0a0a0a] px-3 py-2 text-[0.65rem] font-black uppercase tracking-widest transition hover:bg-[#0a0a0a] hover:text-[#1DB954]"
-      >
-        Dismiss
-      </button>
-    </div>
-  );
-}
-
-/**
- * Scroll to the insights panel.
- *
- * The target only exists once the panel has rendered real or sample data, so a
- * click while it is absent has nothing to scroll to and must not throw.
- */
+/** Scroll to the insights panel, when it has rendered. */
 function scrollToInsights() {
   const target = document.getElementById("insights");
 
@@ -97,7 +65,6 @@ function scrollToInsights() {
   }
 }
 
-/** The links out of the panel: insights, a retry, and sync settings. */
 function WelcomeActions(props: {
   phase: WelcomePhase;
   insightsReady: boolean;
@@ -116,55 +83,30 @@ function WelcomeActions(props: {
         <Show
           when={props.insightsReady}
           fallback={
-            <button
-              type="button"
-              disabled
-              class="cursor-not-allowed border-4 border-[#0a0a0a] bg-[#0a0a0a] px-6 py-3 text-sm font-black uppercase tracking-wide text-[#1DB954] opacity-50"
-            >
+            <Button variant="solid" disabled>
               Loading insights_
-            </button>
+            </Button>
           }
         >
-          <button
-            type="button"
-            onClick={scrollToInsights}
-            class="border-4 border-[#0a0a0a] bg-[#0a0a0a] px-6 py-3 text-sm font-black uppercase tracking-wide text-[#1DB954] transition hover:bg-[#f0ede8] hover:text-[#0a0a0a]"
-          >
+          <Button variant="solid" onClick={scrollToInsights}>
             See your insights ↓
-          </button>
+          </Button>
         </Show>
         <Show when={!props.insightsReady}>
-          <span
-            aria-live="polite"
-            class="text-[0.65rem] font-black uppercase tracking-widest"
-          >
+          <span aria-live="polite" class="meta text-[var(--ink)]">
             Insights are still loading
           </span>
         </Show>
       </Show>
       <Show when={waiting()}>
-        <button
-          type="button"
-          disabled={props.refreshing}
-          onClick={props.onRefresh}
-          class="border-4 border-[#0a0a0a] px-6 py-3 text-sm font-black uppercase tracking-wide transition disabled:opacity-50 hover:bg-[#0a0a0a] hover:text-[#1DB954]"
-        >
+        <Button disabled={props.refreshing} onClick={props.onRefresh}>
           {props.refreshing ? "Refreshing_" : "Refresh now"}
-        </button>
+        </Button>
       </Show>
       <Show when={props.phase === "unavailable"}>
-        <button
-          type="button"
-          onClick={props.onRetryStatus}
-          class="border-4 border-[#0a0a0a] px-6 py-3 text-sm font-black uppercase tracking-wide transition hover:bg-[#0a0a0a] hover:text-[#1DB954]"
-        >
-          Try again
-        </button>
+        <Button onClick={props.onRetryStatus}>Try again</Button>
       </Show>
-      <a
-        href="/account"
-        class="self-center text-[0.65rem] font-black uppercase tracking-widest underline"
-      >
+      <a href="/account" class={buttonClass("ghost", "btn-sm")}>
         Sync settings
       </a>
     </div>
@@ -175,10 +117,8 @@ function WelcomeActions(props: {
  * The screen a newly connected stats account lands on.
  *
  * Sync is asynchronous, so the first listens arrive after the OAuth callback
- * returns. This panel narrates that wait instead of leaving the profile showing
- * zeros: it starts with the connection, moves to the import, and hands over to
- * the insights as soon as there is something real to show. It is dismissible,
- * so it never becomes a permanent fixture for people who already know the page.
+ * returns. This panel narrates that wait and hands over to the insights as soon
+ * as there is something real to show.
  */
 export function StatsWelcome(props: {
   phase: WelcomePhase;
@@ -200,14 +140,24 @@ export function StatsWelcome(props: {
   return (
     <section
       aria-labelledby="stats-welcome-heading"
-      class="content-fade-in border-4 border-[#0a0a0a] bg-[#1DB954] p-5 text-[#0a0a0a] shadow-[8px_8px_0_#0a0a0a] md:p-6"
+      class="card card-accent shadow-hard content-fade-in md:p-6"
     >
-      <WelcomeHeader title={copy().title} onDismiss={props.onDismiss} />
+      <div class="flex flex-wrap items-start justify-between gap-4">
+        <div class="min-w-0">
+          <div class="eyebrow text-[var(--ink)]">Stats sync enabled</div>
+          <h2
+            id="stats-welcome-heading"
+            class="text-display-sm mt-1 max-w-2xl font-black uppercase leading-none tracking-tighter"
+          >
+            {copy().title}
+          </h2>
+        </div>
+        <Button class="btn-sm shrink-0" onClick={props.onDismiss}>
+          Dismiss
+        </Button>
+      </div>
 
-      <p
-        aria-live="polite"
-        class="mt-3 max-w-2xl text-sm font-medium leading-7"
-      >
+      <p aria-live="polite" class="mt-3 max-w-2xl text-sm font-medium leading-7">
         {copy().body}
       </p>
 
@@ -215,7 +165,7 @@ export function StatsWelcome(props: {
         <For each={welcomeSteps(props.phase)}>
           {(step) => (
             <li
-              class={`flex items-center gap-2 border-[3px] border-[#0a0a0a] px-3 py-2 text-[0.6rem] font-black uppercase tracking-widest ${stepClass(
+              class={`card-sm flex items-center gap-2 px-3 py-2 text-[0.6rem] font-black uppercase tracking-widest ${stepClass(
                 step.state,
               )}`}
             >

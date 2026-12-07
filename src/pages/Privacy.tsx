@@ -5,7 +5,7 @@ function CollectionSection() {
   return (
     <>
       <section>
-        <h2 class="mb-2 text-xs font-black uppercase tracking-[0.2em]">
+        <h2 class="eyebrow mb-2">
           The short version
         </h2>
         <p>
@@ -17,7 +17,7 @@ function CollectionSection() {
       </section>
 
       <section>
-        <h2 class="mb-2 text-xs font-black uppercase tracking-[0.2em]">
+        <h2 class="eyebrow mb-2">
           What we collect
         </h2>
         <ul class="list-disc space-y-2 pl-5">
@@ -55,7 +55,7 @@ function StorageSection() {
   return (
     <>
       <section>
-        <h2 class="mb-2 text-xs font-black uppercase tracking-[0.2em]">
+        <h2 class="eyebrow mb-2">
           Where it is stored
         </h2>
         <p>
@@ -67,7 +67,7 @@ function StorageSection() {
       </section>
 
       <section>
-        <h2 class="mb-2 text-xs font-black uppercase tracking-[0.2em]">Music discovery</h2>
+        <h2 class="eyebrow mb-2">Music discovery</h2>
         <p>
           When you generate a selection, Spotistats uses your tracked history and
           Spotify favourites, recommendations, liked-song checks and musical
@@ -83,7 +83,7 @@ function StorageSection() {
       </section>
 
       <section>
-        <h2 class="mb-2 text-xs font-black uppercase tracking-[0.2em]">
+        <h2 class="eyebrow mb-2">
           Cookies
         </h2>
         <p>
@@ -101,7 +101,7 @@ function RetentionSection() {
   return (
     <>
       <section>
-        <h2 class="mb-2 text-xs font-black uppercase tracking-[0.2em]">
+        <h2 class="eyebrow mb-2">
           How long we keep it
         </h2>
         <p>
@@ -116,7 +116,7 @@ function RetentionSection() {
       </section>
 
       <section>
-        <h2 class="mb-2 text-xs font-black uppercase tracking-[0.2em]">
+        <h2 class="eyebrow mb-2">
           Third parties
         </h2>
         <ul class="list-disc space-y-2 pl-5">
@@ -143,7 +143,7 @@ function ControlsSection() {
   return (
     <>
       <section>
-        <h2 class="mb-2 text-xs font-black uppercase tracking-[0.2em]">
+        <h2 class="eyebrow mb-2">
           Your controls
         </h2>
         <p>
@@ -154,7 +154,7 @@ function ControlsSection() {
       </section>
 
       <section>
-        <h2 class="mb-2 text-xs font-black uppercase tracking-[0.2em]">
+        <h2 class="eyebrow mb-2">
           Contact
         </h2>
         <p>

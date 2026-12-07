@@ -1,6 +1,12 @@
 import type { JSX } from "@solidjs/web";
 import { useNavigate, useSearchParams } from "@solidjs/router";
 import {
+  Dialog,
+  DialogBackdrop,
+  DialogContent,
+  DialogTitle,
+} from "@ui-sdk/solid/dialog";
+import {
   createEffect,
   createMemo,
   createSignal,
@@ -26,6 +32,7 @@ import {
   type StoryCard,
 } from "~/lib/story";
 import { initialStoryNav, storyNavReducer } from "~/lib/storyNav";
+import { Button, buttonClass } from "~/ui/Button";
 
 /** The ranges the story supports; `custom` is a dashboard-only choice. */
 const parseRange = (value: string | null): InsightsRange => {
@@ -42,9 +49,6 @@ const parseRange = (value: string | null): InsightsRange => {
 
 /** The 60ms stagger step for a card's label → number → context → extras. */
 const reveal = (step: number) => `animation-delay:${step * 60}ms`;
-
-/** Focusable elements inside the frame, for the tab trap. */
-const FOCUSABLE = 'button, a[href], [tabindex]:not([tabindex="-1"])';
 
 /** How long a card lingers before the story advances on its own. */
 const CARD_DURATION_MS = 6000;
@@ -253,7 +257,7 @@ function TopTrackCardView(props: { card: StoryCard & { kind: "topTrack" } }) {
         <CoverImage
           src={props.card.imageUrl}
           alt=""
-          class="h-auto w-auto max-h-[22cqh] max-w-[58%] border-4 border-[#0a0a0a] shadow-[8px_8px_0_rgba(10,10,10,0.35)]"
+          class="h-auto w-auto max-h-[22cqh] max-w-[58%] border-4 border-[var(--ink)] shadow-[8px_8px_0_rgba(10,10,10,0.35)]"
         />
       </div>
       <h3 class="story-reveal story-hero-name story-hero-name--song mt-6 text-center" style={reveal(2)}>
@@ -433,24 +437,17 @@ function SummaryCardView(props: {
         </For>
       </dl>
       <div class="story-reveal mt-7 flex flex-col gap-3" style={reveal(2)}>
-        <button
-          type="button"
-          onClick={props.onReplay}
-          class="pointer-events-auto min-h-11 border-[3px] border-[#0a0a0a] px-4 py-3 text-xs font-black uppercase tracking-widest transition hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
-        >
+        <Button class="pointer-events-auto min-h-11" onClick={props.onReplay}>
           Replay
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="solid"
+          class="pointer-events-auto min-h-11"
           onClick={props.onShare}
-          class="pointer-events-auto min-h-11 border-[3px] border-[#0a0a0a] bg-[#0a0a0a] px-4 py-3 text-xs font-black uppercase tracking-widest text-[#f0ede8] transition hover:bg-transparent hover:text-[#0a0a0a]"
         >
           {props.copied ? "Copied" : "Share"}
-        </button>
-        <a
-          href="/"
-          class="pointer-events-auto flex min-h-11 items-center justify-center border-[3px] border-[#0a0a0a] px-4 py-3 text-center text-xs font-black uppercase tracking-widest transition hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
-        >
+        </Button>
+        <a href="/" class={buttonClass("outline", "pointer-events-auto min-h-11")}>
           Full breakdown →
         </a>
       </div>
@@ -514,7 +511,7 @@ function StoryCardView(props: {
   );
 }
 
-/** The full-screen overlay and the phone frame, shared by every state. */
+/** The phone frame, shared by every story state. */
 function StoryFrame(props: {
   background: string;
   text: string;
@@ -524,15 +521,13 @@ function StoryFrame(props: {
   const ink = () => props.background === storyInk;
 
   return (
-    <div class="fixed inset-0 z-[100] flex items-center justify-center bg-[#0a0a0a] p-0 sm:p-6">
-      <div
-        class={`story-frame relative flex flex-col overflow-hidden ${
-          ink() ? "story-frame--ink" : ""
-        } ${props.paused ? "story-paused" : ""}`}
-        style={`background:${props.background};color:${props.text};padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)`}
-      >
-        {props.children}
-      </div>
+    <div
+      class={`story-frame relative flex flex-col overflow-hidden ${
+        ink() ? "story-frame--ink" : ""
+      } ${props.paused ? "story-paused" : ""}`}
+      style={`background:${props.background};color:${props.text};padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)`}
+    >
+      {props.children}
     </div>
   );
 }
@@ -540,9 +535,9 @@ function StoryFrame(props: {
 function StoryLoading() {
   return (
     <div class="flex h-full flex-col items-center justify-center gap-5 p-8">
-      <div class="insight-vinyl h-24 w-24 rounded-full border-4 border-[#0a0a0a] bg-[#0a0a0a]">
+      <div class="insight-vinyl h-24 w-24 rounded-full border-4 border-[var(--ink)] bg-[var(--ink)]">
         <div class="flex h-full w-full items-center justify-center">
-          <div class="h-8 w-8 rounded-full border-[3px] border-[#0a0a0a] bg-[#1DB954]" />
+          <div class="h-8 w-8 rounded-full border-[3px] border-[var(--ink)] bg-[var(--green)]" />
         </div>
       </div>
       <p class="text-xs font-black uppercase tracking-[0.25em] opacity-70">
@@ -562,17 +557,14 @@ function StoryProblem(props: { message: string | null; onRetry: () => void }) {
         {props.message ?? "We could not load your listening insights yet."}
       </p>
       <div class="mt-2 flex flex-col gap-3">
-        <button
-          type="button"
+        <Button
+          variant="solid"
+          class="pointer-events-auto min-h-11"
           onClick={props.onRetry}
-          class="pointer-events-auto min-h-11 border-[3px] border-[#0a0a0a] bg-[#0a0a0a] px-5 py-3 text-xs font-black uppercase tracking-widest text-[#f0ede8] transition hover:bg-transparent hover:text-[#0a0a0a]"
         >
           Try again
-        </button>
-        <a
-          href="/"
-          class="pointer-events-auto flex min-h-11 items-center justify-center border-[3px] border-[#0a0a0a] px-5 py-3 text-xs font-black uppercase tracking-widest transition hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
-        >
+        </Button>
+        <a href="/" class={buttonClass("outline", "pointer-events-auto min-h-11")}>
           Back to dashboard
         </a>
       </div>
@@ -595,35 +587,20 @@ function StoryEmpty(props: { rangeLabel: string; preview: boolean }) {
       </p>
       <div class="mt-2 flex flex-col gap-3">
         <div class="flex flex-wrap justify-center gap-2">
-          <a
-            href={href("week")}
-            class="pointer-events-auto min-h-11 border-[3px] border-[#0a0a0a] px-4 py-3 text-xs font-black uppercase tracking-widest transition hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
-          >
+          <a href={href("week")} class={buttonClass("outline", "pointer-events-auto min-h-11")}>
             Last 7 days
           </a>
-          <a
-            href={href("month")}
-            class="pointer-events-auto min-h-11 border-[3px] border-[#0a0a0a] px-4 py-3 text-xs font-black uppercase tracking-widest transition hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
-          >
+          <a href={href("month")} class={buttonClass("outline", "pointer-events-auto min-h-11")}>
             Last 30 days
           </a>
-          <a
-            href={href("sixMonths")}
-            class="pointer-events-auto min-h-11 border-[3px] border-[#0a0a0a] px-4 py-3 text-xs font-black uppercase tracking-widest transition hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
-          >
+          <a href={href("sixMonths")} class={buttonClass("outline", "pointer-events-auto min-h-11")}>
             Last 6 months
           </a>
-          <a
-            href={href("all")}
-            class="pointer-events-auto min-h-11 border-[3px] border-[#0a0a0a] px-4 py-3 text-xs font-black uppercase tracking-widest transition hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
-          >
+          <a href={href("all")} class={buttonClass("outline", "pointer-events-auto min-h-11")}>
             All time
           </a>
         </div>
-        <a
-          href="/"
-          class="pointer-events-auto flex min-h-11 items-center justify-center border-[3px] border-[#0a0a0a] bg-[#0a0a0a] px-5 py-3 text-xs font-black uppercase tracking-widest text-[#f0ede8] transition hover:bg-transparent hover:text-[#0a0a0a]"
-        >
+        <a href="/" class={buttonClass("solid", "pointer-events-auto min-h-11")}>
           Back to dashboard
         </a>
       </div>
@@ -852,57 +829,6 @@ export default function StoryPage() {
     },
   );
 
-  // Focus management and the dialog keyboard surface.
-  let frameRef: HTMLDivElement | undefined;
-  let closeRef: HTMLButtonElement | undefined;
-  let previouslyFocused: HTMLElement | null = null;
-
-  onSettled(() => {
-    previouslyFocused =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    closeRef?.focus();
-
-    return () => previouslyFocused?.focus();
-  });
-
-  // The loading fallback's close button unmounts when the story becomes
-  // ready, so the fresh close button must take focus back after that swap.
-  createEffect(
-    () => ready(),
-    (readyNow) => {
-      if (readyNow) closeRef?.focus();
-    },
-  );
-
-  const trapFocus = (event: KeyboardEvent) => {
-    if (!frameRef) return;
-
-    const focusable = Array.from(
-      frameRef.querySelectorAll<HTMLElement>(FOCUSABLE),
-    ).filter(
-      (element) =>
-        !element.hasAttribute("disabled") &&
-        element.getAttribute("aria-hidden") !== "true",
-    );
-    const first = focusable.at(0);
-    const last = focusable.at(-1);
-    const active = document.activeElement;
-
-    if (!first || !last) return;
-
-    if (event.shiftKey) {
-      if (active === first || !frameRef.contains(active)) {
-        event.preventDefault();
-        last.focus();
-      }
-    } else if (active === last || !frameRef.contains(active)) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
-
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.repeat) return;
 
@@ -914,10 +840,6 @@ export default function StoryPage() {
       case "ArrowLeft":
         event.preventDefault();
         goPrev(true);
-        break;
-      case "Escape":
-        event.preventDefault();
-        close();
         break;
       case "p":
       case "P":
@@ -938,9 +860,6 @@ export default function StoryPage() {
         togglePause();
         break;
       }
-      case "Tab":
-        trapFocus(event);
-        break;
     }
   };
 
@@ -986,155 +905,157 @@ export default function StoryPage() {
   const frameText = () => activeCard()?.text ?? storyInk;
 
   return (
-    <StoryFrame
-      background={frameBackground()}
-      text={frameText()}
-      paused={paused()}
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
     >
-      <div
-        ref={(el) => (frameRef = el)}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Your listening story"
-        class="flex h-full flex-col"
-        onKeyDown={onKeyDown}
-      >
-        <Show when={ready()}>
-          <div class="px-4 pt-4 sm:px-5">
-            <Show when={cardKey()} keyed>
-              {(_key) => (
-                <div class="story-progress" aria-hidden="true">
-                  <For each={cards()}>
-                    {(_card, index) => {
-                      const state =
-                        index() < nav().index ||
-                        (index() === nav().index && isLast())
-                          ? "done"
-                          : index() === nav().index
-                            ? "active"
-                            : "empty";
+      <DialogBackdrop class="story-backdrop" />
+      <DialogContent class="story-dialog">
+        <DialogTitle class="sr-only">Your listening story</DialogTitle>
+        <StoryFrame
+          background={frameBackground()}
+          text={frameText()}
+          paused={paused()}
+        >
+          <div class="flex h-full flex-col" onKeyDown={onKeyDown}>
+            <Show when={ready()}>
+              <div class="px-4 pt-4 sm:px-5">
+                <Show when={cardKey()} keyed>
+                  {(_key) => (
+                    <div class="story-progress" aria-hidden="true">
+                      <For each={cards()}>
+                        {(_card, index) => {
+                          const state =
+                            index() < nav().index ||
+                            (index() === nav().index && isLast())
+                              ? "done"
+                              : index() === nav().index
+                                ? "active"
+                                : "empty";
 
-                      return (
-                        <div class="story-progress-segment">
-                          <div class="story-progress-track" />
-                          <div
-                            class={`story-progress-fill ${
-                              state === "active"
-                                ? "story-progress-fill--active"
-                                : state === "done"
-                                  ? "story-progress-fill--done"
-                                  : ""
-                            }`}
-                          />
-                        </div>
-                      );
-                    }}
-                  </For>
+                          return (
+                            <div class="story-progress-segment">
+                              <div class="story-progress-track" />
+                              <div
+                                class={`story-progress-fill ${
+                                  state === "active"
+                                    ? "story-progress-fill--active"
+                                    : state === "done"
+                                      ? "story-progress-fill--done"
+                                      : ""
+                                }`}
+                              />
+                            </div>
+                          );
+                        }}
+                      </For>
+                    </div>
+                  )}
+                </Show>
+              </div>
+
+              <div class="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
+                <span class="text-[0.6rem] font-black uppercase tracking-[0.2em] opacity-80">
+                  {rangeLabel()}
+                </span>
+                <div class="flex flex-row-reverse items-center gap-2">
+                  <button
+                    type="button"
+                    aria-label="Close story"
+                    onClick={close}
+                    class="flex h-11 w-11 items-center justify-center border-[3px] border-current text-sm font-black"
+                  >
+                    ✕
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={pausedNow() ? "true" : "false"}
+                    aria-label={pausedNow() ? "Play" : "Pause"}
+                    onClick={togglePause}
+                    class="flex h-11 w-11 items-center justify-center border-[3px] border-current text-sm font-black"
+                  >
+                    {pausedNow() ? "▶" : "⏸"}
+                  </button>
                 </div>
-              )}
+              </div>
+            </Show>
+
+            <Show
+              when={ready()}
+              fallback={
+                <div class="relative flex flex-1 flex-col">
+                  <div class="flex justify-end px-4 pt-4 sm:px-5">
+                    <button
+                      type="button"
+                      aria-label="Close story"
+                      onClick={close}
+                      class="flex h-11 w-11 items-center justify-center border-[3px] border-current text-sm font-black"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <div class="relative flex flex-1 items-center justify-center">
+                    <Show when={loading()}>
+                      <StoryLoading />
+                    </Show>
+                    <Show when={!loading() && empty()}>
+                      <StoryEmpty rangeLabel={rangeLabel()} preview={preview()} />
+                    </Show>
+                    <Show when={!loading() && !empty()}>
+                      <StoryProblem
+                        message={error()}
+                        onRetry={() => void load(range())}
+                      />
+                    </Show>
+                  </div>
+                </div>
+              }
+            >
+              <div
+                class="relative flex-1 overflow-hidden"
+                onPointerDown={onCardPointerDown}
+              >
+                <button
+                  type="button"
+                  tabindex="-1"
+                  aria-label="Previous"
+                  onClick={() => navClick("prev")}
+                  class="story-nav-button absolute inset-y-0 left-0 w-[35%]"
+                />
+                <button
+                  type="button"
+                  tabindex="-1"
+                  aria-label="Next"
+                  onClick={() => navClick("next")}
+                  class="story-nav-button absolute inset-y-0 right-0 w-[65%]"
+                />
+                <div class="pointer-events-none relative z-10 h-full">
+                  <Show when={cardKey()} keyed>
+                    {(_key) => {
+                      const card = activeCard();
+
+                      return card ? (
+                        <StoryCardView
+                          card={card}
+                          index={nav().index}
+                          count={cards().length}
+                          snap={snap()}
+                          direction={nav().direction}
+                          onReplay={replay}
+                          onShare={() => void share()}
+                          copied={copied()}
+                        />
+                      ) : null;
+                    }}
+                  </Show>
+                </div>
+              </div>
             </Show>
           </div>
-
-          <div class="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
-            <span class="text-[0.6rem] font-black uppercase tracking-[0.2em] opacity-80">
-              {rangeLabel()}
-            </span>
-            <div class="flex flex-row-reverse items-center gap-2">
-              <button
-                ref={(el) => (closeRef = el)}
-                type="button"
-                aria-label="Close story"
-                onClick={close}
-                class="flex h-11 w-11 items-center justify-center border-[3px] border-current text-sm font-black"
-              >
-                ✕
-              </button>
-              <button
-                type="button"
-                aria-pressed={pausedNow() ? "true" : "false"}
-                aria-label={pausedNow() ? "Play" : "Pause"}
-                onClick={togglePause}
-                class="flex h-11 w-11 items-center justify-center border-[3px] border-current text-sm font-black"
-              >
-                {pausedNow() ? "▶" : "⏸"}
-              </button>
-            </div>
-          </div>
-        </Show>
-
-        <Show
-          when={ready()}
-          fallback={
-            <div class="relative flex flex-1 flex-col">
-              <div class="flex justify-end px-4 pt-4 sm:px-5">
-                <button
-                  ref={(el) => (closeRef = el)}
-                  type="button"
-                  aria-label="Close story"
-                  onClick={close}
-                  class="flex h-11 w-11 items-center justify-center border-[3px] border-current text-sm font-black"
-                >
-                  ✕
-                </button>
-              </div>
-              <div class="relative flex flex-1 items-center justify-center">
-                <Show when={loading()}>
-                  <StoryLoading />
-                </Show>
-                <Show when={!loading() && empty()}>
-                  <StoryEmpty rangeLabel={rangeLabel()} preview={preview()} />
-                </Show>
-                <Show when={!loading() && !empty()}>
-                  <StoryProblem
-                    message={error()}
-                    onRetry={() => void load(range())}
-                  />
-                </Show>
-              </div>
-            </div>
-          }
-        >
-          <div
-            class="relative flex-1 overflow-hidden"
-            onPointerDown={onCardPointerDown}
-          >
-            <button
-              type="button"
-              tabindex="-1"
-              aria-label="Previous"
-              onClick={() => navClick("prev")}
-              class="story-nav-button absolute inset-y-0 left-0 w-[35%]"
-            />
-            <button
-              type="button"
-              tabindex="-1"
-              aria-label="Next"
-              onClick={() => navClick("next")}
-              class="story-nav-button absolute inset-y-0 right-0 w-[65%]"
-            />
-            <div class="pointer-events-none relative z-10 h-full">
-              <Show when={cardKey()} keyed>
-                {(_key) => {
-                  const card = activeCard();
-
-                  return card ? (
-                    <StoryCardView
-                      card={card}
-                      index={nav().index}
-                      count={cards().length}
-                      snap={snap()}
-                      direction={nav().direction}
-                      onReplay={replay}
-                      onShare={() => void share()}
-                      copied={copied()}
-                    />
-                  ) : null;
-                }}
-              </Show>
-            </div>
-          </div>
-        </Show>
-      </div>
-    </StoryFrame>
+        </StoryFrame>
+      </DialogContent>
+    </Dialog>
   );
 }

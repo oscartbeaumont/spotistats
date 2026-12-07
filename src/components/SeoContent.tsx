@@ -1,6 +1,7 @@
 import { For } from "solid-js";
 
 import { siteFaq } from "~/lib/seo";
+import { Button } from "~/ui/Button";
 
 const features = [
   {
@@ -42,20 +43,18 @@ export function SeoContent(props: {
   return (
     <section
       aria-labelledby="about-spotistats"
-      class="border-t-4 border-[#0a0a0a] px-5 py-14 md:px-10 lg:px-12"
+      class="border-t-4 border-[var(--ink)] px-5 py-14 md:px-10 lg:px-12"
     >
       <div class="mx-auto grid w-full max-w-[1440px] gap-12 xl:grid-cols-[minmax(0,1.1fr)_minmax(22rem,0.9fr)]">
         <div>
-          <div class="text-[0.65rem] uppercase tracking-[0.25em] text-[#5c5c5c]">
-            About Spotistats
-          </div>
+          <div class="eyebrow">About Spotistats</div>
           <h2
             id="about-spotistats"
             class="mt-3 max-w-4xl text-display font-black uppercase leading-none tracking-tighter"
           >
             Spotify listening stats that last longer than Wrapped.
           </h2>
-          <p class="mt-5 max-w-3xl text-sm leading-7 text-[#555]">
+          <p class="prose mt-5 max-w-3xl">
             Spotistats is a free Spotify stats app and listening-history
             tracker. Spotify shows a short recently-played list and a yearly
             Wrapped recap; Spotistats keeps the long view: your top artists and
@@ -67,13 +66,11 @@ export function SeoContent(props: {
           <div class="mt-8 grid gap-3 sm:grid-cols-2">
             <For each={features}>
               {(feature) => (
-                <div class="border-[3px] border-[#0a0a0a] p-4">
+                <div class="card-sm">
                   <h3 class="text-xs font-black uppercase tracking-widest">
                     {feature.title}
                   </h3>
-                  <p class="mt-2 text-xs leading-6 text-[#5c5c5c]">
-                    {feature.detail}
-                  </p>
+                  <p class="prose mt-2 text-xs">{feature.detail}</p>
                 </div>
               )}
             </For>
@@ -81,22 +78,18 @@ export function SeoContent(props: {
         </div>
 
         <div>
-          <div class="text-[0.65rem] uppercase tracking-[0.25em] text-[#5c5c5c]">
-            Frequently asked questions
-          </div>
+          <div class="eyebrow">Frequently asked questions</div>
           <h2 class="mt-3 text-2xl font-black uppercase leading-none tracking-tighter md:text-3xl">
             Spotify stats, answered.
           </h2>
           <div class="mt-6 space-y-3">
             <For each={siteFaq}>
               {(item) => (
-                <div class="border-[3px] border-[#0a0a0a] p-4">
+                <div class="card-sm">
                   <h3 class="text-xs font-black uppercase tracking-wide">
                     {item.question}
                   </h3>
-                  <p class="mt-2 text-xs leading-6 text-[#5c5c5c]">
-                    {item.answer}
-                  </p>
+                  <p class="prose mt-2 text-xs">{item.answer}</p>
                 </div>
               )}
             </For>
@@ -104,23 +97,21 @@ export function SeoContent(props: {
         </div>
       </div>
 
-      <div class="mx-auto mt-12 flex w-full max-w-[1440px] flex-col gap-5 border-4 border-[#0a0a0a] bg-[#1DB954] p-6 md:flex-row md:items-center md:justify-between md:p-8">
+      <div class="card card-accent mx-auto mt-12 flex w-full max-w-[1440px] flex-col gap-5 md:flex-row md:items-center md:justify-between md:p-8">
         <div>
-          <div class="text-[0.65rem] font-black uppercase tracking-[0.2em]">
-            Your music, with receipts
-          </div>
+          <div class="eyebrow text-[var(--ink)]">Your music, with receipts</div>
           <p class="mt-2 max-w-2xl text-lg font-black uppercase leading-tight tracking-tight md:text-2xl">
             Connect Spotify and see your listening history take shape.
           </p>
         </div>
-        <button
-          type="button"
+        <Button
+          variant="solid"
+          class="shrink-0 py-3"
           disabled={props.signingIn}
           onClick={props.onConnect}
-          class="shrink-0 border-4 border-[#0a0a0a] bg-[#0a0a0a] px-6 py-3 text-sm font-black uppercase tracking-wide text-[#f0ede8] transition hover:bg-[#f0ede8] hover:text-[#0a0a0a] disabled:opacity-60"
         >
-          {props.signingIn ? "CONNECTING_" : "CONNECT SPOTIFY →"}
-        </button>
+          {props.signingIn ? "Connecting_" : "Connect Spotify →"}
+        </Button>
       </div>
     </section>
   );

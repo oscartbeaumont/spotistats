@@ -202,6 +202,9 @@ function solidClientManifest(): Plugin {
 }
 
 export default defineConfig({
+  // Leave the core out of dependency pre-bundling so the app and
+  // `@ui-sdk/solid` share one instance in development.
+  optimizeDeps: { exclude: ["@ui-sdk/core"] },
   resolve: {
     alias: {
       "~": fileURLToPath(new URL("./src", import.meta.url)),

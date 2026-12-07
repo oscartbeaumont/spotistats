@@ -1,3 +1,4 @@
+import { Progress, ProgressIndicator, ProgressTrack } from "@ui-sdk/solid/progress";
 import { For, onSettled, Show } from "solid-js";
 
 import {
@@ -7,67 +8,53 @@ import {
   restoreInterruptedExports,
   type ExportJob,
 } from "~/client/exportStore";
+import { Button } from "~/ui/Button";
 
-/** The progress line under each job. */
 const label = (job: ExportJob) => {
   if (job.status === "queued") return "Queued";
-
   if (job.status === "running") return `${Math.round(job.progress * 100)}%`;
-
   if (job.status === "done") return "Done";
 
   return job.error ?? "Failed";
 };
 
-/**
- * A persistent panel for background playlist exports.
- *
- * It lives in the layout, not the Export page, so progress stays visible while
- * the user navigates and the export keeps running.
- */
+/** Background playlist exports, kept visible across navigation. */
 export function ExportProgress() {
-  // A reload drops the in-memory queue. The store kept the names of the jobs
-  // still running, so the panel can say what the reload interrupted.
   onSettled(() => restoreInterruptedExports());
 
   return (
     <Show when={exportJobs().length > 0}>
       <aside
         aria-label="Playlist exports"
-        class="fixed bottom-4 right-4 z-50 w-72 max-w-[calc(100vw-2rem)] border-4 border-[#0a0a0a] bg-[#f0ede8] p-3 shadow-[6px_6px_0_#0a0a0a]"
+        class="card shadow-hard fixed bottom-4 right-4 z-50 w-72 max-w-[calc(100vw-2rem)] p-3"
       >
-        <div class="mb-2 flex items-center justify-between gap-2">
-          <span class="text-[0.65rem] font-black uppercase tracking-widest">
+        <div class="mb-3 flex items-center justify-between gap-2">
+          <span class="eyebrow">
             {activeExportCount() > 0
               ? `Exporting (${activeExportCount()})`
               : "Exports"}
           </span>
-          <button
-            type="button"
-            onClick={clearFinishedExports}
-            class="text-[0.6rem] font-black uppercase tracking-widest transition hover:underline"
-          >
+          <Button variant="ghost" class="btn-sm" onClick={clearFinishedExports}>
             Clear
-          </button>
+          </Button>
         </div>
-        <div class="max-h-64 overflow-y-auto">
+        <div class="max-h-64 space-y-3 overflow-y-auto">
           <For each={exportJobs()}>
             {(job) => (
-              <div class="mb-2 last:mb-0">
+              <div>
                 <p class="truncate text-[0.65rem] font-bold uppercase tracking-wide">
                   {job.name}
                 </p>
-                <div class="mt-1 h-2 border-[2px] border-[#0a0a0a]">
-                  <div
-                    class={`h-full origin-left ${
-                      job.status === "error" ? "bg-red-600" : "bg-[#1DB954]"
-                    }`}
-                    style={`width:${Math.round(job.progress * 100)}%`}
-                  />
-                </div>
-                <p class="mt-0.5 text-[0.55rem] uppercase tracking-widest text-[#5c5c5c]">
-                  {label(job)}
-                </p>
+                <Progress
+                  aria-label={`${job.name}: ${label(job)}`}
+                  class={`mt-1 ${job.status === "error" ? "progress-error" : ""}`}
+                  value={Math.round(job.progress * 100)}
+                >
+                  <ProgressTrack>
+                    <ProgressIndicator />
+                  </ProgressTrack>
+                </Progress>
+                <p class="meta mt-1 text-[0.55rem]">{label(job)}</p>
               </div>
             )}
           </For>

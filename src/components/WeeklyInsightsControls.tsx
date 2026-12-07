@@ -1,8 +1,13 @@
+import { Field, FieldLabel } from "@ui-sdk/solid/field";
+import { Input } from "@ui-sdk/solid/input";
+import { Progress, ProgressIndicator, ProgressTrack } from "@ui-sdk/solid/progress";
 import { For, Show } from "solid-js";
 
 import type { WeeklySummary } from "~/api";
 import { formatDayShort } from "~/lib/insights";
 import { formatWeekRange, shiftWeek } from "~/lib/weeks";
+import { Alert } from "~/ui/Alert";
+import { Button } from "~/ui/Button";
 
 export function WeekNavigator(props: {
   selectedWeek: () => string;
@@ -18,10 +23,7 @@ export function WeekNavigator(props: {
   const atCurrent = () => props.selectedWeek() >= props.currentWeek;
 
   return (
-    <section
-      aria-labelledby="week-picker-heading"
-      class="border-4 border-[#0a0a0a] bg-[#fff7c2] p-5 md:p-6"
-    >
+    <section aria-labelledby="week-picker-heading" class="card card-warn md:p-6">
       <div class="mb-4 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2
@@ -30,71 +32,68 @@ export function WeekNavigator(props: {
           >
             Choose a week
           </h2>
-          <p class="mt-1 text-xs leading-6 text-[#3b3200]">
+          <p class="mt-1 text-xs leading-6">
             Monday through Sunday, in your local timezone.
           </p>
         </div>
-        <label class="grid gap-1 text-[0.6rem] font-black uppercase tracking-widest text-[#3b3200]">
-          Jump to week of
-          <input
+        <Field class="w-48">
+          <FieldLabel class="eyebrow text-[var(--warn-ink)]">
+            Jump to week of
+          </FieldLabel>
+          <Input
             type="date"
             value={props.selectedWeek()}
             min={props.earliestWeek}
             max={props.currentWeek}
             disabled={props.navigating}
-            onInput={(event) => {
-              const week = shiftWeek(event.currentTarget.value, 0);
+            onValueChange={(value) => {
+              const week = shiftWeek(value, 0);
 
               if (week !== null) props.onSelect(week);
             }}
-            class="border-[3px] border-[#0a0a0a] bg-transparent px-3 py-2 text-sm font-bold text-[#0a0a0a]"
           />
-        </label>
+        </Field>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
+        <Button
+          class="btn-sm"
           disabled={props.navigating || atEarliest()}
           onClick={() => {
             const week = previousWeek();
 
             if (week !== null) props.onSelect(week);
           }}
-          class="border-[3px] border-[#0a0a0a] px-3 py-2 text-xs font-black uppercase tracking-widest transition hover:bg-[#0a0a0a] hover:text-[#f0ede8] disabled:cursor-not-allowed disabled:opacity-40"
         >
           ← Previous week
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          class="btn-sm"
           disabled={props.navigating || atCurrent()}
           onClick={() => {
             const week = nextWeek();
 
             if (week !== null) props.onSelect(week);
           }}
-          class="border-[3px] border-[#0a0a0a] px-3 py-2 text-xs font-black uppercase tracking-widest transition hover:bg-[#0a0a0a] hover:text-[#f0ede8] disabled:cursor-not-allowed disabled:opacity-40"
         >
           Next week →
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="primary"
+          class="btn-sm"
           disabled={props.navigating || atCurrent()}
           onClick={() => props.onSelect(props.currentWeek)}
-          class="border-[3px] border-[#0a0a0a] px-3 py-2 text-xs font-black uppercase tracking-widest transition hover:bg-[#1DB954] hover:text-black disabled:cursor-not-allowed disabled:opacity-40"
         >
           This week
-        </button>
+        </Button>
         <span
           aria-live="polite"
           aria-atomic="true"
           class="ml-auto text-sm font-black uppercase tracking-tight"
         >
-          {props.navigating
-            ? "Loading_"
-            : formatWeekRange(props.selectedWeek())}
+          {props.navigating ? "Loading_" : formatWeekRange(props.selectedWeek())}
         </span>
         <Show when={props.partial !== undefined}>
-          <span class="border-[3px] border-[#0a0a0a] px-2 py-1 text-[0.6rem] font-black uppercase tracking-widest">
+          <span class="card-sm px-2 py-1 text-[0.6rem] font-black uppercase tracking-widest">
             {props.partial ? "Week in progress" : "Complete week"}
           </span>
         </Show>
@@ -126,40 +125,37 @@ export function WeekHistory(props: {
         >
           Weeks with listens
         </h2>
-        <p class="text-xs leading-6 text-[#5c5c5c]">
+        <p class="prose text-xs">
           Quiet weeks are still available with the controls above.
         </p>
       </div>
       <Show when={props.error}>
         {(message) => (
-          <div class="border-[3px] border-dashed border-red-800 p-4">
-            <p role="alert" class="text-sm text-red-900">{message()}</p>
-            <button
-              type="button"
-              onClick={props.onRetry}
-              class="mt-3 text-xs font-black uppercase tracking-widest underline"
-            >
+          <Alert tone="danger">
+            <p>{message()}</p>
+            <Button variant="ghost" class="btn-sm justify-self-start" onClick={props.onRetry}>
               Retry week list
-            </button>
-          </div>
+            </Button>
+          </Alert>
         )}
       </Show>
       <Show
         when={props.weeks.length > 0}
         fallback={
           props.busy ? (
-            <progress
-              aria-label="Loading observed weeks"
-              class="h-3 w-full"
-            ></progress>
+            <Progress aria-label="Loading observed weeks">
+              <ProgressTrack>
+                <ProgressIndicator />
+              </ProgressTrack>
+            </Progress>
           ) : (
-            <p class="border-[3px] border-dashed border-[#0a0a0a] p-4 text-sm leading-7 text-[#555]">
+            <Alert tone="info" class="border-dashed">
               {props.error
                 ? "The week list is unavailable."
                 : props.page > 1
                   ? "No weeks on this page. Try the previous page."
                   : "No listens have been synced yet. Your first week will appear here."}
-            </p>
+            </Alert>
           )
         }
       >
@@ -177,21 +173,21 @@ export function WeekHistory(props: {
                 aria-label={`${formatWeekRange(week.weekStart)}, ${week.listens} listens`}
                 disabled={props.busy}
                 onClick={() => props.onSelect(week.weekStart)}
-                class={`min-w-0 border-[3px] border-[#0a0a0a] p-3 text-left transition hover:bg-[#1DB954] hover:text-black disabled:opacity-50 ${
+                class={`card-sm min-w-0 text-left transition hover:bg-[var(--green)] hover:text-[var(--ink)] disabled:opacity-50 ${
                   week.weekStart === props.selectedWeek()
-                    ? "bg-[#0a0a0a] text-[#f0ede8]"
-                    : "bg-transparent"
+                    ? "bg-[var(--ink)] text-[var(--paper)] hover:bg-[var(--ink)] hover:text-[var(--paper)]"
+                    : ""
                 }`}
               >
                 <span class="block truncate text-xs font-black uppercase tracking-tight">
                   {formatDayShort(week.weekStart)}
                 </span>
-                <span class="mt-1 block text-[0.6rem] font-bold uppercase tracking-widest opacity-70">
+                <span class="meta mt-1 block text-[0.6rem]">
                   {week.listens.toLocaleString()} plays
                 </span>
-                <span class="mt-3 flex h-8 items-end bg-[#ddd7cd] p-1">
+                <span class="mt-3 flex h-8 items-end bg-[var(--paper-sunk)] p-1">
                   <span
-                    class="insight-bar block w-full origin-bottom bg-[#1DB954]"
+                    class="insight-bar block w-full origin-bottom bg-[var(--green)]"
                     style={`height:${Math.max(8, (week.listens / maxListens()) * 100)}%`}
                   />
                 </span>
@@ -201,25 +197,21 @@ export function WeekHistory(props: {
         </nav>
       </Show>
       <div class="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
+        <Button
+          class="btn-sm"
           disabled={props.busy || props.page <= 1}
           onClick={() => props.onPageChange(props.page - 1)}
-          class="border-[3px] border-[#0a0a0a] px-4 py-2 text-xs font-black uppercase tracking-widest transition hover:bg-[#0a0a0a] hover:text-[#f0ede8] disabled:cursor-not-allowed disabled:opacity-40"
         >
           ← Previous page
-        </button>
-        <span class="text-xs font-black uppercase tracking-widest text-[#5c5c5c]">
-          Page {props.page}
-        </span>
-        <button
-          type="button"
+        </Button>
+        <span class="meta">Page {props.page}</span>
+        <Button
+          class="btn-sm"
           disabled={props.busy || !props.hasMore}
           onClick={() => props.onPageChange(props.page + 1)}
-          class="border-[3px] border-[#0a0a0a] px-4 py-2 text-xs font-black uppercase tracking-widest transition hover:bg-[#0a0a0a] hover:text-[#f0ede8] disabled:cursor-not-allowed disabled:opacity-40"
         >
           Next page →
-        </button>
+        </Button>
       </div>
     </section>
   );

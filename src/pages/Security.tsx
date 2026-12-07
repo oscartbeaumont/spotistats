@@ -4,7 +4,7 @@ import { LegalLayout } from "~/components/LegalLayout";
 function ReportingSection() {
   return (
     <section>
-      <h2 class="mb-2 text-xs font-black uppercase tracking-[0.2em]">
+      <h2 class="eyebrow mb-2">
         Reporting a vulnerability
       </h2>
       <p>
@@ -32,7 +32,7 @@ function ReportingSection() {
 function ScopeSection() {
   return (
     <section>
-      <h2 class="mb-2 text-xs font-black uppercase tracking-[0.2em]">
+      <h2 class="eyebrow mb-2">
         Scope
       </h2>
       <p>In scope:</p>
@@ -71,7 +71,7 @@ function ResearchRulesSection() {
   return (
     <>
       <section>
-        <h2 class="mb-2 text-xs font-black uppercase tracking-[0.2em]">
+        <h2 class="eyebrow mb-2">
           Please don't
         </h2>
         <ul class="list-disc space-y-2 pl-5">
@@ -84,7 +84,7 @@ function ResearchRulesSection() {
       </section>
 
       <section>
-        <h2 class="mb-2 text-xs font-black uppercase tracking-[0.2em]">
+        <h2 class="eyebrow mb-2">
           Machine-readable policy
         </h2>
         <p>

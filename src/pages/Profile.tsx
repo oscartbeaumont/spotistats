@@ -12,6 +12,14 @@ import {
 } from "solid-js";
 import { useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
+import { Field, FieldLabel } from "@ui-sdk/solid/field";
+import { Input } from "@ui-sdk/solid/input";
+import { Progress, ProgressIndicator, ProgressTrack } from "@ui-sdk/solid/progress";
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@ui-sdk/solid/segmented-control";
 
 import { accountApi, apiFailureMessage } from "~/client/api";
 import {
@@ -66,6 +74,8 @@ import {
   createWeeklyDashboard,
   type WeeklyParamsSetter,
 } from "~/client/weeklyDashboard";
+import { Alert } from "~/ui/Alert";
+import { Button, buttonClass } from "~/ui/Button";
 
 type ProfileUser = typeof SpotifyProfile.Type;
 type OverviewRange = InsightsRange | "weekly";
@@ -133,7 +143,7 @@ const fetchInsights = async (query: InsightsQuery): Promise<InsightsState> => {
 
 function ProfileHeader(props: { user: ProfileUser }) {
   return (
-    <header class="content-fade-in order-1 border-b-4 border-[#0a0a0a] pb-6 xl:col-start-1 xl:row-start-1">
+    <header class="content-fade-in order-1 border-b-4 border-[var(--ink)] pb-6 xl:col-start-1 xl:row-start-1">
       <div class="profile-header-row flex flex-wrap items-start gap-5">
         <a
           href={externalHref(props.user.external_urls.spotify)}
@@ -144,40 +154,31 @@ function ProfileHeader(props: { user: ProfileUser }) {
           <CoverImage
             src={props.user.images?.[0]?.url}
             alt={props.user.display_name ?? "Profile"}
-            class="h-24 w-24 border-4 border-[#0a0a0a] object-cover md:h-28 md:w-28"
+            class="h-24 w-24 border-4 border-[var(--ink)] object-cover md:h-28 md:w-28"
           />
         </a>
         <div class="text-column flex-1">
-          <div class="mb-1 text-[0.65rem] uppercase tracking-[0.25em] text-[#5c5c5c]">
-            Your profile
-          </div>
+          <div class="eyebrow mb-1">Your profile</div>
           <h1 class="text-display font-black uppercase leading-none tracking-tighter [overflow-wrap:anywhere]">
             {props.user.display_name ?? props.user.id}
           </h1>
-          <p class="mt-2 truncate text-xs uppercase tracking-widest text-[#666]">
-            {props.user.email}
-          </p>
+          <p class="meta mt-2 truncate">{props.user.email}</p>
           <div class="mt-2 flex items-center gap-2">
             <span class="text-sm font-bold">
               {props.user.followers.total.toLocaleString()}
             </span>
-            <span class="text-[0.65rem] uppercase tracking-widest text-[#666]">
-              followers
-            </span>
+            <span class="meta">followers</span>
           </div>
         </div>
         <div class="flex flex-wrap gap-2 md:ml-auto">
-          <a
-            href="/favourites/tracks"
-            class="border-[3px] border-[#0a0a0a] px-4 py-2 text-[0.65rem] font-black uppercase tracking-widest transition hover:bg-[#1DB954] hover:text-black"
-          >
-            Top Music →
+          <a href="/favourites/tracks" class={buttonClass("outline")}>
+            Top music →
           </a>
           <a
             href={externalHref(props.user.external_urls.spotify)}
             target="_blank"
             rel="noopener"
-            class="border-[3px] border-[#0a0a0a] px-4 py-2 text-[0.65rem] font-black uppercase tracking-widest transition hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
+            class={buttonClass("outline")}
           >
             Open Spotify ↗
           </a>
@@ -194,38 +195,25 @@ function ProfileHeaderError(props: {
   onRetry: () => void;
 }) {
   return (
-    <header class="content-fade-in order-1 border-b-4 border-[#0a0a0a] pb-6 xl:col-start-1 xl:row-start-1">
-      <div role="alert" class="border-4 border-red-800 p-5">
-        <div class="mb-1 text-[0.65rem] uppercase tracking-[0.25em] text-red-700">
-          Your profile
-        </div>
+    <header class="content-fade-in order-1 border-b-4 border-[var(--ink)] pb-6 xl:col-start-1 xl:row-start-1">
+      <Alert tone="danger" title="Your profile">
         <h1 class="text-display-sm font-black uppercase leading-none tracking-tighter [overflow-wrap:anywhere]">
           Couldn't load your Spotify profile
         </h1>
-        <p class="mt-3 text-sm leading-7 text-[#555] [overflow-wrap:anywhere]">
-          {props.message}
-        </p>
+        <p class="prose [overflow-wrap:anywhere]">{props.message}</p>
         <Show
           when={props.sessionExpired}
           fallback={
-            <button
-              type="button"
-              onClick={props.onRetry}
-              class="mt-4 border-4 border-[#0a0a0a] px-6 py-3 text-sm font-black uppercase tracking-wide transition hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
-            >
+            <Button class="justify-self-start" onClick={props.onRetry}>
               Retry
-            </button>
+            </Button>
           }
         >
-          <a
-            href="/login"
-            rel="external"
-            class="mt-4 inline-block border-4 border-[#0a0a0a] bg-[#0a0a0a] px-6 py-3 text-sm font-black uppercase tracking-wide text-[#f0ede8] transition hover:bg-[#1DB954] hover:text-black"
-          >
+          <a href="/login" rel="external" class={buttonClass("solid", "justify-self-start")}>
             Log in again →
           </a>
         </Show>
-      </div>
+      </Alert>
     </header>
   );
 }
@@ -243,23 +231,21 @@ function RecentTrackRow(props: { item: TrackingStatus["recent"][number] }) {
           surface: "recent",
         })
       }
-      class="flex items-center gap-3 border-b-[3px] border-[#0a0a0a] py-3 text-left transition last:border-b-0 hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
+      class="row-link text-left"
     >
       <CoverImage
         src={props.item.imageUrl}
         alt={props.item.name}
-        class="h-9 w-9 shrink-0 border-2 border-[#0a0a0a] object-cover"
+        class="h-9 w-9 shrink-0 border-2 border-[var(--ink)] object-cover"
       />
       <div class="min-w-0 flex-1">
         <p class="truncate text-xs font-black uppercase tracking-tight">
           {props.item.name}
         </p>
-        <p class="mt-0.5 truncate text-[0.65rem] text-[#5c5c5c]">
+        <p class="mt-0.5 truncate text-[0.65rem] opacity-70">
           {props.item.artistNames}
         </p>
-        <p class="mt-0.5 text-[0.6rem] uppercase tracking-widest text-[#5c5c5c]">
-          {formatDate(props.item.playedAt)}
-        </p>
+        <p class="meta mt-0.5 text-[0.6rem]">{formatDate(props.item.playedAt)}</p>
       </div>
     </a>
   );
@@ -273,43 +259,39 @@ function RecentListensCard(props: {
   onRefresh: () => void;
 }) {
   return (
-    <section class="border-4 border-[#0a0a0a] p-5">
+    <section class="card">
       <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div class="min-w-0 flex-1">
-          <div class="text-xs uppercase tracking-[0.2em] text-[#5c5c5c]">
-            Recently Listened
-          </div>
-          <p class="mt-1 text-[0.6rem] uppercase tracking-widest text-[#666]">
+          <div class="eyebrow">Recently listened</div>
+          <p class="meta mt-1">
             {props.status.lastSuccessAt
               ? `Synced ${formatDate(props.status.lastSuccessAt)}`
               : "Spotify stats"}
           </p>
         </div>
-        <button
-          type="button"
+        <Button
+          class="btn-sm shrink-0"
           disabled={props.refreshing || !props.status.enabled}
           onClick={props.onRefresh}
-          class="shrink-0 border-[3px] border-[#0a0a0a] px-2 py-1.5 text-[0.6rem] font-black uppercase tracking-widest transition disabled:opacity-40 hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
-          title="Shortcut: R"
         >
           {props.refreshing ? "Queued_" : "Refresh (R)"}
-        </button>
+        </Button>
       </div>
       <RefreshFailure message={props.refreshError} />
       <Show
         when={props.status.enabled}
         fallback={
-          <div class="border-[3px] border-dashed border-[#0a0a0a] p-4">
+          <div class="card-sm border-dashed">
             <p class="text-xs font-black uppercase tracking-tight">
               Stats are off
             </p>
-            <p class="mt-2 text-xs leading-6 text-[#555]">
+            <p class="prose mt-2 text-xs">
               Connect stats to keep recent plays here.
             </p>
             <a
               href="/account/stats/login"
               rel="external"
-              class="mt-3 inline-block text-[0.65rem] font-black uppercase tracking-widest underline"
+              class={buttonClass("ghost", "btn-sm mt-2")}
             >
               Connect stats →
             </a>
@@ -319,11 +301,11 @@ function RecentListensCard(props: {
         <Show
           when={props.status.recent.length > 0}
           fallback={
-            <div class="border-[3px] border-dashed border-[#0a0a0a] p-4">
+            <div class="card-sm border-dashed">
               <p class="text-xs font-black uppercase tracking-tight">
                 No listening data yet
               </p>
-              <p class="mt-2 text-xs leading-6 text-[#555]">
+              <p class="prose mt-2 text-xs">
                 Use Refresh to queue a sync, then this list will update when
                 Spotify returns recent plays.
               </p>
@@ -347,45 +329,41 @@ function SyncStatusCard(props: {
   statusError: string | null;
 }) {
   return (
-    <section class="border-4 border-[#0a0a0a] p-5">
+    <section class="card">
       <div class="mb-3 flex items-center justify-between gap-3">
-        <div class="text-xs uppercase tracking-[0.2em] text-[#5c5c5c]">
-          Stats Sync
-        </div>
-        <span
-          class={`border-[3px] border-[#0a0a0a] px-2 py-1 text-[0.6rem] font-black uppercase tracking-widest ${
-            props.status.enabled
-              ? "bg-[#1DB954] text-[#0a0a0a]"
-              : "bg-[#0a0a0a] text-[#f0ede8]"
-          }`}
-        >
+        <div class="eyebrow">Stats sync</div>
+        <span class={`border-[3px] border-[var(--ink)] px-2 py-1 text-[0.6rem] font-black uppercase tracking-widest ${
+          props.status.enabled
+            ? "bg-[var(--green)] text-[var(--ink)]"
+            : "bg-[var(--ink)] text-[var(--paper)]"
+        }`}>
           {props.status.enabled ? "On" : "Off"}
         </span>
       </div>
       <Show
         when={props.status.enabled}
         fallback={
-          <p class="text-xs leading-6 text-[#555]">
+          <p class="prose text-xs">
             Turn on stats to keep a history Spotify does not expose.
           </p>
         }
       >
-        <dl class="space-y-2 text-[0.6rem] uppercase tracking-widest text-[#666]">
+        <dl class="meta grid gap-2">
           <div class="flex items-baseline justify-between gap-2">
             <dt>Last sync</dt>
-            <dd class="text-right font-bold text-[#0a0a0a]">
+            <dd class="text-right font-black text-[var(--ink)]">
               {formatDate(props.status.lastSuccessAt)}
             </dd>
           </div>
           <div class="flex items-baseline justify-between gap-2">
             <dt>Newest listen</dt>
-            <dd class="text-right font-bold text-[#0a0a0a]">
+            <dd class="text-right font-black text-[var(--ink)]">
               {formatDate(props.status.lastPlayedAtMs)}
             </dd>
           </div>
           <div class="flex items-baseline justify-between gap-2">
             <dt>Listens tracked</dt>
-            <dd class="text-right font-bold text-[#0a0a0a]">
+            <dd class="text-right font-black text-[var(--ink)]">
               {props.status.listenCount.toLocaleString()}
             </dd>
           </div>
@@ -393,20 +371,17 @@ function SyncStatusCard(props: {
       </Show>
       <Show when={props.status.lastError}>
         {(error) => (
-          <p class="mt-3 text-[0.65rem] leading-5 text-red-700">{error()}</p>
+          <p class="mt-3 text-[0.7rem] leading-5 text-[var(--danger)]">{error()}</p>
         )}
       </Show>
       <Show when={props.statusError}>
         {(error) => (
-          <p class="mt-3 text-[0.65rem] leading-5 text-red-700">
+          <p class="mt-3 text-[0.7rem] leading-5 text-[var(--danger)]">
             Couldn't refresh status: {error()}
           </p>
         )}
       </Show>
-      <a
-        href="/account"
-        class="mt-3 inline-block text-[0.65rem] font-black uppercase tracking-widest underline"
-      >
+      <a href="/account" class={buttonClass("ghost", "btn-sm mt-2")}>
         Manage stats →
       </a>
     </section>
@@ -445,24 +420,12 @@ function StatsStatusUnavailable(props: {
 }) {
   return (
     <div class="content-fade-in space-y-4 xl:sticky xl:top-24">
-      <section role="alert" class="border-4 border-red-800 p-5">
-        <div class="mb-2 text-xs uppercase tracking-[0.2em] text-red-700">
-          Stats status
-        </div>
-        <p class="text-xs font-black uppercase tracking-tight">
-          Stats status unavailable
-        </p>
-        <p class="mt-2 [overflow-wrap:anywhere] text-xs leading-6 text-[#555]">
-          {props.message}
-        </p>
-        <button
-          type="button"
-          onClick={props.onRetry}
-          class="mt-3 border-[3px] border-[#0a0a0a] px-3 py-2 text-[0.6rem] font-black uppercase tracking-widest transition hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
-        >
+      <Alert tone="danger" title="Stats status unavailable">
+        <p class="[overflow-wrap:anywhere]">{props.message}</p>
+        <Button class="btn-sm justify-self-start" onClick={props.onRetry}>
           Retry
-        </button>
-      </section>
+        </Button>
+      </Alert>
     </div>
   );
 }
@@ -485,67 +448,56 @@ function InsightsRangeControl(props: {
   onFromChange: (value: string) => void;
   onToChange: (value: string) => void;
 }) {
+  const options = () => [
+    ...(props.weeklyEnabled
+      ? [{ value: "weekly" as const, label: "Week" }]
+      : []),
+    ...rangeOptions,
+  ];
+
   return (
-    <div class="flex flex-wrap items-center gap-2">
-      <span class="mr-1 text-[0.6rem] font-black uppercase tracking-[0.2em] text-[#5c5c5c]">
-        Range
-      </span>
-      <Show when={props.weeklyEnabled}>
-        <button
-          type="button"
-          aria-pressed={props.value === "weekly" ? "true" : "false"}
-          onClick={() => props.onChange("weekly")}
-          class={`border-[3px] border-[#0a0a0a] px-2.5 py-1 text-[0.6rem] font-black uppercase tracking-widest transition ${
-            props.value === "weekly"
-              ? "bg-[#0a0a0a] text-[#f0ede8]"
-              : "hover:bg-[#1DB954] hover:text-black"
-          }`}
+    <div class="flex flex-wrap items-end gap-3">
+      <div class="grid gap-1">
+        <span class="eyebrow">Range</span>
+        <SegmentedControl<OverviewRange>
+          aria-label="Insights range"
+          value={props.value}
+          onValueChange={(value) => {
+            if (value !== null) props.onChange(value);
+          }}
         >
-          WEEK
-        </button>
-      </Show>
-      <For each={rangeOptions}>
-        {(option) => (
-          <button
-            type="button"
-            aria-pressed={props.value === option.value ? "true" : "false"}
-            onClick={() => props.onChange(option.value)}
-            class={`border-[3px] border-[#0a0a0a] px-2.5 py-1 text-[0.6rem] font-black uppercase tracking-widest transition ${
-              props.value === option.value
-                ? "bg-[#0a0a0a] text-[#f0ede8]"
-                : "hover:bg-[#1DB954] hover:text-black"
-            }`}
-          >
-            {option.label}
-          </button>
-        )}
-      </For>
+          <SegmentedControlIndicator />
+          <For each={options()}>
+            {(option) => (
+              <SegmentedControlItem value={option.value}>
+                {option.label}
+              </SegmentedControlItem>
+            )}
+          </For>
+        </SegmentedControl>
+      </div>
       <Show when={props.value === "custom"}>
-        <label class="flex items-center gap-2 border-[3px] border-[#0a0a0a] px-2 py-1 text-[0.55rem] font-black uppercase tracking-widest text-[#5c5c5c]">
-          From
-          <input
+        <Field class="w-40">
+          <FieldLabel class="eyebrow">From</FieldLabel>
+          <Input
             type="date"
             value={props.fromDate}
             max={props.toDate || undefined}
-            onInput={(event) => props.onFromChange(event.currentTarget.value)}
-            class="bg-transparent text-[0.6rem] font-bold uppercase tracking-wider text-[#0a0a0a] outline-none"
+            onValueChange={props.onFromChange}
           />
-        </label>
-        <label class="flex items-center gap-2 border-[3px] border-[#0a0a0a] px-2 py-1 text-[0.55rem] font-black uppercase tracking-widest text-[#5c5c5c]">
-          To
-          <input
+        </Field>
+        <Field class="w-40">
+          <FieldLabel class="eyebrow">To</FieldLabel>
+          <Input
             type="date"
             value={props.toDate}
             min={props.fromDate || undefined}
-            onInput={(event) => props.onToChange(event.currentTarget.value)}
-            class="bg-transparent text-[0.6rem] font-bold uppercase tracking-wider text-[#0a0a0a] outline-none"
+            onValueChange={props.onToChange}
           />
-        </label>
+        </Field>
       </Show>
       <Show when={props.updating}>
-        <span class="text-[0.6rem] font-black uppercase tracking-widest text-[#5c5c5c]">
-          Updating_
-        </span>
+        <span class="meta">Updating_</span>
       </Show>
     </div>
   );
@@ -725,7 +677,7 @@ function NowPlayingCard(props: { track: SpotifyItem }) {
       href={externalHref(props.track.external_urls.spotify)}
       target="_blank"
       rel="noopener"
-      class="now-playing-card content-fade-in group flex items-center gap-4 border-4 border-[#0a0a0a] bg-[#1DB954] p-4 text-[#0a0a0a] shadow-[8px_8px_0_#0a0a0a] transition hover:-translate-y-0.5 hover:shadow-[10px_10px_0_#0a0a0a]"
+      class="now-playing-card card card-accent content-fade-in group flex items-center gap-4 shadow-hard transition hover:-translate-y-0.5"
     >
       <CoverImage
         src={
@@ -733,21 +685,19 @@ function NowPlayingCard(props: { track: SpotifyItem }) {
           firstImageUrl(props.track.images)
         }
         alt={props.track.name}
-        class="h-16 w-16 shrink-0 border-[3px] border-[#0a0a0a] object-cover"
+        class="h-16 w-16 shrink-0 border-[3px] border-[var(--ink)] object-cover"
       />
       <div class="min-w-0 flex-1">
-        <div class="mb-1 text-[0.65rem] font-black uppercase tracking-[0.25em]">
-          Playing Now
-        </div>
+        <div class="eyebrow mb-1 text-[var(--ink)]">Playing now</div>
         <p class="truncate text-xl font-black uppercase tracking-tight md:text-2xl">
           {props.track.name}
         </p>
-        <p class="truncate text-xs font-bold uppercase tracking-widest opacity-75">
+        <p class="meta truncate text-[var(--ink)]">
           {props.track.artists?.map((artist) => artist.name).join(", ") ??
             "Spotify"}
         </p>
       </div>
-      <span class="hidden shrink-0 border-[3px] border-[#0a0a0a] px-3 py-2 text-xs font-black uppercase tracking-widest transition group-hover:bg-[#0a0a0a] group-hover:text-[#1DB954] md:inline-block">
+      <span class="hidden shrink-0 border-[3px] border-[var(--ink)] px-3 py-2 text-xs font-black uppercase tracking-widest transition group-hover:bg-[var(--ink)] group-hover:text-[var(--green)] md:inline-block">
         Open Spotify →
       </span>
     </a>
@@ -828,10 +778,11 @@ function InsightsPanel(props: {
         )}
       </Show>
       <Show when={!props.preview && !props.ready && props.updating}>
-        <progress
-          aria-label="Loading listening insights"
-          class="h-3 w-full"
-        ></progress>
+        <Progress aria-label="Loading listening insights">
+          <ProgressTrack>
+            <ProgressIndicator />
+          </ProgressTrack>
+        </Progress>
       </Show>
       <Show when={!props.preview && props.ready}>
         {(ready) => (
@@ -908,7 +859,7 @@ function ProfileDashboard(props: {
   onDismiss: () => void;
 }) {
   return (
-    <main class="app-main flex-1 p-8 md:p-16">
+    <main class="page app-main flex-1 md:p-16">
       <div class="space-y-8">
         <Show when={props.welcome}>
           <StatsWelcome
@@ -1347,23 +1298,23 @@ export default function ProfilePage() {
 function InsightsFeatureGrid() {
   return (
     <div class="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
-      <div class="border-[3px] border-[#0a0a0a] p-4">
+      <div class="card-sm">
         <p class="text-xs font-black uppercase tracking-widest">
           Top artists & tracks
         </p>
-        <p class="mt-2 text-xs leading-6 text-[#5c5c5c]">
+        <p class="prose mt-2 text-xs">
           All-time favourites, not just Spotify's last 50 plays.
         </p>
       </div>
-      <div class="border-[3px] border-[#0a0a0a] p-4">
+      <div class="card-sm">
         <p class="text-xs font-black uppercase tracking-widest">When you listen</p>
-        <p class="mt-2 text-xs leading-6 text-[#5c5c5c]">
+        <p class="prose mt-2 text-xs">
           Your local hours, weekdays and the shape of the last year.
         </p>
       </div>
-      <div class="border-[3px] border-[#0a0a0a] p-4">
+      <div class="card-sm">
         <p class="text-xs font-black uppercase tracking-widest">Streaks & quirks</p>
-        <p class="mt-2 text-xs leading-6 text-[#5c5c5c]">
+        <p class="prose mt-2 text-xs">
           Listening streaks, long-tail tracks and your night-owl share.
         </p>
       </div>
@@ -1379,19 +1330,14 @@ function InsightsGate(props: {
   onRefresh: () => void;
 }) {
   return (
-    <section
-      id="insights"
-      class="scroll-mt-28 border-4 border-[#0a0a0a] p-6 md:p-8"
-    >
-      <div class="mb-2 text-xs uppercase tracking-[0.25em] text-[#5c5c5c]">
-        Listening Insights
-      </div>
+    <section id="insights" class="card scroll-mt-28 md:p-8">
+      <div class="eyebrow mb-2">Listening insights</div>
       <h2 class="max-w-3xl text-display font-black uppercase leading-none tracking-tighter">
         {props.status.enabled
           ? "Your first listens are on the way"
           : "See what your listening says about you"}
       </h2>
-      <p class="mt-4 max-w-2xl text-sm leading-7 text-[#555]">
+      <p class="prose mt-4 max-w-2xl">
         {props.status.enabled
           ? "Stats sync is on. Spotify's recent-play window lands shortly, then this page will fill in on its own."
           : "Spotistats can only graph the plays you choose to store. Connect listening stats to build a history Spotify does not keep, or preview the overview with sample data first."}
@@ -1399,9 +1345,11 @@ function InsightsGate(props: {
       <InsightsFeatureGrid />
       <Show when={props.status.lastError}>
         {(error) => (
-          <pre class="mt-5 overflow-auto border-[3px] border-[#0a0a0a] bg-[#0a0a0a] p-3 text-xs text-red-500">
-            <samp>{error()}</samp>
-          </pre>
+          <Alert tone="danger" title="Last sync failed" class="mt-5">
+            <pre class="overflow-auto whitespace-pre-wrap break-words text-xs">
+              {error()}
+            </pre>
+          </Alert>
         )}
       </Show>
       <div class="mt-6 flex flex-wrap gap-3">
@@ -1411,28 +1359,19 @@ function InsightsGate(props: {
             <a
               href="/account/stats/login"
               rel="external"
-              class="border-4 border-[#0a0a0a] bg-[#0a0a0a] px-6 py-3 text-sm font-black uppercase tracking-wide text-[#f0ede8] transition hover:bg-[#1DB954] hover:text-black"
+              class={buttonClass("solid")}
             >
               Connect listening stats →
             </a>
           }
         >
-          <button
-            type="button"
-            disabled={props.refreshing}
-            onClick={props.onRefresh}
-            class="border-4 border-[#0a0a0a] px-6 py-3 text-sm font-black uppercase tracking-wide transition disabled:opacity-50 hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
-          >
+          <Button disabled={props.refreshing} onClick={props.onRefresh}>
             {props.refreshing ? "Refreshing_" : "Refresh now"}
-          </button>
+          </Button>
         </Show>
-        <button
-          type="button"
-          onClick={props.onPreview}
-          class="border-4 border-[#0a0a0a] bg-[#1DB954] px-6 py-3 text-sm font-black uppercase tracking-wide transition hover:bg-[#0a0a0a] hover:text-[#1DB954]"
-        >
+        <Button variant="primary" onClick={props.onPreview}>
           Preview with sample data →
-        </button>
+        </Button>
       </div>
       <RefreshFailure message={props.refreshError} />
     </section>
@@ -1446,34 +1385,17 @@ function InsightsUnavailable(props: {
   controls?: JSX.Element;
 }) {
   return (
-    <section
-      id="insights"
-      class="scroll-mt-28 border-4 border-red-800 p-6 md:p-8"
-    >
-      <div class="mb-2 text-xs uppercase tracking-[0.2em] text-red-700">
-        Listening Insights
-      </div>
-      <h2 class="text-2xl font-black uppercase leading-none tracking-tighter">
-        Could not load your insights
-      </h2>
-      <p class="mt-3 max-w-2xl text-sm leading-7 text-[#555]">{props.message}</p>
-      <Show when={props.controls}>{(controls) => <div class="mt-6">{controls()}</div>}</Show>
+    <Alert tone="danger" title="Could not load your insights" class="scroll-mt-28 md:p-8">
+      <p class="prose max-w-2xl">{props.message}</p>
+      <Show when={props.controls}>
+        {(controls) => <div class="mt-6">{controls()}</div>}
+      </Show>
       <div class="mt-5 flex flex-wrap gap-3">
-        <button
-          type="button"
-          onClick={props.onRetry}
-          class="border-4 border-[#0a0a0a] px-6 py-3 text-sm font-black uppercase tracking-wide transition hover:bg-[#0a0a0a] hover:text-[#f0ede8]"
-        >
-          Try again
-        </button>
-        <button
-          type="button"
-          onClick={props.onPreview}
-          class="border-4 border-[#0a0a0a] bg-[#1DB954] px-6 py-3 text-sm font-black uppercase tracking-wide transition hover:bg-[#0a0a0a] hover:text-[#1DB954]"
-        >
+        <Button onClick={props.onRetry}>Try again</Button>
+        <Button variant="primary" onClick={props.onPreview}>
           Preview with sample data →
-        </button>
+        </Button>
       </div>
-    </section>
+    </Alert>
   );
 }

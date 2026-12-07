@@ -6,6 +6,8 @@ import { createLoginUrl, loginError } from "~/client/auth";
 import { authReady, authStore } from "~/client/storage";
 import { SeoContent } from "~/components/SeoContent";
 import { isPublicPath } from "~/lib/seo";
+import { Alert } from "~/ui/Alert";
+import { Button } from "~/ui/Button";
 
 const steps = [
   "Connect your Spotify account",
@@ -29,81 +31,64 @@ function SampleTeaser() {
       aria-hidden="true"
       class="relative mx-auto w-full max-w-[700px] xl:aspect-[700/640]"
     >
-      <div class="absolute inset-x-10 inset-y-6 hidden rotate-3 bg-[#1DB954] xl:block" />
+      <div class="absolute inset-x-10 inset-y-6 hidden rotate-3 bg-[var(--green)] xl:block" />
       <div class="relative grid grid-cols-2 gap-3 xl:block xl:h-full">
-        <div class="col-span-2 flex flex-col border-4 border-[#0a0a0a] bg-[#f0ede8] p-4 shadow-[8px_8px_0_#0a0a0a] xl:absolute xl:left-0 xl:top-[2%] xl:h-[34%] xl:w-[58%] xl:-rotate-2">
-          <div class="text-[0.6rem] font-black uppercase tracking-[0.2em] text-[#5c5c5c]">
-            Listening time
-          </div>
+        <div class="card shadow-hard col-span-2 flex flex-col xl:absolute xl:left-0 xl:top-[2%] xl:h-[34%] xl:w-[58%] xl:-rotate-2">
+          <div class="eyebrow">Listening time</div>
           <div class="mt-1 text-4xl font-black leading-none tracking-tighter xl:text-5xl">
-            302.1H
+            302.1h
           </div>
-          <div class="mt-1 text-[0.55rem] uppercase tracking-widest text-[#5c5c5c]">
-            Across 214 active days
-          </div>
+          <div class="meta mt-1 text-[0.55rem]">Across 214 active days</div>
           <div class="mt-3 flex min-h-12 flex-1 items-end gap-1">
             <For each={timeBars}>
               {(height) => (
-                <div
-                  class="flex-1 bg-[#0a0a0a]"
-                  style={`height:${height}%`}
-                />
+                <div class="flex-1 bg-[var(--ink)]" style={`height:${height}%`} />
               )}
             </For>
           </div>
         </div>
 
-        <div class="col-span-1 flex flex-col justify-between border-4 border-[#0a0a0a] bg-[#1DB954] p-4 shadow-[8px_8px_0_#0a0a0a] xl:absolute xl:left-[51%] xl:top-[17%] xl:h-[27%] xl:w-[43%] xl:rotate-2">
+        <div class="card card-accent shadow-hard col-span-1 flex flex-col justify-between xl:absolute xl:left-[51%] xl:top-[17%] xl:h-[27%] xl:w-[43%] xl:rotate-2">
           <div>
-            <div class="text-[0.55rem] font-black uppercase tracking-[0.2em]">
-              Top artist
-            </div>
+            <div class="eyebrow text-[var(--ink)]">Top artist</div>
             <div class="mt-1 text-xl font-black uppercase leading-none tracking-tighter xl:text-2xl">
               Aurora Vale
             </div>
-            <div class="mt-2 text-[0.6rem] font-black uppercase tracking-widest">
-              412 plays
-            </div>
+            <div class="meta mt-2 text-[var(--ink)]">412 plays</div>
           </div>
-          <div class="mt-3 hidden h-10 w-10 shrink-0 items-center justify-center self-end rounded-full border-[3px] border-[#0a0a0a] xl:flex">
-            <div class="h-4 w-4 rounded-full border-[3px] border-[#0a0a0a]" />
+          <div class="mt-3 hidden h-10 w-10 shrink-0 items-center justify-center self-end rounded-full border-[3px] border-[var(--ink)] xl:flex">
+            <div class="h-4 w-4 rounded-full border-[3px] border-[var(--ink)]" />
           </div>
         </div>
 
-        <div class="col-span-1 flex flex-col border-4 border-[#0a0a0a] bg-[#f0ede8] p-4 shadow-[8px_8px_0_#0a0a0a] xl:absolute xl:left-0 xl:top-[47%] xl:h-[27%] xl:w-[43%] xl:rotate-1">
-          <div class="text-[0.55rem] font-black uppercase tracking-[0.2em] text-[#5c5c5c]">
-            Listening streak
-          </div>
+        <div class="card shadow-hard col-span-1 flex flex-col xl:absolute xl:left-0 xl:top-[47%] xl:h-[27%] xl:w-[43%] xl:rotate-1">
+          <div class="eyebrow text-[0.55rem]">Listening streak</div>
           <div class="mt-1 text-2xl font-black leading-none tracking-tighter xl:text-3xl">
-            12 Days
+            12 days
           </div>
           <div class="mt-3 flex gap-1.5">
             <For each={streakDays}>
               {(on) => (
                 <div
-                  class={`aspect-square flex-1 border-2 border-[#0a0a0a] ${
-                    on ? "bg-[#0a0a0a]" : ""
-                  }`}
+                  class={`aspect-square flex-1 border-2 border-[var(--ink)] ${on ? "bg-[var(--ink)]" : ""}`}
                 />
               )}
             </For>
           </div>
         </div>
 
-        <div class="col-span-2 flex flex-col border-4 border-[#0a0a0a] bg-[#0a0a0a] p-4 text-[#f0ede8] shadow-[8px_8px_0_#0a0a0a] xl:absolute xl:left-[45%] xl:top-[55%] xl:h-[36%] xl:w-[47%] xl:-rotate-1">
-          <div class="text-[0.55rem] font-black uppercase tracking-[0.2em] text-[#1DB954]">
+        <div class="card card-ink shadow-hard col-span-2 flex flex-col xl:absolute xl:left-[45%] xl:top-[55%] xl:h-[36%] xl:w-[47%] xl:-rotate-1">
+          <div class="eyebrow text-[0.55rem] text-[var(--green)]">
             When you listen
           </div>
-          <div class="mt-1 text-[0.5rem] uppercase tracking-widest text-[#8a8a8a]">
+          <div class="meta mt-1 text-[0.5rem] text-[var(--paper-sunk)]">
             Your local hours
           </div>
           <div class="mt-3 flex min-h-16 flex-1 items-end gap-0.5 xl:gap-1">
             <For each={hourBars}>
               {(height, index) => (
                 <div
-                  class={`flex-1 ${
-                    index() === 19 ? "bg-[#1DB954]" : "bg-[#f0ede8]"
-                  }`}
+                  class={`flex-1 ${index() === 19 ? "bg-[var(--green)]" : "bg-[var(--paper)]"}`}
                   style={`height:${height}%`}
                 />
               )}
@@ -115,20 +100,17 @@ function SampleTeaser() {
   );
 }
 
-/** The signed-out header, with the maker credit. */
 function LoginHeader() {
   return (
-    <header class="flex items-center justify-between border-b-4 border-[#0a0a0a] p-5">
-      <span class="font-black text-xl tracking-tighter uppercase">
-        SPOTISTATS
-      </span>
-      <span class="hidden text-[0.65rem] uppercase tracking-[0.2em] text-[#5c5c5c] sm:block">
+    <header class="flex items-center justify-between border-b-4 border-[var(--ink)] p-5">
+      <span class="text-xl font-black uppercase tracking-tighter">Spotistats</span>
+      <span class="meta hidden sm:block">
         Created by{" "}
         <a
           href="https://otbeaumont.me"
           target="_blank"
           rel="noopener noreferrer"
-          class="underline-offset-2 hover:underline"
+          class="underline"
         >
           Oscar Beaumont
         </a>
@@ -142,10 +124,8 @@ function LoginPitch() {
   return (
     <>
       <div class="flex items-center gap-2.5">
-        <span class="h-2.5 w-2.5 bg-[#1DB954]" />
-        <span class="text-[0.65rem] uppercase tracking-[0.25em] text-[#5c5c5c]">
-          Your Spotify, decoded
-        </span>
+        <span class="h-2.5 w-2.5 bg-[var(--green)]" />
+        <span class="eyebrow">Your Spotify, decoded</span>
       </div>
 
       <h1 class="mt-5 text-[clamp(1.5rem,15vw,3.75rem)] font-black uppercase leading-[0.88] tracking-[-0.055em] sm:text-7xl xl:text-[88px]">
@@ -154,19 +134,18 @@ function LoginPitch() {
         <span class="block">Repeat.</span>
       </h1>
 
-      <p class="mt-6 max-w-[470px] text-sm leading-7 text-[#555]">
-        Spotify only shows you the last few plays. Spotistats keeps the
-        long view, then turns it into streaks, top artists, and the shape
-        of your year.
+      <p class="prose mt-6 max-w-[470px]">
+        Spotify only shows you the last few plays. Spotistats keeps the long
+        view, then turns it into streaks, top artists, and the shape of your
+        year.
       </p>
 
       <Show when={loginError()}>
-        <pre
-          role="alert"
-          class="mt-6 max-w-[540px] whitespace-pre-wrap break-words border-4 border-[#0a0a0a] bg-[#0a0a0a] p-3 text-xs font-bold text-red-500"
-        >
-          Sign-in failed: {loginError()}
-        </pre>
+        {(message) => (
+          <Alert tone="danger" title="Sign-in failed" class="mt-6 max-w-[540px]">
+            <p class="break-words">{message()}</p>
+          </Alert>
+        )}
       </Show>
     </>
   );
@@ -175,17 +154,15 @@ function LoginPitch() {
 /** The opt-in explanation and the Spotify connect button. */
 function SignInCard(props: { signingIn: boolean; onSignIn: () => void }) {
   return (
-    <div class="mt-7 w-full max-w-[540px] border-4 border-[#0a0a0a] bg-[#f0ede8] p-5 shadow-[8px_8px_0_#0a0a0a]">
-      <div class="text-[0.6rem] font-black uppercase tracking-[0.2em] text-[#5c5c5c]">
-        Three steps to your stats
-      </div>
+    <div class="card shadow-hard mt-7 w-full max-w-[540px]">
+      <div class="eyebrow">Three steps to your stats</div>
       <ol class="mt-4 space-y-3">
         <For each={steps}>
           {(step, index) => (
             <li class="flex items-center gap-3">
               <span
-                class={`flex h-6 w-6 shrink-0 items-center justify-center border-2 border-[#0a0a0a] text-[0.6rem] font-black ${
-                  index() === 0 ? "bg-[#1DB954]" : ""
+                class={`flex h-6 w-6 shrink-0 items-center justify-center border-2 border-[var(--ink)] text-[0.6rem] font-black ${
+                  index() === 0 ? "bg-[var(--green)]" : ""
                 }`}
               >
                 {index() + 1}
@@ -197,24 +174,23 @@ function SignInCard(props: { signingIn: boolean; onSignIn: () => void }) {
           )}
         </For>
       </ol>
-      <button
-        type="button"
+      <Button
+        variant="primary"
+        class="mt-5 w-full py-3"
         disabled={props.signingIn}
         onClick={props.onSignIn}
-        class="mt-5 flex w-full items-center justify-center gap-3 border-4 border-[#0a0a0a] bg-[#1DB954] px-4 py-3 text-xs font-black uppercase tracking-widest transition hover:bg-[#0a0a0a] hover:text-[#1DB954] disabled:opacity-60"
       >
-        {props.signingIn ? "CONNECTING_" : "CONNECT SPOTIFY"}
-        <span aria-hidden="true">→</span>
-      </button>
-      <p class="mt-3 text-[0.6rem] leading-5 text-[#5c5c5c]">
+        {props.signingIn ? "Connecting_" : "Connect Spotify"} <span aria-hidden="true">→</span>
+      </Button>
+      <p class="meta mt-3 leading-5">
         Stats sync is opt-in. Delete your history whenever you want.
       </p>
-      <p class="mt-2 text-[0.6rem] leading-5 text-[#5c5c5c]">
-        <a href="/privacy" class="underline hover:text-[#0a0a0a]">
+      <p class="meta mt-2 flex gap-2">
+        <a href="/privacy" class="underline">
           Privacy
         </a>
-        {" · "}
-        <a href="/security" class="underline hover:text-[#0a0a0a]">
+        <span aria-hidden="true">·</span>
+        <a href="/security" class="underline">
           Security
         </a>
       </p>
@@ -257,10 +233,7 @@ export default function LoginPage() {
         <div class="mx-auto grid w-full max-w-[1440px] gap-12 xl:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] xl:items-center xl:gap-16">
           <section class="min-w-0">
             <LoginPitch />
-            <SignInCard
-              signingIn={signingIn()}
-              onSignIn={() => void signIn()}
-            />
+            <SignInCard signingIn={signingIn()} onSignIn={() => void signIn()} />
           </section>
 
           <section class="min-w-0">
