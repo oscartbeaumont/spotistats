@@ -419,6 +419,7 @@ function useFavouritesPaging(options: {
 }) {
   let sentinel: HTMLDivElement | undefined;
   let observer: IntersectionObserver | undefined;
+  let frame: number | undefined;
 
   onSettled(() => {
     options.setSaveData(hasSaveData());
@@ -431,7 +432,10 @@ function useFavouritesPaging(options: {
     // ref callback observes it as a fallback.
     if (sentinel) observer.observe(sentinel);
 
-    return () => observer?.disconnect();
+    return () => {
+      observer?.disconnect();
+      if (frame !== undefined) cancelAnimationFrame(frame);
+    };
   });
 
   // Load the next page when the sentinel is in view and the first page is
@@ -452,10 +456,37 @@ function useFavouritesPaging(options: {
       };
     },
     ({ pending, bottom, offset }) => {
-      // `loadMore` reads `range()` and the first page imperatively. Those are
-      // one-shot reads, so untrack them: reading them in the apply phase would
-      // (correctly) be reported as untracked.
-      if (!pending && bottom) untrack(() => options.loadMore(offset));
+      if (frame !== undefined) {
+        cancelAnimationFrame(frame);
+        frame = undefined;
+      }
+
+      if (pending || !bottom) return;
+
+      // The observer can report the sentinel in view before the first page has
+      // painted, because it is still sitting at the top of an empty list. Check
+      // the real position after layout: a page of fifty rows puts the sentinel
+      // far below the viewport, and loading a second page on mount spends a
+      // request the user never asked for.
+      frame = requestAnimationFrame(() => {
+        frame = undefined;
+
+        if (!sentinel) return;
+        const distance =
+          sentinel.getBoundingClientRect().top - window.innerHeight;
+
+        if (distance > 500) {
+          // The observer's state is stale; clear it so scrolling back down
+          // reports a fresh intersection.
+          options.setAtBottom(false);
+
+          return;
+        }
+
+        // `loadMore` reads `range()` and the first page imperatively. Those
+        // are one-shot reads, so untrack them.
+        untrack(() => options.loadMore(offset));
+      });
     },
   );
 
