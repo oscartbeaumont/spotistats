@@ -50,7 +50,7 @@ function CollectionSection() {
   );
 }
 
-/** Where the data lives, and how discovery treats it. */
+/** Where the data lives. */
 function StorageSection() {
   return (
     <>
@@ -63,22 +63,6 @@ function StorageSection() {
           <code>localStorage</code> and is sent with your Spotify requests.
           Listening history that you opt into is stored server-side in
           Cloudflare D1, alongside the refresh token needed to sync it.
-        </p>
-      </section>
-
-      <section>
-        <h2 class="eyebrow mb-2">Music discovery</h2>
-        <p>
-          When you generate a selection, Spotistats uses your tracked history and
-          Spotify favourites, recommendations, liked-song checks and musical
-          attributes. No music data is sent to an AI model. The selection and
-          playlist-save progress stay in this tab&apos;s session storage so you can
-          reconnect or retry a save. Generating a new selection replaces that
-          draft; signing out, deleting site data, or closing the tab clears it.
-          Saving requires separate permission
-          and creates a private playlist in your Spotify account only when you
-          confirm. Deleting Spotistats data does not delete playlists you saved
-          to Spotify.
         </p>
       </section>
 

@@ -1,19 +1,23 @@
 import { Effect, Predicate, Schedule, Schema } from "effect";
 import { layer as fetchHttpClientLayer } from "effect/http/FetchHttpClient";
 import { HttpApiClient } from "effect/http-api";
-import { untrack } from "solid-js";
 
 import { Api } from "~/api";
-import type { InsightsQuery, WeeklyHistoryQuery } from "~/api";
-
+import type {
+  ProfileSettingsPatch,
+  StatsRange,
+  TopKind,
+} from "~/api";
 import { errorMessage } from "~/lib/errors";
-
-import { SpotifyUnauthenticatedError } from "./spotify";
-import { authStore, setAuthStore } from "./storage";
 
 /**
  * The type-safe client for the Spotistats worker, generated from the shared
- * `Api` definition. Success and error types come straight from the server.
+ * `Api` definition. Success and error types come straight from the server: a
+ * renamed field is a compile error, not a silently missing value.
+ *
+ * Authentication is the HttpOnly session cookie, so requests carry no token.
+ * The cookie is sent by the browser on same-origin calls, and the server's
+ * Origin check refuses a cross-site mutating request.
  */
 
 const baseUrl =
@@ -28,10 +32,10 @@ const client = Effect.runSync(
 /**
  * A dropped or interrupted connection is a transport failure, not an answer.
  * Safari reports it as `TypeError: Load failed`, which the client wraps as an
- * `HttpClientError` with a `TransportError` reason. A single dropped fetch used
- * to reach the error boundary and blank the page, so retry it a few times
- * before treating it as final. Retrying is safe here: the account routes are
- * reads or idempotent writes, and the worker is one origin away.
+ * `HttpClientError` with a `TransportError` reason. A single dropped fetch
+ * used to reach the error boundary and blank the page, so retry it a few times
+ * before treating it as final. Retrying is safe here: the routes are reads or
+ * idempotent writes, and the worker is one origin away.
  */
 const transient = <E>(error: E): boolean => {
   if (
@@ -49,34 +53,39 @@ const transient = <E>(error: E): boolean => {
   );
 };
 
-export const runApi = <A, E>(effect: Effect.Effect<A, E, never>): Promise<A> => {
-  const session = untrack(() => authStore());
+/**
+ * Called when the worker answers 401. The session store subscribes, so an
+ * expired cookie signs the browser out exactly once however many requests were
+ * in flight.
+ */
+let unauthorizedHandler: (() => void) | null = null;
 
-  return Effect.runPromise(
-    effect.pipe(
-      Effect.retry({
-        schedule: Schedule.exponential("250 millis"),
-        times: 3,
-        while: transient,
-      }),
-    ),
-  ).catch((error: unknown) => {
-    if (Predicate.isTagged(error, "Unauthorized")) {
-      setAuthStore((current) =>
-        session.status === "authenticated" &&
-        current.status === "authenticated" &&
-        current.accessToken === session.accessToken
-          ? { status: "empty" }
-          : current,
-      );
-      throw new SpotifyUnauthenticatedError();
-    }
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
+
+/** Runs one typed API call, retrying only transport and upstream 5xx failures. */
+export const runApi = async <A, E>(
+  effect: Effect.Effect<A, E, never>,
+): Promise<A> => {
+  try {
+    return await Effect.runPromise(
+      effect.pipe(
+        Effect.retry({
+          schedule: Schedule.exponential("250 millis"),
+          times: 3,
+          while: transient,
+        }),
+      ),
+    );
+  } catch (error: unknown) {
+    if (Predicate.isTagged(error, "Unauthorized")) unauthorizedHandler?.();
 
     throw error;
-  });
+  }
 };
 
-/** What the page says when the stored session has expired. */
+/** What the page says when the session expired. */
 const sessionExpiredMessage = "Your session expired. Sign in again.";
 
 /** What the page says when the account cannot use a feature. */
@@ -139,21 +148,18 @@ const responseStatus = (error: unknown): number | null => {
 export function apiFailureMessage(error: unknown): string {
   if (transportFailure(error)) return unreachableMessage;
 
-  // The worker's declared errors are decoded before they reach the page, so
-  // they have no HTTP status left to read.
-  if (
-    Predicate.isTagged(error, "SpotifyUnauthenticatedError") ||
-    Predicate.isTagged(error, "Unauthorized")
-  ) {
-    return sessionExpiredMessage;
-  }
+  if (Predicate.isTagged(error, "Unauthorized")) return sessionExpiredMessage;
 
   if (Predicate.isTagged(error, "Forbidden")) return forbiddenMessage;
 
-  // The worker answers an upstream failure with a 502, whatever status Spotify
-  // gave it, and its own message is technical rather than reader-facing.
+  // The worker answers an upstream failure with a 502, whatever status the
+  // service gave it, and its own message is technical rather than reader-facing.
   if (Predicate.isTagged(error, "UpstreamError")) {
     return serviceUnavailableMessage;
+  }
+
+  if (Predicate.isTagged(error, "RateLimited")) {
+    return rateLimitedMessage;
   }
 
   const status = responseStatus(error);
@@ -176,61 +182,84 @@ export function apiFailureMessage(error: unknown): string {
   return genericMessage;
 }
 
-const authorization = () => {
-  const store = untrack(() => authStore());
+/** A day as the stats endpoints take it. */
+export interface StatsQuery {
+  readonly range?: StatsRange;
+  readonly from?: string;
+  readonly to?: string;
+}
 
-  if (store.status !== "authenticated") throw new SpotifyUnauthenticatedError();
+export interface TopQuery extends StatsQuery {
+  readonly limit?: number;
+  readonly offset?: number;
+}
 
-  return store.accessToken;
-};
+/**
+ * The endpoints the app calls. Every function goes through `runApi`, so the
+ * retry, the 401 sign-out and the error wording are shared.
+ */
+export const api = {
+  config: () => runApi(client.config.config()),
 
-export const accountApi = {
-  discoveryHistory: () => runApi(client.account.discoveryHistory({ headers: { authorization: authorization() } })),
-  discoveryKnown: (ids: readonly string[]) => runApi(client.account.discoveryKnown({ headers: { authorization: authorization() }, payload: { ids } })),
-  status: () => runApi(client.account.status({ headers: { authorization: authorization() } })),
-  weeklyAccess: () =>
+  session: () => runApi(client.session.session()),
+  logout: () => runApi(client.session.logout()),
+
+  insights: (query: StatsQuery = {}) =>
     runApi(
-      client.account.weeklyAccess({ headers: { authorization: authorization() } }),
-    ),
-  weeklyHistory: (query: WeeklyHistoryQuery) =>
-    runApi(
-      client.account.weeklyHistory({
-        headers: { authorization: authorization() },
+      client.stats.insights({
         query: {
-          tzOffset: query.tzOffset,
-          page: query.page,
+          range: query.range,
+          from: query.from,
+          to: query.to,
+        },
+      }),
+    ),
+
+  top: (kind: TopKind, query: TopQuery = {}) =>
+    runApi(
+      client.stats.top({
+        params: { kind },
+        query: {
+          range: query.range,
+          from: query.from,
+          to: query.to,
+          limit: query.limit,
+          offset: query.offset,
+        },
+      }),
+    ),
+
+  recent: (limit?: number) =>
+    runApi(
+      client.stats.recent({
+        query: { limit },
+      }),
+    ),
+
+  weeks: (query: { cursor?: string; limit?: number } = {}) =>
+    runApi(
+      client.stats.weeks({
+        query: {
+          cursor: query.cursor,
           limit: query.limit,
         },
       }),
     ),
-  weeklyInsights: (weekStart: string, tzOffset: number) =>
-    runApi(
-      client.account.weeklyInsights({
-        headers: { authorization: authorization() },
-        params: { weekStart },
-        query: { tzOffset },
-      }),
-    ),
-  insights: (query: InsightsQuery) =>
-    runApi(
-      client.account.insights({
-        headers: { authorization: authorization() },
-        query: {
-          tzOffset: query.tzOffset,
-          range: query.range,
-          fromMs: query.fromMs ?? undefined,
-          toMs: query.toMs ?? undefined,
-        },
-      }),
-    ),
-  exportJson: () =>
-    runApi(client.account.exportJson({ headers: { authorization: authorization() } })),
-  exportCsv: () =>
-    runApi(client.account.exportCsv({ headers: { authorization: authorization() } })),
-  refresh: () =>
-    runApi(client.account.refresh({ headers: { authorization: authorization() } })),
-  disable: () =>
-    runApi(client.account.disable({ headers: { authorization: authorization() } })),
-  deleteData: () =>
-    runApi(client.account.deleteData({ headers: { authorization: authorization() } })),
-};
+
+  week: (weekStart: string) =>
+    runApi(client.stats.week({ params: { weekStart } })),
+
+  exportJson: () => runApi(client.stats.exportJson()),
+  exportCsv: () => runApi(client.stats.exportCsv()),
+
+  profile: () => runApi(client.profile.profile()),
+  updateProfile: (patch: ProfileSettingsPatch) =>
+    runApi(client.profile.updateProfile({ payload: patch })),
+  claimUsername: (username: string) =>
+    runApi(client.profile.claimUsername({ payload: { username } })),
+  usernameAvailable: (name: string) =>
+    runApi(client.profile.usernameAvailable({ params: { name } })),
+
+  syncConnection: (id: string) =>
+    runApi(client.connections.sync({ params: { id } })),
+} as const;

@@ -1,33 +1,31 @@
 import { initAnalytics, identifyUser } from "./analytics";
-import { consumeSpotifyCallback } from "./auth";
 import { installChunkRecovery } from "./chunkRecovery";
-import { hydrateAuthStore } from "./storage";
+import { setUnauthorizedHandler } from "./api";
+import { clearLegacySession, type SessionStore } from "./session";
 
 /**
  * Client boot.
  *
- * Runs once after hydration: loads the persisted session, starts analytics,
- * and finishes a Spotify login callback if the URL carries one. The decoded
- * session is passed by value because Solid 2 setters do not update reads until
- * the next flush.
+ * Runs once after hydration: starts analytics, clears the pre-redesign
+ * `localStorage` session, and connects the API client's 401 answer to the
+ * session store. The session itself is already known: the server rendered it
+ * into the page, so there is no request to wait for before the first paint.
  */
-export function bootstrapClient(): void {
-  const session = hydrateAuthStore();
+export function bootstrapClient(session: SessionStore): void {
   initAnalytics();
 
-  // Re-identify from the cached profile so analytics sees the signed-in
-  // person on any route, not only after visiting the profile page.
-  if (session.status === "authenticated" && session.profile?.id) {
-    identifyUser(session.profile.id, {
-      username: session.profile.displayName,
-      email: session.profile.email,
+  clearLegacySession(window.localStorage, window.sessionStorage);
+  setUnauthorizedHandler(() => session.clear());
+
+  const state = session.state();
+
+  // Identify from the server-rendered account so analytics sees the signed-in
+  // person on any route, not only after visiting Settings.
+  if (state.status === "signed-in") {
+    identifyUser(state.data.account.id, {
+      username: state.data.account.displayName,
     });
   }
-
-  void consumeSpotifyCallback(session).catch((error: unknown) => {
-    // A broken callback must not become an unhandled boot rejection.
-    console.error("Spotify login callback failed", error);
-  });
 }
 
 // Register as early as possible: a lazy route chunk can fail during the first

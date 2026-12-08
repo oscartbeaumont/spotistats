@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
 
-import { PublicLayout } from "~/components/PublicLayout";
+import { PublicLayout } from "~/layout/PublicLayout";
 
 /** Shared chrome for the public policy pages. */
 export function LegalLayout(props: {

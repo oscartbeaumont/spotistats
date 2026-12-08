@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import { SqlClient } from "effect/sql/SqlClient";
 import { HttpEffect, HttpServerResponse } from "effect/http";
 import { HttpApiBuilder, HttpApiError } from "effect/http-api";
 
@@ -8,12 +7,13 @@ import {
   ServiceId,
   type SessionAccount,
   type SessionIdentity,
+  type SessionResponse,
+  type UpstreamError,
 } from "~/api";
 import type { RefreshResult } from "~/api";
 
 import { Spotify, type SpotifyProfile } from "./spotify";
 import { Tracking, type TrackingService } from "./tracking";
-import { readDiscoveryHistory, readKnownTracks } from "./discovery";
 import type { Account } from "./db/accounts";
 import { Identities, type Identity } from "./db/identities";
 import { Flags, type FlagsSource } from "./flags";
@@ -172,39 +172,61 @@ export const withAccount = <A, E, R>(
   });
 
 /**
+ * Who is signed in, what is connected and which flags are on.
+ *
+ * Shared by `GET /api/session` and the page render: the server needs the same
+ * answer before it can choose between the landing page and the overview, and
+ * both callers must see one account's view. Flags are evaluated for the
+ * account's targeting key, so a service enabled for one account is reported on
+ * that account's very next request.
+ */
+export const sessionView = (
+  request: SessionRequest,
+  source: FlagsSource,
+): Effect.Effect<SessionResponse | null, UpstreamError, Session | Identities> =>
+  Effect.gen(function* () {
+    const session = yield* Session;
+    const resolved = yield* session.resolve(request);
+
+    if (resolved === null) return null;
+
+    const identities = yield* Identities;
+    const flags = yield* Effect.gen(function* () {
+      const service = yield* Flags;
+
+      return yield* service.snapshot();
+    }).pipe(Effect.provide(Flags.layer(source, resolved.account.id)));
+
+    const connections = yield* identities.listByAccount(resolved.account.id);
+
+    return {
+      account: accountView(resolved.account),
+      identities: connections.flatMap((identity) => {
+        const view = identityView(identity);
+
+        return view === null ? [] : [view];
+      }),
+      flags,
+    };
+  });
+
+/**
  * `GET /api/session` and `POST /api/session/logout`.
  *
- * Flags are evaluated for the account's targeting key, so a service enabled
- * for one account is reported on that account's very next request. Logout is
- * idempotent: an expired or missing cookie is cleared too, because otherwise
- * the browser would keep sending it with every visit.
+ * Logout is idempotent: an expired or missing cookie is cleared too, because
+ * otherwise the browser would keep sending it with every visit.
  */
 export const SessionGroupLive = (source: FlagsSource) =>
   HttpApiBuilder.group(Api, "session", (handlers) =>
     handlers
       .handle("session", ({ request }) =>
-        withAccount(request, ({ account }) =>
-          Effect.gen(function* () {
-            const identities = yield* Identities;
-            const flags = yield* Effect.gen(function* () {
-              const service = yield* Flags;
+        Effect.gen(function* () {
+          const view = yield* sessionView(request, source);
 
-              return yield* service.snapshot();
-            }).pipe(Effect.provide(Flags.layer(source, account.id)));
+          if (view === null) return yield* new HttpApiError.Unauthorized({});
 
-            const connections = yield* identities.listByAccount(account.id);
-
-            return {
-              account: accountView(account),
-              identities: connections.flatMap((identity) => {
-                const view = identityView(identity);
-
-                return view === null ? [] : [view];
-              }),
-              flags,
-            };
-          }),
-        ),
+          return view;
+        }),
       )
       .handle("logout", ({ request }) =>
         Effect.gen(function* () {
@@ -220,18 +242,6 @@ export const SessionGroupLive = (source: FlagsSource) =>
 
 export const AccountGroupLive = HttpApiBuilder.group(Api, "account", (handlers) =>
   handlers
-    .handle("discoveryHistory", ({ headers }) =>
-      withUser(headers, (user) =>
-        Effect.flatMap(SqlClient, (sql) => readDiscoveryHistory(sql, user.id)),
-      ),
-    )
-    .handle("discoveryKnown", ({ headers, payload }) =>
-      withUser(headers, (user) =>
-        Effect.flatMap(SqlClient, (sql) =>
-          readKnownTracks(sql, user.id, payload.ids),
-        ),
-      ),
-    )
     .handle("status", ({ headers }) =>
       withTracking(headers, (tracking, user) =>
         Effect.andThen(tracking.markRead(user.id), tracking.status(user.id)),

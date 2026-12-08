@@ -1,0 +1,287 @@
+import assert from "node:assert/strict";
+
+import {
+  assertNoHorizontalOverflow,
+  demoDisplayName,
+  setFontScale,
+  signIn,
+} from "./fixtures.ts";
+
+/** Console warnings and errors the run produced, for the final check. */
+const diagnostics: string[] = [];
+
+/** The view-transition types the router recorded, newest last. */
+const recordTransitions = (page: any) =>
+  page.evaluate(() => {
+    const target = window as unknown as {
+      __transitions?: string[][];
+      __restoreViewTransition?: () => void;
+    };
+    const original = document.startViewTransition?.bind(document);
+
+    target.__transitions = [];
+    target.__restoreViewTransition = () => {
+      if (original) document.startViewTransition = original;
+    };
+
+    if (!original) return;
+
+    document.startViewTransition = ((update: any) => {
+      target.__transitions?.push([document.documentElement.dataset.vt ?? ""]);
+      return original(update);
+    }) as typeof document.startViewTransition;
+  });
+
+const transitions = (page: any): Promise<string[][]> =>
+  page.evaluate(() => (window as unknown as { __transitions?: string[][] }).__transitions ?? []);
+
+export default {
+  title: "QA: app shell, routing and navigation transitions",
+  baseUrl: "http://127.0.0.1:5327",
+  steps: [
+    {
+      name: "signs in through the development session",
+      run: async (page: any) => {
+        page.on("console", (message: any) => {
+          // The deliberate 404 navigation logs the document's own failed
+          // request; its status is asserted above.
+          if (message.text().includes("Failed to load resource")) return;
+
+          if (message.type() === "warning" || message.type() === "error") {
+            diagnostics.push(message.text().slice(0, 240));
+          }
+        });
+        page.on("pageerror", (error: any) =>
+          diagnostics.push(`pageerror: ${String(error.message).slice(0, 200)}`),
+        );
+        await signIn(page);
+        await page.getByRole("heading", { name: new RegExp(`Welcome back, ${demoDisplayName}`) }).waitFor();
+      },
+    },
+    {
+      name: "the signed-in overview is server-rendered, with no landing flash",
+      note: "The raw HTML names the account and never contains the landing headline, so hydration has nothing to swap.",
+      run: async (page: any) => {
+        const html = await page.evaluate(() => fetch("/").then((response) => response.text()));
+
+        assert.match(html, new RegExp(demoDisplayName), "the shell is in the HTML");
+        assert.match(html, /ss-session/, "the session snapshot is embedded");
+        assert.doesNotMatch(html, /Every play you have made/i, "the landing page is not rendered");
+      },
+    },
+    {
+      name: "desktop tabs navigate and animate the page change",
+      run: async (page: any) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.goto("/");
+        await page.getByRole("heading", { name: /Welcome back/ }).waitFor();
+        await recordTransitions(page);
+
+        const chrome = page.locator("header.app-chrome-desktop");
+        await chrome.waitFor();
+        assert.equal(await page.locator("nav.app-tabbar").isVisible(), false);
+
+        await page.getByRole("link", { name: "Top music", exact: true }).click();
+        await page.waitForURL((url: URL) => url.pathname === "/top/tracks");
+        await page.getByRole("heading", { name: /What you had on repeat/ }).waitFor();
+
+        assert.deepEqual(await transitions(page), [["page-forward"]]);
+        await page.evaluate(() => (window as unknown as { __restoreViewTransition?: () => void }).__restoreViewTransition?.());
+
+        // The chrome is still the same element, and the tab is marked current.
+        await chrome.waitFor();
+        assert.equal(
+          await page.getByRole("link", { name: "Top music", exact: true }).getAttribute("aria-current"),
+          "page",
+        );
+        // The active-tab pill is the named shared element on desktop, the tabs
+        // are not underlined, and the content starts at the 32px page margin.
+        const layout = await page.evaluate(() => {
+          const header = document.querySelector(
+            "header.app-chrome-desktop",
+          ) as HTMLElement | null;
+          const active = header?.querySelector(
+            'nav a[aria-current="page"]',
+          ) as HTMLElement | null;
+          const pill = active?.querySelector(
+            ".nav-pill-desktop",
+          ) as HTMLElement | null;
+          const logo = header?.querySelector(
+            'a[aria-label="Spotistats home"]',
+          ) as HTMLElement | null;
+          const heading = document.querySelector("main h1") as HTMLElement | null;
+
+          return {
+            pill: pill ? getComputedStyle(pill).viewTransitionName : null,
+            tabDecoration: active ? getComputedStyle(active).textDecorationLine : null,
+            logoLeft: logo ? Math.round(logo.getBoundingClientRect().left) : null,
+            headingLeft: heading
+              ? Math.round(heading.getBoundingClientRect().left)
+              : null,
+          };
+        });
+
+        assert.equal(layout.pill, "nav-pill", "the desktop pill is the shared element");
+        assert.equal(layout.tabDecoration, "none", "nav tabs are not underlined");
+        assert.equal(layout.logoLeft, 32, "the wordmark starts at the page margin");
+        assert.equal(layout.headingLeft, 32, "page content starts at the page margin");
+
+        await assertNoHorizontalOverflow(page, "top 1440");
+      },
+    },
+    {
+      name: "a reduced-motion navigation updates without a transition",
+      run: async (page: any) => {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await page.goto("/");
+        await page.getByRole("heading", { name: /Welcome back/ }).waitFor();
+        await recordTransitions(page);
+
+        await page.getByRole("link", { name: "Library", exact: true }).click();
+        await page.waitForURL((url: URL) => url.pathname === "/library");
+        await page.getByRole("heading", { name: /Keep it, move it/ }).waitFor();
+
+        assert.deepEqual(await transitions(page), []);
+        await page.evaluate(() => (window as unknown as { __restoreViewTransition?: () => void }).__restoreViewTransition?.());
+        await page.emulateMedia({ reducedMotion: "no-preference" });
+      },
+    },
+    {
+      name: "the avatar menu offers Settings and Sign out",
+      run: async (page: any) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.goto("/");
+        await page.getByRole("button", { name: new RegExp(`Account menu for ${demoDisplayName}`) }).click();
+        await page.getByRole("menuitem", { name: "Settings" }).waitFor();
+        await page.getByRole("menuitem", { name: "Sign out" }).waitFor();
+        await page.getByRole("menuitem", { name: "Settings" }).click();
+        await page.waitForURL((url: URL) => url.pathname === "/settings");
+        await page.getByRole("heading", { name: "Your account." }).waitFor();
+      },
+    },
+    {
+      name: "a signed-in unknown URL keeps the app shell",
+      run: async (page: any) => {
+        const response = await page.goto("/no-such-route");
+        assert.equal(response?.status(), 404);
+        await page.getByRole("heading", { name: "Not found" }).waitFor();
+        await page.locator("header.app-chrome-desktop").waitFor();
+        await page.locator("nav.app-tabbar").waitFor({ state: "attached" });
+        assert.equal(await page.locator("nav.app-tabbar").isVisible(), false);
+      },
+    },
+    {
+      name: "mobile shows the tab bar and no desktop tab row",
+      run: async (page: any) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.goto("/");
+        await page.getByRole("heading", { name: /Welcome back/ }).waitFor();
+        await page.waitForTimeout(100);
+
+        assert.equal(await page.locator("header.app-chrome-desktop").isVisible(), false);
+        assert.equal(await page.locator("header.app-chrome-mobile").isVisible(), true);
+
+        const tabs = page.locator("nav.app-tabbar a");
+        assert.equal(await tabs.count(), 4);
+        assert.deepEqual(await tabs.allTextContents(), ["Overview", "Top", "Library", "Settings"]);
+        assert.equal(await page.locator("nav.app-tabbar a[aria-current=page]").innerText(), "Overview");
+        await assertNoHorizontalOverflow(page, "overview 390");
+      },
+    },
+    {
+      name: "mobile navigation switches tabs and keeps the bar",
+      run: async (page: any) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.goto("/");
+        await page.getByRole("heading", { name: /Welcome back/ }).waitFor();
+        await recordTransitions(page);
+
+        await page.locator("nav.app-tabbar").getByRole("link", { name: "Library" }).click();
+        await page.waitForURL((url: URL) => url.pathname === "/library");
+        await page.getByRole("heading", { name: /Keep it, move it/ }).waitFor();
+
+        assert.deepEqual(await transitions(page), [["page-forward"]]);
+        await page.evaluate(() => (window as unknown as { __restoreViewTransition?: () => void }).__restoreViewTransition?.());
+        assert.equal(
+          await page.locator("nav.app-tabbar a[aria-current=page]").innerText(),
+          "Library",
+        );
+        await assertNoHorizontalOverflow(page, "library 390");
+      },
+    },
+    {
+      name: "mobile works at 320px and 200% text",
+      run: async (page: any) => {
+        await page.setViewportSize({ width: 320, height: 800 });
+        for (const [path, heading] of [
+          ["/", /Welcome back/],
+          ["/top/tracks", /What you had on repeat/],
+          ["/library", /Keep it, move it/],
+          ["/settings", "Your account."],
+        ] as const) {
+          await page.goto(path);
+          await page.getByRole("heading", { name: heading }).waitFor();
+          await setFontScale(page, 200);
+          await assertNoHorizontalOverflow(page, `${path} 320 200%`);
+          await setFontScale(page, 100);
+        }
+      },
+    },
+    {
+      name: "keyboard-only navigation reaches the tabs",
+      run: async (page: any) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.goto("/");
+        await page.getByRole("heading", { name: /Welcome back/ }).waitFor();
+
+        const overview = page.getByRole("link", { name: "Overview", exact: true });
+        await overview.focus();
+        const outline = await page.evaluate(
+          () => getComputedStyle(document.activeElement as Element).outlineWidth,
+        );
+        assert.notEqual(outline, "0px", "the focused tab keeps its ring");
+
+        await page.keyboard.press("Tab");
+        await page.keyboard.press("Enter");
+        await page.waitForURL((url: URL) => url.pathname === "/top/tracks");
+        await page.getByRole("heading", { name: /What you had on repeat/ }).waitFor();
+      },
+    },
+    {
+      name: "a failed sign-out keeps the session and says so",
+      note: "If the worker cannot clear the HttpOnly cookie, the UI must not pretend it did: the next visit would still be signed in.",
+      run: async (page: any) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await signIn(page);
+        await page.getByRole("heading", { name: /Welcome back/ }).waitFor();
+
+        await page.route("**/api/session/logout", (route: any) =>
+          route.fulfill({ status: 500, json: { error: "boom" } }),
+        );
+
+        await page.getByRole("button", { name: /Account menu/ }).first().click();
+        await page.getByRole("menuitem", { name: "Sign out" }).click();
+        await page.getByText(/Couldn't sign you out/).waitFor();
+        await page.getByRole("heading", { name: /Welcome back/ }).waitFor();
+        await page.locator("header.app-chrome-desktop").waitFor();
+
+        await page.unroute("**/api/session/logout");
+        await page.getByRole("button", { name: /Account menu/ }).first().click();
+        await page.getByRole("menuitem", { name: "Sign out" }).click();
+        await page.getByRole("heading", { name: /Every play you have made/ }).waitFor();
+        assert.equal(
+          await page.locator("header.app-chrome-desktop").count(),
+          0,
+          "the app shell is gone after a successful sign-out",
+        );
+      },
+    },
+    {
+      name: "only known Solid dev diagnostics were logged",
+      note: "A hydration key miss or an untracked reactive read would mean the server and client rendered different pages.",
+      run: async () => {
+        assert.deepEqual(diagnostics, []);
+      },
+    },
+  ],
+};

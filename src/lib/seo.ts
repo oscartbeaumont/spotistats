@@ -1,6 +1,15 @@
 import type { Schema } from "effect";
 
-import { isAppPath, isDevPath, routeKey } from "./routes";
+import {
+  isAppPath,
+  isDevPath,
+  isPublicPath,
+  matchedRoute,
+  redirectFor,
+  routeKey,
+} from "./routes";
+
+export { isPublicPath };
 
 export const siteUrl = "https://spotistats.otbeaumont.me";
 
@@ -108,29 +117,41 @@ export const siteFaq: readonly SiteFaq[] = [
 ];
 
 export const titleForPath = (path: string) => {
-  if (path === "/" || path === "/login") return siteTitle;
+  const route = matchedRoute(path);
 
-  if (path.startsWith("/favourites/tracks"))
-    return "Favourite Spotify tracks — Spotistats";
+  if (route === "/" || route === "/signin") return siteTitle;
 
-  if (path.startsWith("/favourites/albums"))
-    return "Saved Spotify albums — Spotistats";
+  if (route === "/top/tracks") return "Top tracks — Spotistats";
 
-  if (path.startsWith("/export"))
-    return "Export your Spotify data — Spotistats";
+  if (route === "/top/artists") return "Top artists — Spotistats";
 
-  if (path.startsWith("/account"))
-    return "Spotify stats account — Spotistats";
+  if (route === "/top/albums") return "Top albums — Spotistats";
 
-  if (path.startsWith("/story")) return "Your listening story — Spotistats";
+  if (route === "/library") return "Library — Spotistats";
 
-  if (path.startsWith("/discover")) return "Discover music — Spotistats";
+  if (route === "/library/transfer") return "Start a transfer — Spotistats";
 
-  if (path.startsWith("/privacy")) return "Privacy policy — Spotistats";
+  if (route === "/library/jobs/:id") return "Job progress — Spotistats";
 
-  if (path.startsWith("/security")) return "Security policy — Spotistats";
+  if (route === "/settings" || route === "/settings/profile")
+    return "Settings — Spotistats";
 
-  return "Spotistats — Your Spotify, decoded";
+  if (route === "/settings/connections")
+    return "Connected services — Spotistats";
+
+  if (route === "/settings/data") return "Your data — Spotistats";
+
+  if (route === "/story") return "Your listening story — Spotistats";
+
+  if (route === "/terms") return "Terms of service — Spotistats";
+
+  if (route === "/privacy") return "Privacy policy — Spotistats";
+
+  if (route === "/security") return "Security policy — Spotistats";
+
+  if (route === "/@:username") return "A Spotistats profile";
+
+  return "Spotistats — your listening, kept and explained";
 };
 
 /**
@@ -143,23 +164,20 @@ export const titleForPath = (path: string) => {
  */
 export const canonicalUrl = (path: string, search = "") => `${siteUrl}${path}${search}`;
 
-/** Routes reachable without a Spotify session: the sign-in screen and the policies. */
-const publicPathSet = new Set(["/", "/login", "/privacy", "/security"].map(routeKey));
-
 /**
- * Routes that are reachable without a Spotify session. `/` and `/login` are the
- * sign-in screen; `/privacy` and `/security` are the public policy pages.
+ * Pages that are their own canonical URL rather than the home page: the
+ * policies, the story, and a public profile. The sign-in screen and the app
+ * canonicalise to `/`.
  */
-export const isPublicPath = (path: string) => publicPathSet.has(routeKey(path));
+const contentPathSet = new Set(
+  ["/privacy", "/security", "/terms", "/story", "/@:username"].map(routeKey),
+);
 
-/** Public pages that are their own canonical URL rather than the home page. */
-const contentPathSet = new Set(["/privacy", "/security"].map(routeKey));
+export const isContentPath = (path: string) => {
+  const route = matchedRoute(path);
 
-/**
- * Public pages that are their own canonical URL rather than the home page.
- * The sign-in routes canonicalise to `/`; the policy pages stand alone.
- */
-export const isContentPath = (path: string) => contentPathSet.has(routeKey(path));
+  return route !== null && contentPathSet.has(routeKey(route));
+};
 
 /**
  * Whether a URL matches no route.
@@ -170,7 +188,8 @@ export const isContentPath = (path: string) => contentPathSet.has(routeKey(path)
  * the router, so the server can answer 404 exactly when the client renders the
  * 404 page.
  */
-export const isNotFoundPath = (path: string) => !isAppPath(path) && !isDevPath(path);
+export const isNotFoundPath = (path: string) =>
+  !isAppPath(path) && !isDevPath(path) && redirectFor(path) === null;
 
 /** One node of the JSON-LD graph: JSON values the crawler can read. */
 type JsonLdNode = Readonly<Record<string, Schema.Json>>;

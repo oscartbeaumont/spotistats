@@ -141,8 +141,26 @@
   animation-delay: 450ms;
 }
 
-/* Page changes. The top bar and tab bar carry `view-transition-name:
-   app-chrome` so they stay put while the page itself moves. */
+/* Page changes.
+   The routed page is the one named element that animates; everything else is
+   left in the root snapshot, whose animation is off, so the bars stay exactly
+   where they are. Naming a bar instead would nest the nav pill inside it, and
+   a nested name is ignored: the pill could not slide. */
+.page-content {
+  view-transition-name: page;
+}
+
+@media (min-width: 768px) {
+  .nav-pill-desktop {
+    view-transition-name: nav-pill;
+  }
+}
+
+@media (max-width: 767px) {
+  .nav-pill-mobile {
+    view-transition-name: nav-pill;
+  }
+}
 @keyframes page-out {
   to {
     opacity: 0;
@@ -157,22 +175,23 @@
   }
 }
 
-::view-transition-old(root) {
+/* The root holds the chrome, so it must not move. */
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+
+::view-transition-group(page) {
+  animation: none;
+}
+
+html[data-vt="page-forward"]::view-transition-old(page) {
   animation: page-out var(--dur-page) var(--ease-out) both;
 }
 
-::view-transition-new(root) {
+html[data-vt="page-forward"]::view-transition-new(page) {
   animation: page-in var(--dur-page) var(--ease-out) both;
-}
-
-::view-transition-group(app-chrome) {
-  animation: none;
-  z-index: 100;
-}
-
-::view-transition-old(app-chrome),
-::view-transition-new(app-chrome) {
-  animation: none;
 }
 
 /* The shared element that slides between tabs and segments. */

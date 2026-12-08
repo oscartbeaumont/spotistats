@@ -883,14 +883,8 @@ a {
   view-transition-name: weekly-week;
 }
 
-::view-transition-group(root) {
-  animation: none;
-}
-
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-}
+/* The weekly dashboard keeps the page still and moves only its week column;
+   motion.css already pins the root group for every transition. */
 
 ::view-transition-group(weekly-week) {
   animation-duration: var(--week-transition-duration);

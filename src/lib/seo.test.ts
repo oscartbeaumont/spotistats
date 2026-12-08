@@ -16,17 +16,21 @@ import {
 } from "./seo";
 
 describe("public route helpers", () => {
-  it("treats the sign-in screen and the policy pages as public", () => {
+  it("treats the landing, sign-in, policies and public profiles as public", () => {
     expect(isPublicPath("/")).toBe(true);
-    expect(isPublicPath("/login")).toBe(true);
+    expect(isPublicPath("/signin")).toBe(true);
     expect(isPublicPath("/privacy")).toBe(true);
     expect(isPublicPath("/security")).toBe(true);
+    expect(isPublicPath("/terms")).toBe(true);
+    expect(isPublicPath("/@danalopez")).toBe(true);
   });
 
   it("recognises paths with no route", () => {
     expect(isNotFoundPath("/this-page-does-not-exist")).toBe(true);
-    expect(isNotFoundPath("/favourites/albums")).toBe(false);
     expect(isNotFoundPath("/")).toBe(false);
+    // Legacy addresses redirect rather than 404.
+    expect(isNotFoundPath("/favourites/albums")).toBe(false);
+    expect(isNotFoundPath("/login")).toBe(false);
   });
 
   it("knows every path the router serves", () => {
@@ -36,13 +40,13 @@ describe("public route helpers", () => {
   // @solidjs/router matches case-insensitively and tolerates one trailing
   // slash, so these URLs render a real page. A second slash names no route.
   it("agrees with the router on case and trailing slashes", () => {
-    expect(isNotFoundPath("/account/")).toBe(false);
-    expect(isNotFoundPath("/Account")).toBe(false);
-    expect(isNotFoundPath("/ACCOUNT/")).toBe(false);
-    expect(isNotFoundPath("/favourites/Tracks/")).toBe(false);
-    expect(isNotFoundPath("/account//")).toBe(true);
+    expect(isNotFoundPath("/settings/")).toBe(false);
+    expect(isNotFoundPath("/Settings")).toBe(false);
+    expect(isNotFoundPath("/LIBRARY/")).toBe(false);
+    expect(isNotFoundPath("/top/tracks/")).toBe(false);
+    expect(isNotFoundPath("/settings//")).toBe(true);
     expect(isNotFoundPath("//")).toBe(true);
-    expect(isNotFoundPath("/account/extra")).toBe(true);
+    expect(isNotFoundPath("/settings/extra")).toBe(true);
   });
 
   it("treats case and slash variants of the public pages as public", () => {
@@ -58,22 +62,25 @@ describe("public route helpers", () => {
   });
 
   it("keeps the authenticated app private", () => {
-    expect(isPublicPath("/account")).toBe(false);
-    expect(isPublicPath("/export")).toBe(false);
-    expect(isPublicPath("/favourites/tracks")).toBe(false);
+    expect(isPublicPath("/settings")).toBe(false);
+    expect(isPublicPath("/library")).toBe(false);
+    expect(isPublicPath("/top/tracks")).toBe(false);
+    expect(isPublicPath("/library/jobs/abc")).toBe(false);
   });
 
-  it("only gives the policy pages their own canonical URL", () => {
+  it("only gives the policy pages and a public profile their own canonical URL", () => {
     expect(isContentPath("/privacy")).toBe(true);
     expect(isContentPath("/security")).toBe(true);
+    expect(isContentPath("/terms")).toBe(true);
+    expect(isContentPath("/@danalopez")).toBe(true);
     expect(isContentPath("/")).toBe(false);
-    expect(isContentPath("/login")).toBe(false);
+    expect(isContentPath("/signin")).toBe(false);
   });
 
   it("titles the policy pages distinctly", () => {
     expect(titleForPath("/privacy")).toContain("Privacy");
     expect(titleForPath("/security")).toContain("Security");
-    expect(titleForPath("/")).toBe(titleForPath("/login"));
+    expect(titleForPath("/")).toBe(titleForPath("/signin"));
   });
 });
 

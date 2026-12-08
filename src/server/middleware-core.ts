@@ -6,6 +6,12 @@
  */
 
 import { announcementPath } from "../lib/announcement";
+import {
+  isSignInPath,
+  redirectFor,
+  requiresSession,
+  signInPath,
+} from "../lib/routes";
 import { isNotFoundPath } from "../lib/seo";
 import {
   isAssetRequest,
@@ -15,9 +21,22 @@ import {
   parseMaintenanceMode,
 } from "./maintenance";
 
+/**
+ * The page render's session, opaque to the middleware: it only needs to know
+ * whether one exists, while the render parses the value with the contract's
+ * schema. Keeping it an `object` stops this module from depending on the
+ * client's shape.
+ */
+export type PageSession = object;
+
 /** The slice of the request event this middleware reads. */
 export interface MiddlewareEvent {
   readonly request: Request;
+  /**
+   * The start-mode request bag. The middleware writes the session snapshot
+   * here so the page render can read it without a second database call.
+   */
+  readonly locals?: { session?: PageSession | null };
 }
 
 /** The handlers the middleware dispatches to, in route order. */
@@ -46,6 +65,22 @@ export interface MiddlewareRoutes {
   handleImage(request: Request): Promise<Response | null>;
   isPostHogPath(path: string): boolean;
   proxyPostHog(request: Request): Promise<Response>;
+  /**
+   * The session behind the request, or `null`. The page render needs it before
+   * the HTML is written so `/` can server-render the landing page or the
+   * overview, and a protected page can redirect without a flash.
+   *
+   * A rejected promise means the lookup itself failed (the database or the
+   * flags service); that is not the same as "signed out" and must not send a
+   * signed-in visitor to the sign-in screen.
+   */
+  resolveSession?(request: Request): Promise<PageSession | null>;
+  /**
+   * Development only: signs a throwaway account in so CDP scenarios can review
+   * the signed-in screens. Absent in production, and the route is never
+   * matched there.
+   */
+  devSession?(request: Request): Promise<Response | null>;
   /** The canonical origin: OAuth redirects and the CSRF check both use it. */
   publicOrigin: string;
   /** Development accepts any localhost port, because worktrees can collide. */
@@ -138,6 +173,78 @@ export interface MiddlewareOptions {
 }
 
 /**
+ * The emergency page for a failed session lookup.
+ *
+ * It is deliberately plain HTML: the failure may be the database, so the
+ * page must not depend on the app, its JavaScript or a second binding read.
+ * It answers 503 rather than redirecting: a signed-in visitor is still signed
+ * in, and the sign-in screen would be a lie.
+ */
+const sessionLookupFailedPage = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Spotistats is unavailable</title>
+    <style>
+      :root { color-scheme: light; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: #f4f1ea;
+        color: #121212;
+        font-family: "Schibsted Grotesk", system-ui, sans-serif;
+        padding: 1rem;
+      }
+      main { max-width: 34rem; }
+      .eyebrow {
+        margin: 0 0 0.75rem;
+        font-size: 0.7rem;
+        font-weight: 700;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: #6f6a61;
+      }
+      h1 {
+        margin: 0 0 1rem;
+        font-size: clamp(2rem, 6vw, 3.25rem);
+        line-height: 1.05;
+        letter-spacing: -0.035em;
+      }
+      p { margin: 0 0 0.75rem; font-size: 0.95rem; line-height: 1.6; color: #6f6a61; }
+      a { color: #121212; }
+      a:focus-visible { outline: 2px solid #2f4bff; outline-offset: 2px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="eyebrow">Temporarily unavailable</p>
+      <h1>We could not load your account.</h1>
+      <p>
+        Something behind Spotistats did not answer. You are still signed in, and
+        nothing has changed.
+      </p>
+      <p>Try again in a moment.</p>
+      <p><a href="/">Reload Spotistats</a></p>
+    </main>
+  </body>
+</html>`;
+
+function sessionLookupFailedResponse(): Response {
+  return new Response(sessionLookupFailedPage, {
+    status: 503,
+    headers: {
+      "Cache-Control": "no-store",
+      "Content-Type": "text/html; charset=utf-8",
+      "Retry-After": "30",
+    },
+  });
+}
+
+/**
  * The announcement the banner reads after hydration.
  *
  * It lives here rather than in the app's API because this build predates the
@@ -207,6 +314,16 @@ export function createMiddleware(
       const response = announcementResponse(options.announcement?.());
 
       return withSecurityHeaders(response);
+    }
+
+    // Development-only sign-in for the QA scenarios. It comes before the CSRF
+    // check because a CDP request context sends no Origin, and it is absent
+    // from production because the route only exists when `devSession` is
+    // provided in development.
+    if (routes.isDevelopment && routes.devSession) {
+      const dev = await routes.devSession(request);
+
+      if (dev !== null) return withSecurityHeaders(dev);
     }
 
     // The share cards come before the CSRF and API branches: one of them is
@@ -306,13 +423,69 @@ export function createMiddleware(
       return withSecurityHeaders(new Response("Not Found", { status: 404 }));
     }
 
+    // The old addresses are real 301s so a search result or a bookmark keeps
+    // its ranking (ARCHITECTURE §13). The query string is carried across.
+    const redirect = redirectFor(pathname);
+
+    if (redirect !== null) {
+      const target = new URL(
+        `${redirect}${new URL(request.url, "http://localhost").search}`,
+        request.url,
+      );
+
+      return withSecurityHeaders(
+        new Response(null, {
+          status: 301,
+          headers: {
+            location: `${target.pathname}${target.search}`,
+            "cache-control": "public, max-age=3600",
+          },
+        }),
+      );
+    }
+
+    // One session read per page request: the HTML and the embedded snapshot
+    // must agree, and a second read could see a different answer. A failed
+    // lookup is an outage, not a sign-out: it gets the emergency page instead
+    // of the sign-in redirect.
+    let session: PageSession | null;
+
+    try {
+      session = (await routes.resolveSession?.(request)) ?? null;
+    } catch {
+      return withSecurityHeaders(sessionLookupFailedResponse());
+    }
+
+    if (event.locals !== undefined) event.locals["session"] = session;
+
+    if (session === null && requiresSession(pathname)) {
+      return withSecurityHeaders(
+        new Response(null, {
+          status: 302,
+          headers: {
+            location: signInPath(`${pathname}${new URL(request.url, "http://localhost").search}`),
+            "cache-control": "no-store",
+          },
+        }),
+      );
+    }
+
+    if (session !== null && isSignInPath(pathname)) {
+      return withSecurityHeaders(
+        new Response(null, {
+          status: 302,
+          headers: { location: "/", "cache-control": "no-store" },
+        }),
+      );
+    }
+
     const rendered = await next();
 
     // The render answers 200 for every page, including the 404 the layout
     // swaps in for an unknown URL. Rebuild only that case with a 404 status:
     // the body and headers are the real page, and a rendered `Response` may
     // have immutable headers. Redirects, 304s and failures keep their status.
-    const response =
+    let response =
       rendered.status === 200 && isNotFoundPath(pathname)
         ? new Response(rendered.body, {
             status: 404,
@@ -320,6 +493,23 @@ export function createMiddleware(
             headers: rendered.headers,
           })
         : rendered;
+
+    // Every page's shape depends on the session cookie, and a page rendered
+    // for a signed-in person carries their name and session snapshot. Rebuild
+    // the response (headers may be immutable) so a shared cache is told both
+    // things: vary on the cookie, and never store a signed-in page.
+    if (response.status === 200) {
+      response = new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: response.headers,
+      });
+      setHeader(response, "Vary", "Cookie");
+
+      if (session !== null) {
+        setHeader(response, "Cache-Control", "private, no-store");
+      }
+    }
 
     return withSecurityHeaders(response);
   };

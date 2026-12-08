@@ -25,14 +25,14 @@ async function publish(page: any, text: string) {
 
 export default {
   title: "QA: rebuild announcement banner",
-  baseUrl: "http://127.0.0.1:5173",
+  baseUrl: "http://127.0.0.1:5327",
   steps: [
     {
       name: "shows the announcement the worker publishes",
       run: async (page: any) => {
         await publish(page, announcement);
-        await page.goto("/login");
-        await page.getByRole("heading", { name: /Listen\./ }).waitFor();
+        await page.goto("/signin");
+        await page.getByRole("heading", { name: /Pick up where your listening/ }).waitFor();
         await banner(page).waitFor();
         assert.match(await banner(page).innerText(), /being rebuilt on Tuesday 9 December/);
         await dismiss(page).waitFor();
@@ -45,11 +45,11 @@ export default {
       run: async (page: any) => {
         await publish(page, announcement);
         await page.evaluate(() => localStorage.removeItem("ss-announcement-dismissed"));
-        await page.goto("/login");
+        await page.goto("/signin");
         await dismiss(page).click();
         await banner(page).waitFor({ state: "detached" });
         await page.reload();
-        await page.getByRole("heading", { name: /Listen\./ }).waitFor();
+        await page.getByRole("heading", { name: /Pick up where your listening/ }).waitFor();
         await page.waitForLoadState("networkidle");
         assert.equal(await banner(page).count(), 0);
         await page.evaluate(() => localStorage.removeItem("ss-announcement-dismissed"));
@@ -62,7 +62,7 @@ export default {
         await publish(page, announcement);
         await page.evaluate(() => localStorage.removeItem("ss-announcement-dismissed"));
         await page.setViewportSize({ width: 390, height: 844 });
-        await page.goto("/login");
+        await page.goto("/signin");
         await banner(page).waitFor();
         await setFontScale(page, 200);
         await assertNoHorizontalOverflow(page, "announcement 390 200%");
@@ -78,8 +78,8 @@ export default {
       name: "stays hidden when the var is empty",
       run: async (page: any) => {
         await publish(page, "");
-        await page.goto("/login");
-        await page.getByRole("heading", { name: /Listen\./ }).waitFor();
+        await page.goto("/signin");
+        await page.getByRole("heading", { name: /Pick up where your listening/ }).waitFor();
         await page.waitForLoadState("networkidle");
         assert.equal(await banner(page).count(), 0);
       },

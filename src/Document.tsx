@@ -1,6 +1,12 @@
 import { HydrationScript } from "@solidjs/web";
 import type { JSX } from "@solidjs/web";
 
+import {
+  readSessionSnapshot,
+  serializeSession,
+  sessionElementId,
+} from "./client/session";
+
 /**
  * The HTML shell for the app.
  *
@@ -43,6 +49,14 @@ export default function Document(props: { children?: JSX.Element }) {
           as="font"
           type="font/woff2"
           crossorigin=""
+        />
+        {/* The session the middleware resolved for this request. The browser
+            adopts it before the first render, so `/` does not swap between the
+            landing page and the overview after hydration. */}
+        <script
+          id={sessionElementId}
+          type="application/json"
+          innerHTML={serializeSession(readSessionSnapshot())}
         />
         {/* Must run before the async client entry, which start mode injects here. */}
         <HydrationScript />

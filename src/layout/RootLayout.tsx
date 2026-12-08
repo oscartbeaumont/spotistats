@@ -1,226 +1,260 @@
 import { useLocation, useNavigate } from "@solidjs/router";
-import {
-  Dialog,
-  DialogBackdrop,
-  DialogClose,
-  DialogContent,
-  DialogTitle,
-  DialogTrigger,
-} from "@ui-sdk/solid/dialog";
-import { Match } from "effect";
-import { createEffect, createSignal, Errored, For, Loading, Show } from "solid-js";
+import { createEffect, Errored, Loading, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 
+import { capture } from "~/client/analytics";
+import { useSession } from "~/client/session";
 import { Announcement } from "~/components/Announcement";
 import { AppError } from "~/components/AppError";
-import { ExportProgress } from "~/components/ExportProgress";
-import { ProfileSkeleton } from "~/components/ProfileSkeleton";
-import { PublicLayout } from "~/components/PublicLayout";
 import { Seo } from "~/components/Seo";
-import { hasSpotifyCallbackResult, logout } from "~/client/auth";
-import { authReady, authStore } from "~/client/storage";
-import { isContentPath, isNotFoundPath, isPublicPath, titleForPath } from "~/lib/seo";
-import { isDevPath } from "~/lib/routes";
-import { createShortcut } from "~/lib/shortcut";
-import LoginPage from "~/pages/Login";
-import NotFoundPage from "~/pages/NotFound";
-import { Button, buttonClass } from "~/ui/Button";
+import { AppShell } from "~/layout/AppShell";
+import { PublicLayout } from "~/layout/PublicLayout";
+import {
+  isAppPath,
+  isBarePath,
+  isDevPath,
+  isPublicPath,
+  isSignInPath,
+  pageNameFor,
+  requiresSession,
+  signInPath,
+} from "~/lib/routes";
+import { titleForPath } from "~/lib/seo";
+import { runViewTransition } from "~/lib/viewTransition";
+import { Skeleton } from "~/ui/Skeleton";
+import SignInPage from "~/pages/SignIn";
 
-interface NavItem {
-  path: string;
-  label: string;
-  shortcut: string;
-}
+/**
+ * Navigation with a View Transition (DESIGN.md → Motion).
+ *
+ * The router does not expose a transition hook, so a plain left-click on a
+ * same-origin link is taken over: the update runs inside
+ * `document.startViewTransition`, and the chrome stays put because only the
+ * page wrapper is named. Modified clicks, downloads, new tabs, external links
+ * and same-page hash changes keep their normal behaviour; reduced motion
+ * returns before a transition starts.
+ */
+function interceptNavigation(
+  event: MouseEvent,
+  navigate: ReturnType<typeof useNavigate>,
+): void {
+  if (event.defaultPrevented) return;
+  if (event.button !== 0) return;
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 
-const navItems: ReadonlyArray<NavItem> = [
-  { path: "/", label: "Profile", shortcut: "1" },
-  { path: "/favourites/tracks", label: "Favourites", shortcut: "2" },
-  { path: "/export", label: "Export Data", shortcut: "3" },
-  { path: "/account", label: "Account", shortcut: "4" },
-  { path: "/discover", label: "Discover", shortcut: "5" },
-];
+  const target = event.target;
 
-function LoadingScreen() {
-  return <main class="page meta">Loading_</main>;
-}
+  if (!(target instanceof Element)) return;
 
-/** The signed-in navigation bar, with the logout control. */
-function AppHeader(props: { onLogout: () => void }) {
-  const location = useLocation();
-  const [menuOpen, setMenuOpen] = createSignal(false);
+  const anchor = target.closest("a");
 
-  createEffect(
-    () => location.pathname,
-    () => {
-      setMenuOpen(false);
+  if (!(anchor instanceof HTMLAnchorElement)) return;
+  if (anchor.target !== "" && anchor.target !== "_self") return;
+  if (anchor.hasAttribute("download")) return;
+
+  const rel = anchor.getAttribute("rel")?.split(/\s+/) ?? [];
+
+  if (rel.includes("external")) return;
+
+  const href = anchor.getAttribute("href");
+
+  if (href === null || href === "") return;
+  if (href.startsWith("#")) return;
+
+  const url = new URL(href, window.location.href);
+
+  if (url.origin !== window.location.origin) return;
+
+  // Only real pages are client navigations. An OAuth start, an export and a
+  // static file must reach the server, which the router's own link handler
+  // would not do, so take the click over and hand it to the browser.
+  if (!isAppPath(url.pathname)) {
+    event.preventDefault();
+    window.location.assign(url.toString());
+
+    return;
+  }
+
+  // A hash or query change on the same page is not a page change.
+  if (
+    url.pathname === window.location.pathname &&
+    url.search === window.location.search
+  ) {
+    return;
+  }
+
+  event.preventDefault();
+
+  void runViewTransition(
+    async () => {
+      navigate(`${url.pathname}${url.search}${url.hash}`);
+      // Yield one macrotask so Solid's navigation transition commits the new
+      // match (and writes the DOM) before the browser snapshots the incoming
+      // page. Frame callbacks are frozen while this update runs, and awaiting
+      // the router's own routing state would deadlock: it stays busy until
+      // this transition resolves.
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 0);
+      });
     },
+    "forward",
+    "page",
   );
+}
 
-  const isActive = (href: string) =>
-    Match.value(href).pipe(
-      Match.when("/", () => location.pathname === "/"),
-      Match.when("/favourites/tracks", () =>
-        location.pathname.startsWith("/favourites/"),
-      ),
-      Match.orElse(() => location.pathname === href),
-    );
-
-  const NavLink = (navProps: { item: NavItem; onNavigate?: () => void }) => (
-    <a
-      href={navProps.item.path}
-      class="nav-link"
-      aria-current={isActive(navProps.item.path) ? "page" : undefined}
-      onClick={navProps.onNavigate}
-    >
-      {navProps.item.label}
-      <span class="ml-2 hidden text-[0.55rem] opacity-50 md:inline" aria-hidden="true">
-        Alt+{navProps.item.shortcut}
-      </span>
-    </a>
-  );
-
+/** The shape a page-load skeleton takes: the page's title, then content. */
+function PageSkeleton() {
   return (
-    <header class="relative z-50 flex flex-wrap items-center justify-between gap-3 border-b-4 border-[var(--ink)] bg-[var(--paper)] p-4 sm:fixed sm:inset-x-0 sm:top-0 sm:flex-nowrap sm:p-5">
-      <a href="/" class="shrink-0 text-xl font-black uppercase tracking-tighter">
-        Spotistats
-      </a>
-
-      <nav
-        aria-label="Main"
-        class="no-scrollbar hidden min-w-0 grow basis-0 items-center gap-2 overflow-x-auto sm:flex"
-      >
-        <For each={navItems}>
-          {(item) => <NavLink item={item} />}
-        </For>
-      </nav>
-
-      <Dialog open={menuOpen()} onOpenChange={setMenuOpen}>
-        <DialogTrigger class={buttonClass("outline", "sm:hidden")}>
-          <span aria-hidden="true">☰</span> Menu
-        </DialogTrigger>
-        <DialogBackdrop />
-        <DialogContent>
-          <DialogTitle>Menu</DialogTitle>
-          <nav aria-label="Main" class="mt-4 grid gap-2">
-            <For each={navItems}>
-              {(item) => <NavLink item={item} onNavigate={() => setMenuOpen(false)} />}
-            </For>
-          </nav>
-          <DialogClose
-            class={buttonClass("ghost", "mt-4 justify-start")}
-            onClick={props.onLogout}
-          >
-            Log out
-          </DialogClose>
-        </DialogContent>
-      </Dialog>
-
-      <Button variant="ghost" class="hidden sm:inline-flex" onClick={props.onLogout}>
-        Log out
-      </Button>
-    </header>
+    <main class="mx-auto w-full max-w-[1440px] px-page py-8">
+      <Skeleton class="h-4 w-40" />
+      <Skeleton class="mt-4 h-12 w-2/3" />
+      <Skeleton class="mt-8 h-48 w-full" />
+    </main>
   );
+}
+
+/** Mounts the click listener that turns link navigation into a transition. */
+function RouteTransitions() {
+  const navigate = useNavigate();
+
+  onSettled(() => {
+    // Capture phase: the router installs its own document listener when it
+    // mounts, and it would otherwise handle the click (and mark it
+    // `defaultPrevented`) before this one sees it.
+    document.addEventListener(
+      "click",
+      (event) => interceptNavigation(event, navigate),
+      { capture: true },
+    );
+  });
+
+  return null;
 }
 
 export function RootLayout(props: { children?: JSX.Element }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const publicPage = () => isPublicPath(location.pathname);
-  const contentPage = () => isContentPath(location.pathname);
-  const notFoundPage = () => isNotFoundPath(location.pathname);
+  const session = useSession();
+
+  const path = () => location.pathname;
+  const signedIn = () => session.signedIn();
+
   // The design system gallery is a development tool: it renders without a
   // session, without SEO tags and without the app chrome.
-  const devPage = () => import.meta.env.DEV && isDevPath(location.pathname);
+  const devPage = () => import.meta.env.DEV && isDevPath(path());
 
-  const canonicalPath = () =>
-    location.pathname === "/login" ? "/" : location.pathname;
+  // Pages that own the whole viewport (the story) draw their own chrome.
+  const bare = () => isBarePath(path());
 
-  const loadingFallback = () =>
-    location.pathname === "/" ? <ProfileSkeleton /> : <LoadingScreen />;
+  // Public pages other than the landing/overview keep the public shell even
+  // for a signed-in visitor.
+  const publicOnly = () => isPublicPath(path()) && path() !== "/";
+
+  // A protected page opened without a session (a client navigation after the
+  // cookie expired). The server redirects a direct request; this catches the
+  // in-page case.
+  const gated = () => !signedIn() && requiresSession(path());
 
   createEffect(
-    () => ({
-      path: location.pathname,
-      status: authStore().status,
-      ready: authReady(),
-    }),
-    ({ path, status, ready }) => {
-      if (!ready) return;
+    () => ({ current: path(), gated: gated(), signedIn: signedIn() }),
+    (value) => {
       if (typeof window === "undefined") return;
-      if (hasSpotifyCallbackResult()) return;
-      if (
-        status === "authenticated" ||
-        isPublicPath(path) ||
-        isNotFoundPath(path) ||
-        devPage()
-      ) {
+
+      if (value.gated) {
+        navigate(signInPath(value.current), { replace: true });
+
         return;
       }
 
-      navigate("/login", { replace: true });
+      if (value.signedIn && isSignInPath(value.current)) {
+        navigate("/", { replace: true });
+      }
     },
   );
 
-  for (const shortcut of navItems) {
-    for (const modifier of ["Alt", "Control", "Meta"]) {
-      createShortcut([modifier, shortcut.shortcut], () => {
-        navigate(shortcut.path);
-      });
-    }
-  }
+  // PostHog records the document load as its own `$pageview`; a single-page
+  // app has to record every later route itself. The first run here is that
+  // document load, so it is skipped to avoid counting it twice.
+  let firstPageView = true;
+
+  createEffect(
+    () => path(),
+    (current) => {
+      if (firstPageView) {
+        firstPageView = false;
+
+        return;
+      }
+
+      if (isDevPath(current)) return;
+
+      capture("page_view", { page: pageNameFor(current), path: current });
+    },
+  );
+
+  const canonical = () => (isPublicPath(path()) ? path() : "/");
+  const indexable = () => isPublicPath(path()) && !(path() === "/" && signedIn());
 
   return (
     <Show when={!devPage()} fallback={props.children}>
       <Seo
-        title={titleForPath(location.pathname)}
-        path={canonicalPath()}
-        publicPage={publicPage()}
-        faq={!contentPage()}
+        title={titleForPath(path())}
+        path={canonical()}
+        publicPage={indexable()}
+        faq={path() === "/" && !signedIn()}
       />
+
       <Show
-        when={contentPage()}
+        when={bare()}
         fallback={
           <Show
-            when={authStore().status === "authenticated"}
+            when={gated()}
             fallback={
               <Show
-                when={notFoundPage()}
+                when={signedIn() && !publicOnly()}
                 fallback={
-                  <>
+                  <PublicLayout>
                     <Announcement />
-                    <LoginPage />
-                  </>
+                    <Errored
+                      fallback={(error, reset) => (
+                        <AppError error={error()} reset={reset} />
+                      )}
+                    >
+                      <Loading fallback={<PageSkeleton />}>{props.children}</Loading>
+                    </Errored>
+                  </PublicLayout>
                 }
               >
-                <PublicLayout>
+                <AppShell>
                   <Announcement />
-                  <NotFoundPage chrome="public" />
-                </PublicLayout>
+                  <Errored
+                    fallback={(error, reset) => (
+                      <AppError error={error()} reset={reset} />
+                    )}
+                  >
+                    <Loading fallback={<PageSkeleton />}>{props.children}</Loading>
+                  </Errored>
+                </AppShell>
               </Show>
             }
           >
-            <div>
-              <AppHeader
-                onLogout={() => {
-                  logout();
-                  navigate("/login");
-                }}
-              />
-              <Announcement offsetForFixedHeader />
-              <Errored
-                fallback={(error, reset) => (
-                  <AppError error={error()} reset={reset} />
-                )}
-              >
-                <Loading fallback={loadingFallback()}>{props.children}</Loading>
-              </Errored>
-              <ExportProgress />
-            </div>
+            {/* Redirecting; the sign-in screen is the honest thing to show. */}
+            <PublicLayout>
+              <Announcement />
+              <SignInPage />
+            </PublicLayout>
           </Show>
         }
       >
-        {props.children}
+        <Announcement />
+        <Errored
+          fallback={(error, reset) => <AppError error={error()} reset={reset} />}
+        >
+          <Loading fallback={<PageSkeleton />}>{props.children}</Loading>
+        </Errored>
       </Show>
+
+      <RouteTransitions />
     </Show>
   );
 }

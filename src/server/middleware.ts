@@ -3,11 +3,13 @@ import { Effect } from "effect";
 
 import { createAuthHandler } from "./auth/routes";
 import { createAppleHandler } from "./handlers/apple";
+import { createDevSessionHandler } from "./devSession";
 import type { Env } from "./env";
 import {
   ServicesLive,
   apiHandler,
   handleJobLive,
+  sessionView,
   statsOAuthConfig,
 } from "./handler";
 import { createMiddleware } from "./middleware-core";
@@ -71,6 +73,21 @@ export default createMiddleware(
     // oxlint-disable-next-line quality/no-chained-type-assertions -- generated bindings lose the DO classes
     handleImage: createOgHandler(env as unknown as Env),
     apiHandler,
+    // The page render reads the session from the same service the API uses,
+    // so the HTML and the embedded snapshot cannot disagree.
+    resolveSession: async (request) => {
+      try {
+        return await Effect.runPromise(
+          sessionView(request, workerEnv).pipe(Effect.provide(ServicesLive)),
+        );
+      } catch (cause) {
+        // A failed lookup is an outage, not a signed-out visitor. It is
+        // logged here and answered with a 503 page by the middleware.
+        console.error("Page session lookup failed", cause);
+        throw cause;
+      }
+    },
+    devSession: createDevSessionHandler(env),
     isPostHogPath,
     proxyPostHog,
     publicOrigin: env.PUBLIC_ORIGIN,

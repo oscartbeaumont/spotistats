@@ -6,6 +6,8 @@ import { HttpApiBuilder } from "effect/http-api";
 import { Api } from "~/api";
 
 import { AccountGroupLive, SessionGroupLive, withAccount } from "./api";
+
+export { sessionView } from "./api";
 import { DatabaseLive } from "./db";
 import { Accounts } from "./db/accounts";
 import { Identities } from "./db/identities";

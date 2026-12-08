@@ -1,22 +1,25 @@
-import { buttonClass } from "~/ui/Button";
+import { buttonStyles } from "~/ui/Button";
 
-export default function NotFoundPage(props: {
-  chrome?: "app" | "public";
-}) {
-  const publicChrome = () => props.chrome === "public";
-
+/** The 404. It is public, so it works with or without a session. */
+export default function NotFoundPage() {
   return (
-    <main class={`page ${publicChrome() ? "md:p-16" : "app-main"}`}>
-      <div class="eyebrow mb-4">Error 404</div>
-      <h1 class="text-display-lg mb-6 font-black uppercase leading-none tracking-tighter">
-        Not found
-      </h1>
-      <p class="prose mb-10 max-w-xs">
-        The page you're looking for doesn't exist.
+    <main class="mx-auto w-full max-w-[1440px] px-page py-16 md:py-24">
+      <p class="text-small font-semibold uppercase tracking-[0.18em] text-mute">
+        Error 404
       </p>
-      <a href="/" class={buttonClass("outline")}>
-        {publicChrome() ? "← Back to Spotistats" : "← Back to Profile"}
-      </a>
+      <h1 class="mt-3 text-display text-ink">Not found</h1>
+      <p class="mt-4 max-w-[46ch] text-body text-mute">
+        The page you are looking for does not exist. It may have moved with the
+        rebuild.
+      </p>
+      <div class="mt-8 flex flex-wrap gap-3">
+        <a href="/" class={buttonStyles("primary")}>
+          Back to Spotistats
+        </a>
+        <a href="/signin" class={buttonStyles("secondary")}>
+          Sign in
+        </a>
+      </div>
     </main>
   );
 }

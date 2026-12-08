@@ -13,9 +13,8 @@ import { Option, Predicate, Schema } from "effect";
 import type { CaptureResult, Properties } from "posthog-js";
 import type posthog from "posthog-js";
 
-import type { InsightsRange, UpstreamError } from "~/api";
-
-import { isUnreachableError, SpotifyUnauthenticatedError } from "./spotify";
+import type { UpstreamError } from "~/api";
+import type { RoutePage } from "~/lib/routes";
 
 export type PostHogClient = typeof posthog;
 
@@ -34,6 +33,9 @@ const loadPostHogClient = (() => {
         defaults: "2025-05-24",
         person_profiles: "identified_only",
         capture_exceptions: true,
+        // PostHog files the document load as its own `$pageview`; the router
+        // records every later client navigation itself.
+        capture_pageview: true,
         // Injected and inline scripts report the page URL or `<anonymous>` as
         // their frame filename, so their errors look like app crashes. Drop them
         // rather than filing an issue the app cannot fix.
@@ -173,7 +175,7 @@ export function isUnparseableScriptError(
 }
 
 /**
- * Whether Spotify itself is unavailable or throttling the request.
+ * Whether an upstream music service is unavailable or throttling the request.
  *
  * The app cannot fix an external outage, and the worker has already retried
  * transient 5xx responses, so a failure that reaches here is worth explaining
@@ -184,26 +186,13 @@ export function isUnparseableScriptError(
 export function isUpstreamOutage(error: unknown): error is UpstreamError {
   if (!Predicate.isTagged(error, "UpstreamError")) return false;
 
-  if (!Predicate.hasProperty(error, "service")) return false;
-
   if (!Predicate.hasProperty(error, "status")) return false;
-
-  if (!Schema.is(Schema.String)(error.service)) return false;
 
   if (error.status !== null && !Schema.is(Schema.Finite)(error.status)) {
     return false;
   }
 
-  if (error.service !== "spotify") return false;
-
   return error.status === 429 || (error.status !== null && error.status >= 500);
-}
-
-/** Whether the stored Spotify session expired and the app is signing out. */
-export function isSessionExpiredError(
-  error: unknown,
-): error is SpotifyUnauthenticatedError {
-  return error instanceof SpotifyUnauthenticatedError;
 }
 
 /**
@@ -235,21 +224,16 @@ export function isChunkLoadError(
  *
  * A 401 means the stored session expired or was revoked. The request clears the
  * session and the layout sends the user to the sign-in screen, so the boundary
- * only ever sees the error on the way there. A Spotify outage is the same: the
+ * only ever sees the error on the way there. A service outage is the same: the
  * boundary offers a retry, but there is no bug to fix. A failed chunk load is
  * recovered by a reload. None is a crash worth an issue.
  */
 export function isHandledError(
   error: unknown,
-): error is
-  | SpotifyUnauthenticatedError
-  | UpstreamError
-  | { readonly message: string } {
-  return (
-    isSessionExpiredError(error) ||
-    isUpstreamOutage(error) ||
-    isChunkLoadError(error)
-  );
+): error is UpstreamError | { readonly message: string } {
+  if (Predicate.isTagged(error, "Unauthorized")) return true;
+
+  return isUpstreamOutage(error) || isChunkLoadError(error);
 }
 
 /** Whether PostHog should drop this event before it is sent. */
@@ -306,11 +290,7 @@ function runAnalytics(action: (posthog: PostHogClient) => void): void {
   void analytics()?.then(action).catch(() => {});
 }
 
-/**
- * The shared PostHog client, or `undefined` when analytics must not run
- * (server render or a development build). Feature flags live with analytics
- * because the same client answers both, and callers still share one load.
- */
+/** The shared PostHog client, or `undefined` when analytics must not run. */
 export function posthogClient(): Promise<PostHogClient> | undefined {
   return analytics();
 }
@@ -329,17 +309,6 @@ export function captureError(cause: unknown): void {
   // files an issue nobody can fix.
   if (isHandledError(cause)) return;
 
-  // Spotify was never reached, so the page offers a retry and there is no
-  // code to change. The event keeps the endpoints that fail visible without
-  // filing an issue, the same way a rate limit is recorded.
-  if (isUnreachableError(cause)) {
-    capture("spotify_unreachable", {
-      endpoint: cause.endpoint,
-      detail: cause.detail,
-    });
-    return;
-  }
-
   runAnalytics((posthog) => posthog.captureException(cause));
 }
 
@@ -353,19 +322,12 @@ export function resetAnalytics(): void {
 
 /** Where a failed login stopped, so the funnel can tell the modes apart. */
 export type LoginFailureReason =
-  | "start_failed"
   | "state_mismatch"
   | "denied"
   | "unavailable"
   | "network_error"
   | "rejected"
   | "invalid_response";
-
-/** The lists a Spotify item can be opened from. */
-export type ItemSurface = "favourites" | "insights" | "recent";
-
-/** Spotify's own ranges for top items. */
-export type FavouritesRange = "short" | "medium" | "long";
 
 /** No-property events still pass an object, so every call site looks alike. */
 type NoProperties = Record<string, never>;
@@ -377,49 +339,16 @@ type NoProperties = Record<string, never>;
  * rather than a data point that quietly stops arriving.
  */
 export interface AnalyticsEvents {
-  /** A visitor pressed one of the connect buttons. */
-  login_started: { source: "login_page" | "seo_cta" };
+  /** A client-side navigation, so PostHog's funnel sees every page. */
+  page_view: { page: RoutePage; path: string };
+  /** A visitor pressed one of the sign-in buttons. */
+  login_started: { source: "signin_page" | "landing" };
   login_succeeded: NoProperties;
   login_failed: { reason: LoginFailureReason };
   logout: NoProperties;
-  /** The conversion that matters most: listening-stats sync was turned on. */
-  stats_sync_enabled: NoProperties;
-  /**
-   * The first sync stored plays, which is when the feature starts working.
-   * Reported separately from the connect click so the funnel can tell a
-   * connection that never produced data from one that did.
-   */
-  stats_sync_first_sync: { listenCount: number };
-  /** The sync handshake came back failed, with the reason the account shows. */
-  stats_sync_failed: { reason: string | null };
-  /** Spotify denied the stats authorization, usually because the user cancelled. */
-  stats_sync_denied: NoProperties;
-  stats_sync_disabled: NoProperties;
-  stats_refresh_requested: NoProperties;
-  account_data_deleted: NoProperties;
-  /** A stored-listening export finished downloading. */
-  listening_data_exported: { format: "json" | "csv" };
-  playlist_exported: { kind: "liked_songs" | "playlist"; trackCount: number };
-  library_backed_up: { playlistCount: number; failedCount: number };
-  insights_range_changed: { range: InsightsRange | "weekly" };
-  insights_preview_opened: NoProperties;
-  insights_preview_exited: NoProperties;
-  favourites_range_changed: { range: FavouritesRange };
-  favourites_kind_changed: { kind: "tracks" | "albums" };
-  spotify_item_opened: { kind: "track" | "album"; surface: ItemSurface };
-  /**
-   * Spotify refused a request with a 429. A rate limit is an external
-   * condition the page can wait out, so it travels as an event rather than as
-   * an exception that files an app issue.
-   */
-  spotify_rate_limited: { surface: "favourites" | "export" };
-  /**
-   * The browser could not reach Spotify: a dropped connection, failed DNS, a
-   * VPN, or an extension blocking the request. Nothing answered, so the app
-   * cannot fix it; the endpoint and the browser's wording are what make the
-   * volume worth watching.
-   */
-  spotify_unreachable: { endpoint: string; detail: string };
+  /** A transfer or backup finished; its kind tells the funnels apart. */
+  job_started: { kind: "import" | "transfer" | "backup" | "restore" | "merge" };
+  job_finished: { kind: "import" | "transfer" | "backup" | "restore" | "merge" };
 }
 
 /**

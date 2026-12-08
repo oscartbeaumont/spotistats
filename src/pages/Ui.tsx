@@ -76,7 +76,7 @@ export default function UiPage() {
   return (
     <main class="min-h-dvh bg-paper px-page py-10 text-ink">
       <Title>Design system · Spotistats</Title>
-      <div class="mx-auto flex max-w-[1376px] flex-col gap-10">
+      <div class="mx-auto flex max-w-[1440px] flex-col gap-10">
         <header class="flex flex-wrap items-end justify-between gap-6">
           <div>
             <LogoLockup size={40} />

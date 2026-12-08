@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { appPaths } from "../lib/routes";
+import { appPaths, legacyRedirects } from "../lib/routes";
 import { createMiddleware } from "./middleware-core";
 
 const statsLogin = vi.fn(async () => new Response(null, { status: 302 }));
@@ -23,7 +23,13 @@ const productionOrigin = "https://spotistats.otbeaumont.me";
 
 /** A middleware instance; production unless a test says otherwise. */
 const makeMiddleware = (
-  options: { publicOrigin?: string; isDevelopment?: boolean } = {},
+  options: {
+    publicOrigin?: string;
+    isDevelopment?: boolean;
+    signedIn?: boolean;
+    sessionFailure?: boolean;
+    devSession?: (request: Request) => Promise<Response | null>;
+  } = {},
 ) =>
   createMiddleware({
     statsLogin,
@@ -37,7 +43,16 @@ const makeMiddleware = (
     proxyPostHog,
     publicOrigin: options.publicOrigin ?? productionOrigin,
     isDevelopment: options.isDevelopment ?? false,
+    resolveSession: async () => {
+      if (options.sessionFailure === true) throw new Error("database unavailable");
+
+      return options.signedIn === true ? {} : null;
+    },
+    devSession: options.devSession,
   });
+
+/** A middleware with the session resolved, so protected pages render. */
+const signedInMiddleware = makeMiddleware({ signedIn: true });
 
 const middleware = makeMiddleware();
 
@@ -105,14 +120,16 @@ const callOn = (
 
   if (options.origin !== undefined) headers.set("origin", options.origin);
 
+  const locals = { session: undefined as object | null | undefined };
   const event = {
     request: new Request(`${productionOrigin}${path}`, {
       method: options.method ?? "GET",
       headers,
     }),
+    locals,
   };
 
-  return instance(event, next).then((response) => ({ response, next }));
+  return instance(event, next).then((response) => ({ response, next, locals }));
 };
 
 const call = (
@@ -194,7 +211,7 @@ describe("Origin check for mutating API requests", () => {
     expect(read.response.status).toBe(200);
     expect(apiHandler).toHaveBeenCalledOnce();
 
-    const page = await call("/account", { method: "POST" });
+    const page = await call("/privacy", { method: "POST" });
 
     expect(page.response.status).toBe(200);
   });
@@ -395,6 +412,13 @@ describe("unknown routes", () => {
 
   it("leaves every real page at 200", async () => {
     for (const path of appPaths) {
+      if (path === "/signin") continue;
+
+      const { response } = await call(path, { handler: signedInMiddleware });
+      expect(response.status, path).toBe(200);
+    }
+
+    for (const path of ["/privacy", "/security", "/terms", "/signin"]) {
       const { response } = await call(path);
       expect(response.status, path).toBe(200);
     }
@@ -404,13 +428,17 @@ describe("unknown routes", () => {
   // render a real page and must not be answered as 404s.
   it("agrees with the router on a trailing slash and case", async () => {
     for (const path of [
-      "/account/",
-      "/Account",
-      "/ACCOUNT/",
-      "/favourites/Tracks/",
       "/privacy/",
+      "/Privacy",
+      "/PRIVACY/",
+      "/signin/",
     ]) {
       const { response } = await call(path);
+      expect(response.status, path).toBe(200);
+    }
+
+    for (const path of ["/settings/", "/Settings", "/LIBRARY/"]) {
+      const { response } = await call(path, { handler: signedInMiddleware });
       expect(response.status, path).toBe(200);
     }
   });
@@ -418,7 +446,7 @@ describe("unknown routes", () => {
   // The router rejects a second trailing slash, so the render swaps in the 404
   // page and the status follows.
   it("answers a doubled trailing slash as a 404", async () => {
-    const { response } = await call("/account//");
+    const { response } = await call("/privacy//");
     expect(response.status).toBe(404);
   });
 
@@ -451,7 +479,7 @@ describe("unknown routes", () => {
   });
 
   it("does not restamp a real page whose render already carries a status", async () => {
-    const { response } = await call("/account", {
+    const { response } = await call("/privacy", {
       next: async () => new Response(null, { status: 503 }),
     });
 
@@ -521,14 +549,14 @@ describe("maintenance mode", () => {
   it("lets the allow-listed address through and holds every other one", async () => {
     const allowListed = withMaintenance("allow:203.0.113.7");
 
-    const allowed = await call("/account", {
+    const allowed = await call("/privacy", {
       handler: allowListed,
       headers: { "CF-Connecting-IP": "203.0.113.7" },
     });
     expect(allowed.response.status).toBe(200);
     expect(allowed.next).toHaveBeenCalledOnce();
 
-    const blocked = await call("/account", {
+    const blocked = await call("/privacy", {
       handler: allowListed,
       headers: { "CF-Connecting-IP": "203.0.113.8" },
     });
@@ -537,7 +565,7 @@ describe("maintenance mode", () => {
 
     // A request with no platform header (a direct-to-Worker call) has no
     // address to match, so it is held with everyone else.
-    const anonymous = await call("/account", { handler: allowListed });
+    const anonymous = await call("/privacy", { handler: allowListed });
     expect(anonymous.response.status).toBe(503);
   });
 
@@ -598,5 +626,138 @@ describe("announcement", () => {
     });
 
     expect(response.status).toBe(503);
+  });
+});
+describe("legacy redirects", () => {
+  // ARCHITECTURE §13: the old addresses are real 301s so search results and
+  // bookmarks land on the new page without losing their ranking.
+  it("301s every old address to its new one, keeping the query", async () => {
+    for (const [from, to] of legacyRedirects) {
+      const { response, next } = await call(`${from}?keep=1`, {
+        handler: signedInMiddleware,
+      });
+
+      expect(response.status, from).toBe(301);
+      expect(response.headers.get("location"), from).toBe(`${to}?keep=1`);
+      expect(next).not.toHaveBeenCalled();
+    }
+  });
+
+  it("does not redirect a current page", async () => {
+    const { response, next } = await call("/top/tracks", {
+      handler: signedInMiddleware,
+    });
+
+    expect(response.status).toBe(200);
+    expect(next).toHaveBeenCalledOnce();
+  });
+});
+
+describe("session gate", () => {
+  it("sends a signed-out visitor from a protected page to sign-in", async () => {
+    const { response, next } = await call("/library?tab=jobs");
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe(
+      "/signin?return=%2Flibrary%3Ftab%3Djobs",
+    );
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it("lets a signed-out visitor open the landing page and a public profile", async () => {
+    for (const path of ["/", "/signin", "/@danalopez", "/privacy"]) {
+      const { response, next } = await call(path);
+
+      expect(response.status, path).toBe(200);
+      expect(next, path).toHaveBeenCalledOnce();
+    }
+  });
+
+  it("hands the resolved session to the page render", async () => {
+    const { locals } = await call("/library", { handler: signedInMiddleware });
+
+    expect(locals["session"]).toEqual({});
+  });
+
+  it("keeps a signed-in page out of every shared cache", async () => {
+    const { response } = await call("/library", { handler: signedInMiddleware });
+
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(response.headers.get("vary")).toBe("Cookie");
+  });
+
+  it("leaves a signed-out public page cacheable but cookie-aware", async () => {
+    const { response } = await call("/privacy");
+
+    expect(response.headers.get("cache-control")).toBeNull();
+    expect(response.headers.get("vary")).toBe("Cookie");
+  });
+
+  it("keeps the render signed out when there is no session", async () => {
+    const { locals } = await call("/");
+
+    expect(locals["session"]).toBeNull();
+  });
+
+  it("answers a failed session lookup with a 5xx page, not a sign-in redirect", async () => {
+    const failed = makeMiddleware({ sessionFailure: true });
+    const { response, next, locals } = await call("/library", { handler: failed });
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.get("Retry-After")).toBe("30");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.text()).toMatch(/could not load your account/i);
+    expect(next).not.toHaveBeenCalled();
+    expect(locals["session"]).toBeUndefined();
+    expectSecurityHeaders(response.headers);
+  });
+
+  it("does not send a signed-out public page to sign-in when the lookup fails", async () => {
+    const failed = makeMiddleware({ sessionFailure: true });
+    const { response, next } = await call("/", { handler: failed });
+
+    expect(response.status).toBe(503);
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it("sends a signed-in visitor home from the sign-in screen", async () => {
+    const { response, next } = await call("/signin", {
+      handler: signedInMiddleware,
+    });
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("/");
+    expect(next).not.toHaveBeenCalled();
+  });
+});
+
+describe("development sign-in", () => {
+  const devSession = vi.fn(async (request: Request) =>
+    new URL(request.url).pathname === "/__dev/session"
+      ? new Response("{}", { status: 201 })
+      : null,
+  );
+
+  it("answers the dev sign-in route in development", async () => {
+    const { response, next } = await call("/__dev/session", {
+      handler: makeMiddleware({ isDevelopment: true, devSession }),
+      method: "POST",
+    });
+
+    expect(response.status).toBe(201);
+    expect(devSession).toHaveBeenCalledOnce();
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it("does not exist in production", async () => {
+    const { response } = await call("/__dev/session", {
+      handler: makeMiddleware({ devSession }),
+      method: "POST",
+    });
+
+    expect(response.status).toBe(404);
+    expect(devSession).not.toHaveBeenCalled();
   });
 });

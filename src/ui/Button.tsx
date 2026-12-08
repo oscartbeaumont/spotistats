@@ -51,7 +51,7 @@ const sizes: Record<ButtonSize, string> = {
 
 function buttonClasses(variant: ButtonVariant, size: ButtonSize): string {
   return [
-    "ui-button press inline-flex select-none items-center justify-center whitespace-nowrap font-sans font-semibold",
+    "ui-button press no-underline inline-flex select-none items-center justify-center whitespace-nowrap font-sans font-semibold",
     "transition-[background-color,border-color,color,opacity] duration-[var(--dur-hover)] ease-[var(--ease-out)]",
     "disabled:cursor-not-allowed disabled:opacity-45 aria-disabled:cursor-not-allowed",
     tones[variant],
