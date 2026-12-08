@@ -1,0 +1,324 @@
+import { Context, Effect, Layer } from "effect";
+import { SqlClient } from "effect/sql/SqlClient";
+
+import { UpstreamError } from "~/api";
+
+import { databaseError } from "./error";
+import type { Username, UsernameStatus } from "./usernames";
+
+/**
+ * Profiles: what a user chooses to publish (ARCHITECTURE §11).
+ *
+ * The row exists from the moment the account does, private and hiding
+ * everything but the totals, so becoming public is one toggle rather than a
+ * state machine.
+ */
+export type ProfilePeriod = "30d" | "6m" | "1y" | "all";
+
+export interface Profile {
+  readonly accountId: string;
+  /** The current active name; `usernames` owns its uniqueness. */
+  readonly username: string | null;
+  readonly isPublic: boolean;
+  readonly showTotals: boolean;
+  readonly showTopArtists: boolean;
+  readonly showTopTracks: boolean;
+  readonly showAvatar: boolean;
+  readonly period: ProfilePeriod;
+  /** Hash of the last rendered public summary; busts the OG cache. */
+  readonly summaryVersion: string | null;
+  readonly lastRenamedAt: number | null;
+  readonly updatedAt: number;
+}
+
+export interface ProfileSettings {
+  readonly isPublic?: boolean;
+  readonly showTotals?: boolean;
+  readonly showTopArtists?: boolean;
+  readonly showTopTracks?: boolean;
+  readonly showAvatar?: boolean;
+  readonly period?: ProfilePeriod;
+}
+
+export interface PublicProfileAccount {
+  readonly id: string;
+  readonly displayName: string;
+  readonly avatarUrl: string | null;
+}
+
+export interface PublicProfile {
+  readonly profile: Profile;
+  readonly account: PublicProfileAccount;
+  readonly username: Username;
+}
+
+interface ProfileRow {
+  accountId: string;
+  username: string | null;
+  isPublic: number;
+  showTotals: number;
+  showTopArtists: number;
+  showTopTracks: number;
+  showAvatar: number;
+  period: string;
+  summaryVersion: string | null;
+  lastRenamedAt: number | null;
+  updatedAt: number;
+}
+
+interface PublicProfileRow extends Omit<ProfileRow, "username"> {
+  profileUsername: string | null;
+  displayName: string;
+  avatarUrl: string | null;
+  name: string;
+  status: string;
+  redirectTo: string | null;
+  holdUntil: number | null;
+  usernameCreatedAt: number;
+}
+
+const toProfile = (row: ProfileRow): Profile => ({
+  accountId: row.accountId,
+  username: row.username,
+  isPublic: row.isPublic === 1,
+  showTotals: row.showTotals === 1,
+  showTopArtists: row.showTopArtists === 1,
+  showTopTracks: row.showTopTracks === 1,
+  showAvatar: row.showAvatar === 1,
+  period: row.period as ProfilePeriod,
+  summaryVersion: row.summaryVersion,
+  lastRenamedAt: row.lastRenamedAt,
+  updatedAt: row.updatedAt,
+});
+
+const profileColumns = `
+  account_id AS accountId,
+  username,
+  is_public AS isPublic,
+  show_totals AS showTotals,
+  show_top_artists AS showTopArtists,
+  show_top_tracks AS showTopTracks,
+  show_avatar AS showAvatar,
+  period,
+  summary_version AS summaryVersion,
+  last_renamed_at AS lastRenamedAt,
+  updated_at AS updatedAt
+`;
+
+/** SQLite stores booleans as integers; `null` is how `update` means "leave it". */
+const flag = (value: boolean | undefined) =>
+  value === undefined ? null : Number(value);
+
+const make = Effect.gen(function* () {
+  const sql = yield* SqlClient;
+
+  const byAccount = (accountId: string) =>
+    sql<ProfileRow>`
+      SELECT ${sql.literal(profileColumns)}
+      FROM profiles
+      WHERE account_id = ${accountId}
+      LIMIT 1
+    `.pipe(
+      Effect.mapError(databaseError("Failed to read the profile")),
+      Effect.map((rows): Profile | null => {
+        const row = rows[0];
+
+        return row ? toProfile(row) : null;
+      }),
+    );
+
+  /** Idempotent: account creation and a retried sign-in both call it. */
+  const ensure = (accountId: string, now: number) =>
+    Effect.gen(function* () {
+      const inserted = yield* sql<ProfileRow>`
+        INSERT INTO profiles
+          (account_id, username, is_public, show_totals, show_top_artists, show_top_tracks,
+           show_avatar, period, summary_version, last_renamed_at, updated_at)
+        VALUES (${accountId}, NULL, 0, 1, 1, 1, 0, '30d', NULL, NULL, ${now})
+        ON CONFLICT (account_id) DO NOTHING
+        RETURNING ${sql.literal(profileColumns)}
+      `.pipe(Effect.mapError(databaseError("Failed to create the profile")));
+
+      const created = inserted[0];
+
+      if (created) return toProfile(created);
+
+      const existing = yield* byAccount(accountId);
+
+      if (!existing) {
+        return yield* new UpstreamError({
+          service: "database",
+          message: "Failed to create the profile: it vanished after the conflict",
+          status: null,
+        });
+      }
+
+      return existing;
+    });
+
+  /**
+   * The public page's one read: the profile, the display fields it may show
+   * and the name row the redirect and privacy rules are checked against.
+   */
+  const byUsername = (name: string) =>
+    sql<PublicProfileRow>`
+      SELECT
+        p.account_id AS accountId,
+        p.username AS profileUsername,
+        p.is_public AS isPublic,
+        p.show_totals AS showTotals,
+        p.show_top_artists AS showTopArtists,
+        p.show_top_tracks AS showTopTracks,
+        p.show_avatar AS showAvatar,
+        p.period AS period,
+        p.summary_version AS summaryVersion,
+        p.last_renamed_at AS lastRenamedAt,
+        p.updated_at AS updatedAt,
+        a.display_name AS displayName,
+        a.avatar_url AS avatarUrl,
+        u.name AS name,
+        u.status AS status,
+        u.redirect_to AS redirectTo,
+        u.hold_until AS holdUntil,
+        u.created_at AS usernameCreatedAt
+      FROM usernames u
+      INNER JOIN profiles p ON p.account_id = u.account_id
+      INNER JOIN accounts a ON a.id = u.account_id
+      WHERE u.name = ${name} AND a.deleted_at IS NULL
+      LIMIT 1
+    `.pipe(
+      Effect.mapError(databaseError("Failed to read the public profile")),
+      Effect.map((rows): PublicProfile | null => {
+        const row = rows[0];
+
+        if (!row) return null;
+
+        return {
+          profile: toProfile({ ...row, username: row.profileUsername }),
+          account: {
+            id: row.accountId,
+            displayName: row.displayName,
+            avatarUrl: row.avatarUrl,
+          },
+          username: {
+            name: row.name,
+            accountId: row.accountId,
+            status: row.status as UsernameStatus,
+            redirectTo: row.redirectTo,
+            holdUntil: row.holdUntil,
+            createdAt: row.usernameCreatedAt,
+          },
+        };
+      }),
+    );
+
+  const update = (accountId: string, settings: ProfileSettings, now: number) =>
+    sql<ProfileRow>`
+      UPDATE profiles
+      SET
+        is_public = COALESCE(${flag(settings.isPublic)}, is_public),
+        show_totals = COALESCE(${flag(settings.showTotals)}, show_totals),
+        show_top_artists = COALESCE(${flag(settings.showTopArtists)}, show_top_artists),
+        show_top_tracks = COALESCE(${flag(settings.showTopTracks)}, show_top_tracks),
+        show_avatar = COALESCE(${flag(settings.showAvatar)}, show_avatar),
+        period = COALESCE(${settings.period ?? null}, period),
+        updated_at = ${now}
+      WHERE account_id = ${accountId}
+      RETURNING ${sql.literal(profileColumns)}
+    `.pipe(
+      Effect.mapError(databaseError("Failed to update the profile")),
+      Effect.map((rows): Profile | null => {
+        const row = rows[0];
+
+        return row ? toProfile(row) : null;
+      }),
+    );
+
+  const setUsername = (accountId: string, username: string | null, now: number) =>
+    sql<{ accountId: string }>`
+      UPDATE profiles
+      SET username = ${username}, updated_at = ${now}
+      WHERE account_id = ${accountId}
+      RETURNING account_id AS accountId
+    `.pipe(
+      Effect.mapError(databaseError("Failed to update the profile's username")),
+      Effect.map((rows) => rows.length > 0),
+    );
+
+  /** A rename also starts the weekly cooldown the API enforces. */
+  const markRenamed = (accountId: string, username: string, now: number) =>
+    sql<{ accountId: string }>`
+      UPDATE profiles
+      SET username = ${username}, last_renamed_at = ${now}, updated_at = ${now}
+      WHERE account_id = ${accountId}
+      RETURNING account_id AS accountId
+    `.pipe(
+      Effect.mapError(databaseError("Failed to record the rename")),
+      Effect.map((rows) => rows.length > 0),
+    );
+
+  const setSummaryVersion = (
+    accountId: string,
+    summaryVersion: string,
+    now: number,
+  ) =>
+    sql<{ accountId: string }>`
+      UPDATE profiles
+      SET summary_version = ${summaryVersion}, updated_at = ${now}
+      WHERE account_id = ${accountId}
+      RETURNING account_id AS accountId
+    `.pipe(
+      Effect.mapError(databaseError("Failed to record the summary version")),
+      Effect.map((rows) => rows.length > 0),
+    );
+
+  return {
+    ensure,
+    byAccount,
+    byUsername,
+    update,
+    setUsername,
+    markRenamed,
+    setSummaryVersion,
+  };
+});
+
+export interface ProfilesService {
+  readonly ensure: (
+    accountId: string,
+    now: number,
+  ) => Effect.Effect<Profile, UpstreamError>;
+  readonly byAccount: (
+    accountId: string,
+  ) => Effect.Effect<Profile | null, UpstreamError>;
+  readonly byUsername: (
+    name: string,
+  ) => Effect.Effect<PublicProfile | null, UpstreamError>;
+  readonly update: (
+    accountId: string,
+    settings: ProfileSettings,
+    now: number,
+  ) => Effect.Effect<Profile | null, UpstreamError>;
+  readonly setUsername: (
+    accountId: string,
+    username: string | null,
+    now: number,
+  ) => Effect.Effect<boolean, UpstreamError>;
+  readonly markRenamed: (
+    accountId: string,
+    username: string,
+    now: number,
+  ) => Effect.Effect<boolean, UpstreamError>;
+  readonly setSummaryVersion: (
+    accountId: string,
+    summaryVersion: string,
+    now: number,
+  ) => Effect.Effect<boolean, UpstreamError>;
+}
+
+export class Profiles extends Context.Service<Profiles, ProfilesService>()(
+  "spotistats/db/Profiles",
+) {
+  static readonly make = make;
+  static readonly layer = Layer.effect(this, this.make);
+}

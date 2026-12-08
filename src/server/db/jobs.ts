@@ -1,0 +1,335 @@
+import { Context, Effect, Layer } from "effect";
+import { SqlClient } from "effect/sql/SqlClient";
+
+import type { UpstreamError } from "~/api";
+import { ulid } from "~/lib/ulid";
+
+import { databaseError, firstRow } from "./error";
+
+/**
+ * Jobs: the durable record of long-running work (ARCHITECTURE §8).
+ *
+ * D1 is the source of truth for status and results, so a closed tab loses
+ * nothing; `JobHub` (T09) only fans out live progress. `params_json`,
+ * `progress_json` and `result_json` are validated by Effect Schema per kind
+ * before they are written here.
+ */
+export type JobKind =
+  | "import"
+  | "transfer"
+  | "backup"
+  | "restore"
+  | "merge"
+  | "migrate";
+
+export type JobStatus =
+  | "queued"
+  | "running"
+  | "needs_review"
+  | "writing"
+  | "waiting_quota"
+  | "succeeded"
+  | "failed"
+  | "cancelled";
+
+/** A job that still counts against the two-active-jobs limit (PLAN.md). */
+export type ActiveJobStatus =
+  | "queued"
+  | "running"
+  | "needs_review"
+  | "writing"
+  | "waiting_quota";
+
+export type FinishedJobStatus = "succeeded" | "failed" | "cancelled";
+
+export interface Job {
+  readonly id: string;
+  readonly accountId: string;
+  readonly kind: JobKind;
+  readonly status: JobStatus;
+  readonly paramsJson: string;
+  /** The last snapshot published through JobHub. */
+  readonly progressJson: string | null;
+  readonly resultJson: string | null;
+  readonly error: string | null;
+  /** The Workflows instance, used to cancel it. */
+  readonly workflowInstanceId: string | null;
+  /** False until the owner has seen the finished job; drives the badge. */
+  readonly resultSeen: boolean;
+  readonly createdAt: number;
+  readonly updatedAt: number;
+  readonly finishedAt: number | null;
+}
+
+export interface NewJob {
+  readonly accountId: string;
+  readonly kind: JobKind;
+  readonly paramsJson: string;
+}
+
+export interface JobResult {
+  readonly status: FinishedJobStatus;
+  readonly resultJson: string | null;
+  readonly error: string | null;
+}
+
+interface JobRow {
+  id: string;
+  accountId: string;
+  kind: string;
+  status: string;
+  paramsJson: string;
+  progressJson: string | null;
+  resultJson: string | null;
+  error: string | null;
+  workflowInstanceId: string | null;
+  resultSeen: number;
+  createdAt: number;
+  updatedAt: number;
+  finishedAt: number | null;
+}
+
+const jobColumns = `
+  id,
+  account_id AS accountId,
+  kind,
+  status,
+  params_json AS paramsJson,
+  progress_json AS progressJson,
+  result_json AS resultJson,
+  error,
+  workflow_instance_id AS workflowInstanceId,
+  result_seen AS resultSeen,
+  created_at AS createdAt,
+  updated_at AS updatedAt,
+  finished_at AS finishedAt
+`;
+
+const toJob = (row: JobRow): Job => ({
+  id: row.id,
+  accountId: row.accountId,
+  kind: row.kind as JobKind,
+  status: row.status as JobStatus,
+  paramsJson: row.paramsJson,
+  progressJson: row.progressJson,
+  resultJson: row.resultJson,
+  error: row.error,
+  workflowInstanceId: row.workflowInstanceId,
+  resultSeen: row.resultSeen === 1,
+  createdAt: row.createdAt,
+  updatedAt: row.updatedAt,
+  finishedAt: row.finishedAt,
+});
+
+const make = Effect.gen(function* () {
+  const sql = yield* SqlClient;
+
+  const create = (input: NewJob, now: number) =>
+    sql<JobRow>`
+      INSERT INTO jobs
+        (id, account_id, kind, status, params_json, progress_json, result_json, error,
+         workflow_instance_id, result_seen, created_at, updated_at, finished_at)
+      VALUES
+        (${ulid()}, ${input.accountId}, ${input.kind}, 'queued', ${input.paramsJson},
+         NULL, NULL, NULL, NULL, 0, ${now}, ${now}, NULL)
+      RETURNING ${sql.literal(jobColumns)}
+    `.pipe(
+      Effect.mapError(databaseError("Failed to create the job")),
+      Effect.flatMap(firstRow<JobRow>("Failed to create the job")),
+      Effect.map(toJob),
+    );
+
+  const byId = (id: string) =>
+    sql<JobRow>`
+      SELECT ${sql.literal(jobColumns)}
+      FROM jobs
+      WHERE id = ${id}
+      LIMIT 1
+    `.pipe(
+      Effect.mapError(databaseError("Failed to read the job")),
+      Effect.map((rows): Job | null => {
+        const row = rows[0];
+
+        return row ? toJob(row) : null;
+      }),
+    );
+
+  /** Newest first; the Library and Job pages read this. */
+  const listByAccount = (accountId: string, limit: number) =>
+    sql<JobRow>`
+      SELECT ${sql.literal(jobColumns)}
+      FROM jobs
+      WHERE account_id = ${accountId}
+      ORDER BY created_at DESC, id DESC
+      LIMIT ${limit}
+    `.pipe(
+      Effect.mapError(databaseError("Failed to list the account's jobs")),
+      Effect.map((rows) => rows.map(toJob)),
+    );
+
+  /**
+   * The transfer cap (two active jobs) is enforced by the caller from this
+   * count; a `needs_review` job keeps its slot for the whole review window.
+   */
+  const activeCount = (accountId: string) =>
+    sql<{ count: number }>`
+      SELECT COUNT(*) AS count
+      FROM jobs
+      WHERE account_id = ${accountId}
+        AND status IN ('queued', 'running', 'needs_review', 'writing', 'waiting_quota')
+    `.pipe(
+      Effect.mapError(databaseError("Failed to count the account's active jobs")),
+      Effect.map((rows) => rows[0]?.count ?? 0),
+    );
+
+  /** Finished jobs whose result the owner has not opened yet (Library badge). */
+  const unseenCount = (accountId: string) =>
+    sql<{ count: number }>`
+      SELECT COUNT(*) AS count
+      FROM jobs
+      WHERE account_id = ${accountId}
+        AND result_seen = 0
+        AND status IN ('succeeded', 'failed', 'cancelled')
+    `.pipe(
+      Effect.mapError(databaseError("Failed to count the unseen jobs")),
+      Effect.map((rows) => rows[0]?.count ?? 0),
+    );
+
+  const setStatus = (id: string, status: JobStatus, now: number) =>
+    sql<{ id: string }>`
+      UPDATE jobs
+      SET status = ${status}, updated_at = ${now}
+      WHERE id = ${id}
+      RETURNING id
+    `.pipe(
+      Effect.mapError(databaseError("Failed to update the job's status")),
+      Effect.map((rows) => rows.length > 0),
+    );
+
+  /** Called at most once a second by JobHub, not on every event. */
+  const setProgress = (id: string, progressJson: string, now: number) =>
+    sql<{ id: string }>`
+      UPDATE jobs
+      SET progress_json = ${progressJson}, updated_at = ${now}
+      WHERE id = ${id}
+      RETURNING id
+    `.pipe(
+      Effect.mapError(databaseError("Failed to store the job's progress")),
+      Effect.map((rows) => rows.length > 0),
+    );
+
+  const setWorkflowInstanceId = (
+    id: string,
+    workflowInstanceId: string,
+    now: number,
+  ) =>
+    sql<{ id: string }>`
+      UPDATE jobs
+      SET workflow_instance_id = ${workflowInstanceId}, updated_at = ${now}
+      WHERE id = ${id}
+      RETURNING id
+    `.pipe(
+      Effect.mapError(databaseError("Failed to store the workflow instance")),
+      Effect.map((rows) => rows.length > 0),
+    );
+
+  const finish = (id: string, result: JobResult, now: number) =>
+    sql<{ id: string }>`
+      UPDATE jobs
+      SET
+        status = ${result.status},
+        result_json = ${result.resultJson},
+        error = ${result.error},
+        updated_at = ${now},
+        finished_at = ${now}
+      WHERE id = ${id}
+      RETURNING id
+    `.pipe(
+      Effect.mapError(databaseError("Failed to finish the job")),
+      Effect.map((rows) => rows.length > 0),
+    );
+
+  const markResultSeen = (id: string, now: number) =>
+    sql<{ id: string }>`
+      UPDATE jobs
+      SET result_seen = 1, updated_at = ${now}
+      WHERE id = ${id}
+      RETURNING id
+    `.pipe(
+      Effect.mapError(databaseError("Failed to mark the job's result as seen")),
+      Effect.map((rows) => rows.length > 0),
+    );
+
+  /** The nightly cleanup; unfinished jobs are never removed. */
+  const removeFinishedBefore = (beforeMs: number) =>
+    sql<{ id: string }>`
+      DELETE FROM jobs
+      WHERE finished_at IS NOT NULL AND finished_at < ${beforeMs}
+      RETURNING id
+    `.pipe(
+      Effect.mapError(databaseError("Failed to delete the finished jobs")),
+      Effect.map((rows) => rows.length),
+    );
+
+  return {
+    create,
+    byId,
+    listByAccount,
+    activeCount,
+    unseenCount,
+    setStatus,
+    setProgress,
+    setWorkflowInstanceId,
+    finish,
+    markResultSeen,
+    removeFinishedBefore,
+  };
+});
+
+export interface JobsService {
+  readonly create: (
+    input: NewJob,
+    now: number,
+  ) => Effect.Effect<Job, UpstreamError>;
+  readonly byId: (id: string) => Effect.Effect<Job | null, UpstreamError>;
+  readonly listByAccount: (
+    accountId: string,
+    limit: number,
+  ) => Effect.Effect<ReadonlyArray<Job>, UpstreamError>;
+  readonly activeCount: (accountId: string) => Effect.Effect<number, UpstreamError>;
+  readonly unseenCount: (accountId: string) => Effect.Effect<number, UpstreamError>;
+  readonly setStatus: (
+    id: string,
+    status: JobStatus,
+    now: number,
+  ) => Effect.Effect<boolean, UpstreamError>;
+  readonly setProgress: (
+    id: string,
+    progressJson: string,
+    now: number,
+  ) => Effect.Effect<boolean, UpstreamError>;
+  readonly setWorkflowInstanceId: (
+    id: string,
+    workflowInstanceId: string,
+    now: number,
+  ) => Effect.Effect<boolean, UpstreamError>;
+  readonly finish: (
+    id: string,
+    result: JobResult,
+    now: number,
+  ) => Effect.Effect<boolean, UpstreamError>;
+  readonly markResultSeen: (
+    id: string,
+    now: number,
+  ) => Effect.Effect<boolean, UpstreamError>;
+  readonly removeFinishedBefore: (
+    beforeMs: number,
+  ) => Effect.Effect<number, UpstreamError>;
+}
+
+export class Jobs extends Context.Service<Jobs, JobsService>()(
+  "spotistats/db/Jobs",
+) {
+  static readonly make = make;
+  static readonly layer = Layer.effect(this, this.make);
+}

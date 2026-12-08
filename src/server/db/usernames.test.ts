@@ -1,0 +1,277 @@
+import { Effect } from "effect";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { createTestDatabase, type TestDatabase, withService } from "./testDatabase";
+import { Usernames, type UsernamesService } from "./usernames";
+
+let test: TestDatabase;
+
+const day = 24 * 3_600_000;
+
+beforeEach(() => {
+  test = createTestDatabase();
+  test.database
+    .prepare(
+      "INSERT INTO accounts (id, display_name, timezone, created_at, updated_at, last_seen_at) VALUES ('account-1', 'Oscar', 'UTC', 0, 0, 0), ('account-2', 'Someone', 'UTC', 0, 0, 0)",
+    )
+    .run();
+});
+
+afterEach(() => test.close());
+
+const withUsernames = withService(Usernames, Usernames.layer);
+
+const run = <A, E>(program: (usernames: UsernamesService) => Effect.Effect<A, E>) =>
+  withUsernames(test, program);
+
+const usernameCount = () =>
+  (
+    test.database
+      .prepare("SELECT COUNT(*) AS count FROM usernames")
+      .get() as { count: number }
+  ).count;
+
+describe("Usernames", () => {
+  it("claims a free name", async () => {
+    const claimed = await run((usernames) =>
+      usernames.claim("oscar", "account-1", 1_000),
+    );
+
+    expect(claimed).toEqual({
+      name: "oscar",
+      accountId: "account-1",
+      status: "active",
+      redirectTo: null,
+      holdUntil: null,
+      createdAt: 1_000,
+    });
+  });
+
+  it("refuses a name another account holds", async () => {
+    await run((usernames) => usernames.claim("oscar", "account-1", 1_000));
+
+    const claimed = await run((usernames) =>
+      usernames.claim("oscar", "account-2", 2_000),
+    );
+
+    const stored = await run((usernames) => usernames.byName("oscar"));
+
+    expect(claimed).toBeNull();
+    expect(stored?.accountId).toBe("account-1");
+    expect(stored?.createdAt).toBe(1_000);
+    expect(usernameCount()).toBe(1);
+  });
+
+  it("treats claiming your own name as a no-op", async () => {
+    await run((usernames) => usernames.claim("oscar", "account-1", 1_000));
+
+    const claimed = await run((usernames) =>
+      usernames.claim("oscar", "account-1", 5_000),
+    );
+
+    expect(claimed?.createdAt).toBe(1_000);
+    expect(claimed?.accountId).toBe("account-1");
+    expect(usernameCount()).toBe(1);
+  });
+
+  it("holds a released name until its hold expires", async () => {
+    await run((usernames) =>
+      Effect.gen(function* () {
+        yield* usernames.claim("oscar", "account-1", 0);
+        yield* usernames.release("oscar", day);
+      }),
+    );
+
+    const [tooSoon, available] = await run((usernames) =>
+      Effect.gen(function* () {
+        const tooSoon = yield* usernames.claim("oscar", "account-2", day - 1);
+        const available = yield* usernames.isAvailable("oscar", day - 1);
+
+        return [tooSoon, available] as const;
+      }),
+    );
+
+    expect(tooSoon).toBeNull();
+    expect(available).toBe(false);
+
+    const claimed = await run((usernames) =>
+      usernames.claim("oscar", "account-2", day),
+    );
+
+    expect(claimed?.accountId).toBe("account-2");
+    expect(claimed?.status).toBe("active");
+    expect(claimed?.holdUntil).toBeNull();
+    expect(usernameCount()).toBe(1);
+  });
+
+  it("reports availability for free, taken and redirecting names", async () => {
+    await run((usernames) =>
+      Effect.gen(function* () {
+        yield* usernames.claim("taken", "account-2", 0);
+        yield* usernames.claim("old", "account-1", 0);
+        yield* usernames.rename("account-1", "new", 0, day);
+      }),
+    );
+
+    const [free, taken, redirecting, expiredRedirect] = await run((usernames) =>
+      Effect.all([
+        usernames.isAvailable("free", 0),
+        usernames.isAvailable("taken", 0),
+        usernames.isAvailable("old", 0),
+        usernames.isAvailable("old", day),
+      ]),
+    );
+
+    expect([free, taken, redirecting, expiredRedirect]).toEqual([
+      true,
+      false,
+      false,
+      true,
+    ]);
+  });
+
+  it("renames by turning the old name into a redirect", async () => {
+    await run((usernames) => usernames.claim("oscar", "account-1", 0));
+
+    const renamed = await run((usernames) =>
+      usernames.rename("account-1", "oscar-b", 1_000, day),
+    );
+
+    const [current, previous] = await run((usernames) =>
+      Effect.all([
+        usernames.byAccount("account-1"),
+        usernames.byName("oscar"),
+      ]),
+    );
+
+    expect(renamed).toMatchObject({
+      _tag: "renamed",
+      from: { name: "oscar" },
+      to: { name: "oscar-b" },
+    });
+    expect(current?.name).toBe("oscar-b");
+    expect(current?.status).toBe("active");
+    expect(previous?.status).toBe("redirect");
+    expect(previous?.redirectTo).toBe("oscar-b");
+    expect(previous?.holdUntil).toBe(day);
+    expect(previous?.accountId).toBe("account-1");
+  });
+
+  it("answers taken when another account holds the name", async () => {
+    await run((usernames) =>
+      Effect.gen(function* () {
+        yield* usernames.claim("oscar", "account-1", 0);
+        yield* usernames.claim("taken", "account-2", 0);
+      }),
+    );
+
+    const renamed = await run((usernames) =>
+      usernames.rename("account-1", "taken", 1_000, day),
+    );
+
+    const [current, previous, target] = await run((usernames) =>
+      Effect.all([
+        usernames.byAccount("account-1"),
+        usernames.byName("oscar"),
+        usernames.byName("taken"),
+      ]),
+    );
+
+    expect(renamed).toEqual({ _tag: "taken" });
+    expect(current?.name).toBe("oscar");
+    expect(current?.status).toBe("active");
+    expect(previous?.status).toBe("active");
+    expect(previous?.redirectTo).toBeNull();
+    expect(target?.accountId).toBe("account-2");
+    expect(target?.createdAt).toBe(0);
+  });
+
+  it("answers taken for a held name that has not been freed yet", async () => {
+    await run((usernames) =>
+      Effect.gen(function* () {
+        yield* usernames.claim("oscar", "account-1", 0);
+        yield* usernames.claim("held", "account-2", 0);
+        yield* usernames.release("held", day);
+      }),
+    );
+
+    const renamed = await run((usernames) =>
+      usernames.rename("account-1", "held", day - 1, 2 * day),
+    );
+
+    const [current, held] = await run((usernames) =>
+      Effect.all([
+        usernames.byAccount("account-1"),
+        usernames.byName("held"),
+      ]),
+    );
+
+    expect(renamed).toEqual({ _tag: "taken" });
+    expect(current?.name).toBe("oscar");
+    expect(held?.status).toBe("held");
+    expect(held?.accountId).toBeNull();
+  });
+
+  it("reuses an expired redirect before the nightly sweep has run", async () => {
+    await run((usernames) =>
+      Effect.gen(function* () {
+        yield* usernames.claim("old", "account-2", 0);
+        yield* usernames.rename("account-2", "new", 0, day);
+        yield* usernames.claim("oscar", "account-1", 0);
+      }),
+    );
+
+    const available = await run((usernames) =>
+      usernames.isAvailable("old", day),
+    );
+    const renamed = await run((usernames) =>
+      usernames.rename("account-1", "old", day, 2 * day),
+    );
+
+    const [current, previous, reused] = await run((usernames) =>
+      Effect.all([
+        usernames.byAccount("account-1"),
+        usernames.byName("oscar"),
+        usernames.byName("old"),
+      ]),
+    );
+
+    expect(available).toBe(true);
+    expect(renamed).toMatchObject({ _tag: "renamed", to: { name: "old" } });
+    expect(current?.name).toBe("old");
+    expect(current?.accountId).toBe("account-1");
+    expect(current?.status).toBe("active");
+    expect(previous?.status).toBe("redirect");
+    expect(previous?.redirectTo).toBe("old");
+    expect(reused?.accountId).toBe("account-1");
+    expect(reused?.holdUntil).toBeNull();
+    expect(usernameCount()).toBe(3);
+  });
+
+  it("answers no-name when an account without a name renames", async () => {
+    const renamed = await run((usernames) =>
+      usernames.rename("account-1", "oscar", 1_000, day),
+    );
+
+    expect(renamed).toEqual({ _tag: "no-name" });
+    expect(usernameCount()).toBe(0);
+  });
+
+  it("frees redirect and held names after their hold", async () => {
+    await run((usernames) =>
+      Effect.gen(function* () {
+        yield* usernames.claim("old", "account-1", 0);
+        yield* usernames.rename("account-1", "new", 0, day);
+        yield* usernames.claim("held", "account-2", 0);
+        yield* usernames.release("held", day);
+      }),
+    );
+
+    const early = await run((usernames) => usernames.releaseExpired(day - 1));
+    const late = await run((usernames) => usernames.releaseExpired(day));
+
+    expect(early).toBe(0);
+    expect(late).toBe(2);
+    expect(usernameCount()).toBe(1);
+  });
+});

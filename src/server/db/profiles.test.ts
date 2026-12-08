@@ -1,0 +1,244 @@
+import { Effect } from "effect";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { Profiles, type ProfilesService } from "./profiles";
+import { createTestDatabase, type TestDatabase, withService } from "./testDatabase";
+
+let test: TestDatabase;
+
+beforeEach(() => {
+  test = createTestDatabase();
+  test.database
+    .prepare(
+      "INSERT INTO accounts (id, display_name, avatar_url, timezone, created_at, updated_at, last_seen_at) VALUES ('account-1', 'Oscar', 'https://example.test/me.png', 'UTC', 0, 0, 0)",
+    )
+    .run();
+});
+
+afterEach(() => test.close());
+
+const withProfiles = withService(Profiles, Profiles.layer);
+
+const run = <A, E>(program: (profiles: ProfilesService) => Effect.Effect<A, E>) =>
+  withProfiles(test, program);
+
+describe("Profiles", () => {
+  it("creates a private profile with the documented defaults", async () => {
+    const profile = await run((profiles) => profiles.ensure("account-1", 1_000));
+
+    expect(profile).toEqual({
+      accountId: "account-1",
+      username: null,
+      isPublic: false,
+      showTotals: true,
+      showTopArtists: true,
+      showTopTracks: true,
+      showAvatar: false,
+      period: "30d",
+      summaryVersion: null,
+      lastRenamedAt: null,
+      updatedAt: 1_000,
+    });
+  });
+
+  it("keeps the existing profile when ensured twice", async () => {
+    await run((profiles) => profiles.ensure("account-1", 1_000));
+    await run((profiles) =>
+      profiles.update("account-1", { isPublic: true }, 2_000),
+    );
+
+    const profile = await run((profiles) => profiles.ensure("account-1", 3_000));
+
+    expect(profile.isPublic).toBe(true);
+    expect(profile.updatedAt).toBe(2_000);
+  });
+
+  it("reads an existing profile and misses unknown accounts", async () => {
+    await run((profiles) => profiles.ensure("account-1", 1_000));
+
+    const [found, missing] = await run((profiles) =>
+      Effect.all([
+        profiles.byAccount("account-1"),
+        profiles.byAccount("nope"),
+      ]),
+    );
+
+    expect(found?.accountId).toBe("account-1");
+    expect(missing).toBeNull();
+  });
+
+  it("updates only the settings it is given", async () => {
+    await run((profiles) => profiles.ensure("account-1", 1_000));
+
+    const profile = await run((profiles) =>
+      profiles.update(
+        "account-1",
+        { isPublic: true, showAvatar: true, period: "1y" },
+        2_000,
+      ),
+    );
+
+    expect(profile?.isPublic).toBe(true);
+    expect(profile?.showAvatar).toBe(true);
+    expect(profile?.period).toBe("1y");
+    expect(profile?.showTotals).toBe(true);
+    expect(profile?.showTopArtists).toBe(true);
+    expect(profile?.showTopTracks).toBe(true);
+    expect(profile?.updatedAt).toBe(2_000);
+  });
+
+  it("can hide everything and go back to private", async () => {
+    await run((profiles) => profiles.ensure("account-1", 1_000));
+
+    const profile = await run((profiles) =>
+      profiles.update(
+        "account-1",
+        {
+          isPublic: false,
+          showTotals: false,
+          showTopArtists: false,
+          showTopTracks: false,
+        },
+        2_000,
+      ),
+    );
+
+    expect(profile?.isPublic).toBe(false);
+    expect(profile?.showTotals).toBe(false);
+    expect(profile?.showTopArtists).toBe(false);
+    expect(profile?.showTopTracks).toBe(false);
+  });
+
+  it("returns null when updating an account without a profile", async () => {
+    const profile = await run((profiles) =>
+      profiles.update("nope", { isPublic: true }, 1_000),
+    );
+
+    expect(profile).toBeNull();
+  });
+
+  it("reads the public page's profile, account and name in one go", async () => {
+    await run((profiles) =>
+      Effect.gen(function* () {
+        yield* profiles.ensure("account-1", 1_000);
+        yield* profiles.setUsername("account-1", "oscar", 2_000);
+      }),
+    );
+
+    test.database
+      .prepare(
+        "INSERT INTO usernames (name, account_id, status, created_at) VALUES ('oscar', 'account-1', 'active', 2_000)",
+      )
+      .run();
+
+    const page = await run((profiles) => profiles.byUsername("oscar"));
+
+    expect(page?.profile.accountId).toBe("account-1");
+    expect(page?.profile.isPublic).toBe(false);
+    expect(page?.account).toEqual({
+      id: "account-1",
+      displayName: "Oscar",
+      avatarUrl: "https://example.test/me.png",
+    });
+    expect(page?.username).toEqual({
+      name: "oscar",
+      accountId: "account-1",
+      status: "active",
+      redirectTo: null,
+      holdUntil: null,
+      createdAt: 2_000,
+    });
+  });
+
+  it("reports a redirecting name so the page can 301", async () => {
+    await run((profiles) =>
+      Effect.gen(function* () {
+        yield* profiles.ensure("account-1", 1_000);
+        yield* profiles.setUsername("account-1", "new", 2_000);
+      }),
+    );
+
+    test.database
+      .prepare(
+        "INSERT INTO usernames (name, account_id, status, redirect_to, hold_until, created_at) VALUES ('old', 'account-1', 'redirect', 'new', 900, 0)",
+      )
+      .run();
+
+    const page = await run((profiles) => profiles.byUsername("old"));
+
+    expect(page?.username.status).toBe("redirect");
+    expect(page?.username.redirectTo).toBe("new");
+    expect(page?.username.holdUntil).toBe(900);
+  });
+
+  it("hides the profile of a deleted account", async () => {
+    await run((profiles) => profiles.ensure("account-1", 1_000));
+
+    test.database
+      .prepare(
+        "INSERT INTO usernames (name, account_id, status, created_at) VALUES ('oscar', 'account-1', 'active', 0)",
+      )
+      .run();
+    test.database
+      .prepare("UPDATE accounts SET deleted_at = 5_000 WHERE id = 'account-1'")
+      .run();
+
+    const page = await run((profiles) => profiles.byUsername("oscar"));
+
+    expect(page).toBeNull();
+  });
+
+  it("misses unknown usernames", async () => {
+    const page = await run((profiles) => profiles.byUsername("nobody"));
+
+    expect(page).toBeNull();
+  });
+
+  it("records a rename's cooldown", async () => {
+    await run((profiles) => profiles.ensure("account-1", 1_000));
+
+    const [renamed, missing] = await run((profiles) =>
+      Effect.all([
+        profiles.markRenamed("account-1", "oscar", 2_000),
+        profiles.markRenamed("nope", "oscar", 2_000),
+      ]),
+    );
+
+    const profile = await run((profiles) => profiles.byAccount("account-1"));
+
+    expect([renamed, missing]).toEqual([true, false]);
+    expect(profile?.username).toBe("oscar");
+    expect(profile?.lastRenamedAt).toBe(2_000);
+  });
+
+  it("clears the username when an account is released", async () => {
+    await run((profiles) =>
+      Effect.gen(function* () {
+        yield* profiles.ensure("account-1", 1_000);
+        yield* profiles.setUsername("account-1", "oscar", 2_000);
+        yield* profiles.setUsername("account-1", null, 3_000);
+      }),
+    );
+
+    const profile = await run((profiles) => profiles.byAccount("account-1"));
+
+    expect(profile?.username).toBeNull();
+    expect(profile?.updatedAt).toBe(3_000);
+  });
+
+  it("stores the summary version that busts the OG cache", async () => {
+    await run((profiles) => profiles.ensure("account-1", 1_000));
+
+    const [stored, missing] = await run((profiles) =>
+      Effect.all([
+        profiles.setSummaryVersion("account-1", "abc123", 2_000),
+        profiles.setSummaryVersion("nope", "abc123", 2_000),
+      ]),
+    );
+
+    const profile = await run((profiles) => profiles.byAccount("account-1"));
+
+    expect([stored, missing]).toEqual([true, false]);
+    expect(profile?.summaryVersion).toBe("abc123");
+  });
+});
