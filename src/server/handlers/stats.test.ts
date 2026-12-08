@@ -30,6 +30,7 @@ import { SyncQueue } from "../sync/scheduler";
 import { Tracking } from "../tracking";
 import { UserStores } from "../userStore/client";
 import type { UserStore } from "../userStore/UserStore";
+import { TransferGroupTestLive } from "./testTransferGroup";
 
 const emptyInsights = (): ListeningInsights => ({
   generatedAt: 1,
@@ -110,6 +111,7 @@ const handlerFor = (
     Layer.provide(SessionGroupLive({})),
     Layer.provide(MergeGroupLive({ TOKEN_ENCRYPTION_KEY: "test-merge-secret" })),
     Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: "http://spotistats.test" })),
+    Layer.provide(TransferGroupTestLive),
     Layer.provide(
       ImportGroupLive({ FLAGS_OVERRIDE: '{"feature-file-imports":false}' }),
     ),

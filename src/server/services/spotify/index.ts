@@ -43,7 +43,9 @@ import type {
 } from "../model";
 import {
   Album,
+  AlbumSearch,
   type Artist,
+  ArtistSearch,
   CurrentlyPlaying,
   FollowedArtists,
   Playlist,
@@ -61,6 +63,7 @@ import {
   type Paged,
   type PlaylistEntry,
 } from "./schemas";
+import { normalise } from "~/lib/matching";
 
 /**
  * The Spotify Web API behind the shared music-service interface (T12).
@@ -463,6 +466,20 @@ const searchPath = (text: string, limit: number): string => {
   const url = new URL(`${apiBase}/search`);
 
   url.searchParams.set("type", "track");
+  url.searchParams.set("limit", String(limit));
+  url.searchParams.set("q", text);
+
+  return url.toString();
+};
+
+const catalogSearchPath = (
+  type: "album" | "artist",
+  text: string,
+  limit: number,
+): string => {
+  const url = new URL(`${apiBase}/search`);
+
+  url.searchParams.set("type", type);
   url.searchParams.set("limit", String(limit));
   url.searchParams.set("q", text);
 
@@ -1073,6 +1090,31 @@ export const createSpotifyService = (
       }),
     );
 
+  /** The first album in a search page that carries a usable Spotify id. */
+  const firstAlbum = (
+    connection: ServiceConnection,
+    text: string,
+    limit: number,
+  ): Effect.Effect<ReadonlyArray<AlbumRef>, ServiceError> =>
+    getJson(
+      connection.accessToken,
+      catalogSearchPath("album", text, limit),
+      AlbumSearch,
+      { priority: "bulk" },
+    ).pipe(
+      Effect.map((result) => {
+        const albums: AlbumRef[] = [];
+
+        for (const album of result.albums?.items ?? []) {
+          const ref = albumRef(album);
+
+          if (ref !== null) albums.push(ref);
+        }
+
+        return albums;
+      }),
+    );
+
   const catalog: Catalog = {
     supportsIsrc: true,
     byIsrc: (connection, isrc) =>
@@ -1101,6 +1143,63 @@ export const createSpotifyService = (
 
       return Stream.fromEffect(
         searchTracks(connection, text, limit),
+      );
+    },
+    albumByUpc: (connection, upc) => {
+      const value = upc.trim();
+
+      if (value === "") return Effect.succeed(Option.none<AlbumRef>());
+
+      return firstAlbum(connection, `upc:${value}`, 1).pipe(
+        Effect.map((albums) => Option.fromNullishOr(albums[0])),
+      );
+    },
+    albumSearch: (connection, query) => {
+      const title = query.title.trim();
+      const artist = query.artist.trim();
+
+      if (title === "") return Effect.succeed(Option.none<AlbumRef>());
+
+      // A field-filtered search is much narrower than free text; Spotify
+      // still ranks loosely, so the exact title is required below.
+      const text =
+        artist === ""
+          ? `album:${title}`
+          : `album:${title} artist:${artist}`;
+
+      return firstAlbum(connection, text, 5).pipe(
+        Effect.map((albums) => {
+          const wanted = normalise(title);
+          const exact = albums.find(
+            (album) => normalise(album.title) === wanted,
+          );
+
+          return Option.fromNullishOr(exact);
+        }),
+      );
+    },
+    artistSearch: (connection, name) => {
+      const value = name.trim();
+
+      if (value === "") return Effect.succeed(Option.none<ArtistRef>());
+
+      return getJson(
+        connection.accessToken,
+        catalogSearchPath("artist", value, 5),
+        ArtistSearch,
+        { priority: "bulk" },
+      ).pipe(
+        Effect.map((result) => {
+          const wanted = normalise(value);
+          const match = (result.artists?.items ?? [])
+            .map(artistRef)
+            .find(
+              (artist): artist is ArtistRef =>
+                artist !== null && normalise(artist.name) === wanted,
+            );
+
+          return Option.fromNullishOr(match);
+        }),
       );
     },
   };

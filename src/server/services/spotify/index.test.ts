@@ -1,7 +1,7 @@
 import { Effect, Option, Stream } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AcquireResult } from "../../limiter/bucket";
+import type { AcquireRequest, AcquireResult } from "../../limiter/bucket";
 import type {
   LimiterNamespace,
   LimiterStub,
@@ -35,6 +35,21 @@ const namespaceOf = (stub: LimiterStub): LimiterNamespace => ({
   get: () => stub,
 });
 
+const recordingLimiter = () => {
+  const requests: AcquireRequest[] = [];
+
+  return {
+    requests,
+    stub: limiter({
+      acquire: async (request) => {
+        requests.push(request);
+
+        return { kind: "granted", grantedAtMs: 0 };
+      },
+    }),
+  };
+};
+
 const noWaiting: UpstreamOptions = {
   maxAttempts: 1,
   sleep: () => Effect.void,
@@ -44,12 +59,15 @@ const noWaiting: UpstreamOptions = {
 
 let clock = 1_700_000_000_000;
 
-const service = (options: { upstream?: UpstreamOptions } = {}) =>
+const service = (
+  options: { upstream?: UpstreamOptions } = {},
+  stub: LimiterStub = limiter(),
+) =>
   createSpotifyService(
     {
       SPOTIFY_CLIENT_ID: "client-id",
       SPOTIFY_CLIENT_SECRET: "client-secret",
-      UPSTREAM_LIMITER: namespaceOf(limiter()),
+      UPSTREAM_LIMITER: namespaceOf(stub),
     },
     { now: () => clock, upstream: options.upstream ?? noWaiting },
   );
@@ -63,6 +81,17 @@ const library = () =>
 const writer = () => Option.getOrThrow(service().libraryWrite);
 
 const catalog = () => Option.getOrThrow(service().catalog);
+
+const albumByUpc = () =>
+  Option.getOrThrow(Option.fromNullishOr(catalog().albumByUpc));
+
+const albumSearch = () =>
+  Option.getOrThrow(Option.fromNullishOr(catalog().albumSearch));
+
+const artistSearch = (spotify = service()) =>
+  Option.getOrThrow(
+    Option.fromNullishOr(Option.getOrThrow(spotify.catalog).artistSearch),
+  );
 
 /** The one library-save route, recorded so a test can read its batches. */
 const libraryPut = (): Call[] =>
@@ -1256,6 +1285,91 @@ describe("catalog", () => {
     expect(calls[0]?.url.searchParams.get("limit")).toBe("10");
     expect(pages).toHaveLength(1);
     expect(pages[0]).toHaveLength(2);
+  });
+
+  it("looks an album up by UPC for a saved-albums transfer", async () => {
+    const calls = stubFetch([
+      {
+        path: "/v1/search",
+        handler: () =>
+          json({
+            albums: { items: [album(0)], limit: 1, offset: 0, total: 1 },
+          }),
+      },
+    ]);
+
+    const found = await run(albumByUpc()(connection(), "00602537867909"));
+
+    expect(calls[0]?.url.searchParams.get("type")).toBe("album");
+    expect(calls[0]?.url.searchParams.get("q")).toBe(
+      "upc:00602537867909",
+    );
+    expect(Option.getOrThrow(found)).toMatchObject({ id: "album-0" });
+  });
+
+  it("finds an album by its exact title and artist", async () => {
+    const calls = stubFetch([
+      {
+        path: "/v1/search",
+        handler: () =>
+          json({
+            albums: { items: [album(0), album(1)], limit: 5, offset: 0, total: 2 },
+          }),
+      },
+    ]);
+
+    const found = await run(
+      albumSearch()(connection(), {
+        title: "Demo Album 0",
+        artist: "Demo Artist 0",
+      }),
+    );
+
+    expect(calls[0]?.url.searchParams.get("q")).toBe(
+      "album:Demo Album 0 artist:Demo Artist 0",
+    );
+    expect(Option.getOrThrow(found)).toMatchObject({ id: "album-0" });
+  });
+
+  it("refuses a different album title rather than guessing", async () => {
+    stubFetch([
+      {
+        path: "/v1/search",
+        handler: () =>
+          json({
+            albums: { items: [album(1)], limit: 5, offset: 0, total: 1 },
+          }),
+      },
+    ]);
+
+    const found = await run(
+      albumSearch()(connection(), {
+        title: "Demo Album 0",
+        artist: "Demo Artist 0",
+      }),
+    );
+
+    expect(Option.isNone(found)).toBe(true);
+  });
+
+  it("finds a followed artist by its exact name", async () => {
+    const calls = stubFetch([
+      {
+        path: "/v1/search",
+        handler: () =>
+          json({
+            artists: { items: [artist(0)], limit: 5, offset: 0, total: 1 },
+          }),
+      },
+    ]);
+    const recording = recordingLimiter();
+    const found = await run(
+      artistSearch(service({}, recording.stub))(connection(), "Demo Artist 0"),
+    );
+
+    expect(calls[0]?.url.searchParams.get("type")).toBe("artist");
+    expect(Option.getOrThrow(found)).toMatchObject({ id: "artist-0" });
+    expect(recording.requests[0]?.priority).toBe("bulk");
   });
 
   it("caps a search at Spotify's February 2026 maximum of 10", async () => {

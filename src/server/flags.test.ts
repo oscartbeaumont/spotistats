@@ -35,6 +35,7 @@ import { Spotify } from "./spotify";
 import { Tracking } from "./tracking";
 import { UserStores } from "./userStore/client";
 import type { UserStore } from "./userStore/UserStore";
+import { TransferGroupTestLive } from "./handlers/testTransferGroup";
 
 /** These tests never call stats; the stub exists only to complete the layer. */
 const userStores = Layer.succeed(UserStores, {
@@ -292,6 +293,7 @@ const handlerFor = (source: FlagsSource) => {
     Layer.provide(SessionGroupLive(source)),
     Layer.provide(MergeGroupLive({ TOKEN_ENCRYPTION_KEY: "test-merge-secret" })),
     Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: "http://spotistats.test" })),
+    Layer.provide(TransferGroupTestLive),
     Layer.provide(
       ImportGroupLive({ FLAGS_OVERRIDE: '{"feature-file-imports":false}' }),
     ),

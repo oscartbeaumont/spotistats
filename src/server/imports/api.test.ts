@@ -34,6 +34,7 @@ import { JobGroupLive } from "../jobs/api";
 import { JobHubs, type JobHubStub } from "../jobs/hub";
 import { JobsLive } from "../jobs/jobs";
 import { JobWorkflows, type JobWorkflowsShape } from "../jobs/workflows";
+import { TransferGroupTestLive } from "../handlers/testTransferGroup";
 
 const origin = "http://spotistats.test";
 const token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -180,6 +181,7 @@ const build = async (featureFileImports: boolean, lastfmEnabled = true) => {
       ConnectionsGroupLive({}, () => Effect.succeed("account-1")),
     ),
     Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: origin })),
+    Layer.provide(TransferGroupTestLive),
     Layer.provide(
       ImportGroupLive({
         FLAGS_OVERRIDE: JSON.stringify({

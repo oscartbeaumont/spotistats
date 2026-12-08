@@ -22,6 +22,7 @@ import { ConnectionsGroupLive } from "./handlers/connections";
 import { MergeGroupLive } from "./handlers/merge";
 import { ProfileGroupLive } from "./handlers/profiles";
 import { StatsGroupLive } from "./handlers/stats";
+import { TransferGroupLive } from "./handlers/transfers";
 import { ImportGroupLive } from "./imports/api";
 import { JobGroupLive } from "./jobs/api";
 import { JobHubsLive } from "./jobs/hub";
@@ -186,6 +187,7 @@ const AppLive = HttpApiBuilder.layer(Api).pipe(
   Layer.provideMerge(StatsGroupLive(requestAccount)),
   Layer.provideMerge(JobGroupLive(workerEnv)),
   Layer.provideMerge(ImportGroupLive(workerEnv)),
+  Layer.provideMerge(TransferGroupLive(workerEnv)),
   Layer.provideMerge(ServicesLive),
   // The DO namespaces are typed by `env.ts`, not the generated bindings.
   Layer.provideMerge(UserStoresLive),

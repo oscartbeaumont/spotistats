@@ -31,6 +31,7 @@ import { Spotify, type SpotifyProfile } from "./spotify";
 import { Tracking } from "./tracking";
 import { UserStores } from "./userStore/client";
 import type { UserStore } from "./userStore/UserStore";
+import { TransferGroupTestLive } from "./handlers/testTransferGroup";
 
 /** These tests never call stats; the stub exists only to complete the layer. */
 const userStores = Layer.succeed(UserStores, {
@@ -147,6 +148,7 @@ const ApiLayer = HttpApiBuilder.layer(Api).pipe(
   Layer.provide(SessionGroupLive({})),
   Layer.provide(MergeGroupLive({ TOKEN_ENCRYPTION_KEY: "test-merge-secret" })),
   Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: "http://spotistats.test" })),
+  Layer.provide(TransferGroupTestLive),
   // File imports are off in these tests; the group only completes the Api.
   Layer.provide(
     ImportGroupLive({ FLAGS_OVERRIDE: '{"feature-file-imports":false}' }),

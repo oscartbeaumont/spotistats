@@ -20,6 +20,7 @@ import { ConnectionsGroupLive } from "./connections";
 import { MergeGroupLive } from "./merge";
 import { ProfileGroupLive } from "./profiles";
 import { StatsGroupLive } from "./stats";
+import { TransferGroupTestLive } from "./testTransferGroup";
 import { ImportGroupLive } from "../imports/api";
 import { JobGroupLive } from "../jobs/api";
 import { JobHubs, type JobHubStub } from "../jobs/hub";
@@ -119,6 +120,7 @@ const build = async () => {
     Layer.provide(ConfigGroupLive({})),
     Layer.provide(SessionGroupLive({})),
     Layer.provide(MergeGroupLive({ TOKEN_ENCRYPTION_KEY: secret })),
+    Layer.provide(TransferGroupTestLive),
     Layer.provide(
       StatsGroupLive(() => Effect.succeed("account-1")).pipe(
         Layer.provide(

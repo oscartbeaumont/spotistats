@@ -12,6 +12,7 @@ import { UpstreamError } from "./errors";
 import { ImportGroup } from "./imports";
 import { JobGroup } from "./jobs";
 import { ServiceId } from "./services";
+import { TransferGroup } from "./transfers";
 
 export { ServiceId } from "./services";
 
@@ -869,6 +870,7 @@ export const Api = HttpApi.make("spotistats")
   .add(StatsGroup)
   .add(ConnectionsGroup)
   .add(JobGroup)
-  .add(ImportGroup);
+  .add(ImportGroup)
+  .add(TransferGroup);
 
 export type Api = typeof Api;

@@ -87,6 +87,9 @@ const writer = (stub: LimiterStub = limiter()) =>
 
 const catalog = () => Option.getOrThrow(service().catalog);
 
+const artistSearch = () =>
+  Option.getOrThrow(Option.fromNullishOr(catalog().artistSearch));
+
 interface Call {
   readonly url: URL;
   readonly request: Request;
@@ -981,6 +984,53 @@ describe("catalog", () => {
     expect(calls[0]?.url.searchParams.get("maxResults")).toBe("50");
     // An empty result needs no duration lookup.
     expect(calls).toHaveLength(1);
+  });
+
+  it("finds a followed artist by its exact channel name", async () => {
+    const calls = stubFetch([
+      {
+        path: "/youtube/v3/search",
+        handler: () =>
+          json({
+            items: [
+              {
+                id: { kind: "youtube#channel", channelId: "channel-1" },
+                snippet: { title: "Demo Artist" },
+              },
+            ],
+          }),
+      },
+    ]);
+
+    const found = await run(artistSearch()(connection(), "Demo Artist"));
+
+    expect(calls[0]?.url.searchParams.get("type")).toBe("channel");
+    expect(Option.getOrThrow(found)).toMatchObject({
+      service: "youtube-music",
+      id: "channel-1",
+      name: "Demo Artist",
+    });
+  });
+
+  it("refuses a channel whose name differs from the requested artist", async () => {
+    stubFetch([
+      {
+        path: "/youtube/v3/search",
+        handler: () =>
+          json({
+            items: [
+              {
+                id: { kind: "youtube#channel", channelId: "channel-1" },
+                snippet: { title: "Someone Else" },
+              },
+            ],
+          }),
+      },
+    ]);
+
+    const found = await run(artistSearch()(connection(), "Demo Artist"));
+
+    expect(Option.isNone(found)).toBe(true);
   });
 
   it("searches nothing for an empty query", async () => {

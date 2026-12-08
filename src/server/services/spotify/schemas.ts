@@ -237,3 +237,17 @@ export const TrackSearch = Schema.Struct({
 });
 
 export type TrackSearch = typeof TrackSearch.Type;
+
+/** A saved-albums transfer needs an album id; search answers in this shape. */
+export const AlbumSearch = Schema.Struct({
+  albums: Schema.optional(Schema.NullOr(paged(Album))),
+});
+
+export type AlbumSearch = typeof AlbumSearch.Type;
+
+/** A followed-artists transfer needs an artist id; search answers in this shape. */
+export const ArtistSearch = Schema.Struct({
+  artists: Schema.optional(Schema.NullOr(paged(Artist))),
+});
+
+export type ArtistSearch = typeof ArtistSearch.Type;

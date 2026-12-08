@@ -195,6 +195,9 @@ const responses = (
 const collect = <A, E>(stream: Stream.Stream<A, E>): Promise<ReadonlyArray<A>> =>
   Effect.runPromise(Stream.runCollect(stream));
 
+const run = <A, E>(effect: Effect.Effect<A, E>): Promise<A> =>
+  Effect.runPromise(effect);
+
 /** The fields of a declared failure this suite inspects. */
 interface Failure {
   readonly _tag?: string;
@@ -218,6 +221,12 @@ const reader = (): LibraryReader => Option.getOrThrow(service().libraryRead);
 const writer = (): LibraryWriter => Option.getOrThrow(service().libraryWrite);
 
 const catalog = () => Option.getOrThrow(service().catalog);
+
+const albumSearch = () =>
+  Option.getOrThrow(Option.fromNullishOr(catalog().albumSearch));
+
+const artistSearch = () =>
+  Option.getOrThrow(Option.fromNullishOr(catalog().artistSearch));
 
 const trackRef = (id: string): TrackRef => ({
   service: "soundcloud",
@@ -785,6 +794,74 @@ describe("catalog", () => {
     const pages = await collect(catalog().search(connection, { text: "  " }));
 
     expect(pages).toEqual([]);
+  });
+
+  it("finds a followed artist by username", async () => {
+    const { calls } = responses([
+      Response.json(
+        page([
+          {
+            urn: "soundcloud:users:1",
+            username: "M83",
+            full_name: "M83",
+            avatar_url: null,
+            permalink_url: "https://soundcloud.com/m83",
+          },
+        ]),
+      ),
+    ]);
+
+    const found = await run(artistSearch()(connection, "M83"));
+
+    expect(calls[0]?.url.pathname).toBe("/users");
+    expect(calls[0]?.url.searchParams.get("q")).toBe("M83");
+    expect(Option.getOrThrow(found)).toMatchObject({
+      service: "soundcloud",
+      id: "soundcloud:users:1",
+      name: "M83",
+    });
+  });
+
+  it("finds a saved album by its exact title", async () => {
+    const { calls } = responses([
+      Response.json(
+        page([
+          playlist({
+            urn: "soundcloud:playlists:album",
+            title: "Hurry Up, We're Dreaming",
+            playlist_type: "album",
+            ean: "00602527876482",
+          }),
+        ]),
+      ),
+    ]);
+
+    const found = await run(
+      albumSearch()(connection, {
+        title: "Hurry Up, We're Dreaming",
+        artist: "M83",
+      }),
+    );
+
+    expect(calls[0]?.url.pathname).toBe("/playlists");
+    expect(Option.getOrThrow(found)).toMatchObject({
+      id: "soundcloud:playlists:album",
+      upc: "00602527876482",
+    });
+  });
+
+  it("does not treat a playlist as an album", async () => {
+    responses([
+      Response.json(
+        page([playlist({ title: "Night Drive", playlist_type: "playlist" })]),
+      ),
+    ]);
+
+    const found = await run(
+      albumSearch()(connection, { title: "Night Drive", artist: "Ada" }),
+    );
+
+    expect(Option.isNone(found)).toBe(true);
   });
 
   it("declares that ISRC lookup is not meaningful", async () => {

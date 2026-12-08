@@ -8,6 +8,8 @@ import {
 } from "../../limiter/client";
 import { youtubeCost } from "../../limiter/config";
 import { nextPacificMidnightMs } from "../../limiter/pacific";
+import { normalise } from "~/lib/matching";
+
 import { defineMusicService } from "../capabilities";
 import {
   ServiceNotSupported,
@@ -1046,6 +1048,50 @@ export const createYouTubeMusicService = (
       const limit = Math.min(Math.max(query.limit ?? 5, 1), maxPageSize);
 
       return Stream.fromEffect(searchTracks(connection, text, limit));
+    },
+    artistSearch: (connection, name) => {
+      const text = name.trim();
+
+      if (text === "") return Effect.succeed(Option.none<ArtistRef>());
+
+      return getJson(
+        connection.accessToken,
+        apiUrl("/search", {
+          part: "snippet",
+          type: "channel",
+          maxResults: "5",
+          q: text,
+        }),
+        SearchList,
+        {
+          cost: youtubeCost("search.list"),
+          priority: "bulk",
+          scopes: [readScope],
+        },
+      ).pipe(
+        Effect.map((page) => {
+          const wanted = normalise(text);
+          const found = (page.items ?? []).flatMap((result) => {
+            const id = result.id?.channelId ?? null;
+            const title = snippetText(result.snippet?.title);
+
+            if (id === null || id === "" || title === null) return [];
+            if (normalise(title) !== wanted) return [];
+
+            const artist: ArtistRef = {
+              service: "youtube-music",
+              id,
+              name: title,
+              imageUrl: thumbnailUrl(result.snippet?.thumbnails),
+              url: `https://www.youtube.com/channel/${id}`,
+            };
+
+            return [artist];
+          });
+
+          return Option.fromNullishOr(found[0]);
+        }),
+      );
     },
   };
 

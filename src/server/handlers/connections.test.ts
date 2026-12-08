@@ -26,6 +26,7 @@ import { Tracking } from "../tracking";
 import { UserStores } from "../userStore/client";
 import type { UserStore } from "../userStore/UserStore";
 import { ConnectionsGroupLive } from "./connections";
+import { TransferGroupTestLive } from "./testTransferGroup";
 
 const origin = "http://spotistats.test";
 
@@ -86,6 +87,7 @@ const handlerFor = (options: {
     Layer.provide(SessionGroupLive({})),
     Layer.provide(MergeGroupLive({ TOKEN_ENCRYPTION_KEY: "test-merge-secret" })),
     Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: origin })),
+    Layer.provide(TransferGroupTestLive),
     Layer.provide(
       ImportGroupLive({ FLAGS_OVERRIDE: '{"feature-file-imports":false}' }),
     ),

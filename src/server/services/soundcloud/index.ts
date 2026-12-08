@@ -1,6 +1,8 @@
 import { Effect, Option, Stream } from "effect";
 import type { Schema } from "effect";
 
+import { normalise } from "~/lib/matching";
+
 import type { Priority } from "../../limiter/bucket";
 import {
   Upstream,
@@ -792,6 +794,62 @@ export const createSoundCloudService = (
             }),
           ),
         ),
+      );
+    },
+    albumSearch: (connection, query) => {
+      const title = query.title.trim();
+
+      if (title === "") return Effect.succeed(Option.none<AlbumRef>());
+
+      const url = new URL(`${apiBase}/playlists`);
+
+      url.searchParams.set("q", `${query.artist} ${title}`.trim());
+      url.searchParams.set("limit", "10");
+      url.searchParams.set("linked_partitioning", "true");
+
+      return getJson(connection.accessToken, url.toString(), Playlists, {
+        priority: "bulk",
+      }).pipe(
+        Effect.map((page) => {
+          const wanted = normalise(title);
+          const found = page.collection
+            .filter(
+              (playlist) =>
+                playlist.playlist_type === "album" &&
+                normalise(nonEmpty(playlist.title) ?? "") === wanted,
+            )
+            .map(albumRef)
+            .find((album): album is AlbumRef => album !== null);
+
+          return Option.fromNullishOr(found);
+        }),
+      );
+    },
+    artistSearch: (connection, name) => {
+      const text = name.trim();
+
+      if (text === "") return Effect.succeed(Option.none<ArtistRef>());
+
+      const url = new URL(`${apiBase}/users`);
+
+      url.searchParams.set("q", text);
+      url.searchParams.set("limit", "10");
+      url.searchParams.set("linked_partitioning", "true");
+
+      return getJson(connection.accessToken, url.toString(), Followings, {
+        priority: "bulk",
+      }).pipe(
+        Effect.map((page) => {
+          const wanted = normalise(text);
+          const found = page.collection
+            .map(artistRef)
+            .find(
+              (artist): artist is ArtistRef =>
+                artist !== null && normalise(artist.name) === wanted,
+            );
+
+          return Option.fromNullishOr(found);
+        }),
       );
     },
   };

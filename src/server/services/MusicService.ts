@@ -247,6 +247,35 @@ export interface Catalog {
     connection: ServiceConnection,
     query: CatalogQuery,
   ) => Stream.Stream<Page<TrackRef>, ServiceError>;
+
+  /**
+   * Album lookup for a saved-albums transfer.
+   *
+   * Albums are not tracks, so the track matcher cannot help: a transfer needs
+   * the target's own album id before `saveAlbums` can write it. Both methods
+   * are optional because a service without album search (Last.fm, YouTube)
+   * genuinely cannot receive saved albums; the transfer rejects that category
+   * instead of writing the source's ids into the target.
+   */
+  readonly albumByUpc?: (
+    connection: ServiceConnection,
+    upc: string,
+  ) => Effect.Effect<Option.Option<AlbumRef>, ServiceError>;
+  readonly albumSearch?: (
+    connection: ServiceConnection,
+    query: { readonly title: string; readonly artist: string },
+  ) => Effect.Effect<Option.Option<AlbumRef>, ServiceError>;
+
+  /**
+   * Artist lookup for a followed-artists transfer, by display name.
+   *
+   * Like albums, a followed artist must be written with the target's own id;
+   * `followArtists` cannot accept another service's id.
+   */
+  readonly artistSearch?: (
+    connection: ServiceConnection,
+    name: string,
+  ) => Effect.Effect<Option.Option<ArtistRef>, ServiceError>;
 }
 
 /**
