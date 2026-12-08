@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 import {
   assertNoHorizontalOverflow,
+  json,
   setFontScale,
   signIn,
 } from "./fixtures.ts";
@@ -134,12 +135,6 @@ const nowPlaying = {
   durationMs: 228_000,
   isPlaying: true,
 };
-
-const json = (body: unknown) => ({
-  status: 200,
-  contentType: "application/json",
-  body: JSON.stringify(body),
-});
 
 async function installRoutes(page: any) {
   await page.route("**/api/stats/insights**", async (route: any) => {

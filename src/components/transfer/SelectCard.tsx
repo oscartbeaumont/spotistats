@@ -60,7 +60,9 @@ export function SelectCard(props: {
   const header = (
     <>
       {props.icon}
-      <span class="min-w-0 flex-1">
+      {/* The floor lets the status pill wrap below the name rather than
+          squeezing it at 200% text. */}
+      <span class="min-w-[8rem] flex-1">
         <span id={titleId()} class="block text-body font-semibold text-ink">
           {props.title}
         </span>
@@ -94,11 +96,15 @@ export function SelectCard(props: {
 
       <Show
         when={props.disabled !== true}
-        fallback={<div class="flex items-start gap-4 p-4 md:p-[18px]">{header}</div>}
+        fallback={
+          <div class="flex flex-wrap items-start gap-4 p-4 md:p-[18px]">
+            {header}
+          </div>
+        }
       >
         <label
           for={radioId()}
-          class="flex cursor-pointer items-start gap-4 rounded-t-tile p-4 md:p-[18px]"
+          class="flex cursor-pointer flex-wrap items-start gap-4 rounded-t-tile p-4 md:p-[18px]"
         >
           {header}
         </label>

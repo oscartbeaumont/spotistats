@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 
 import {
   assertNoHorizontalOverflow,
+  installConfig,
+  json,
   setFontScale,
   signIn,
 } from "./fixtures.ts";
@@ -14,36 +16,6 @@ import {
  * below stand in for the two the server would find. Everything else is the real
  * Worker and the real SSR pages.
  */
-
-const capabilities = {
-  signIn: true,
-  history: { api: "exact", backfill: false, fileImport: true },
-  nowPlaying: true,
-  topLists: "full",
-  library: {
-    playlists: "readwrite",
-    likedTracks: "readwrite",
-    savedAlbums: "readwrite",
-    followedArtists: "readwrite",
-  },
-  catalog: { isrc: true, search: true },
-  writeBatch: "batch",
-} as const;
-
-const config = {
-  services: {
-    spotify: { enabled: true, capabilities },
-    "apple-music": { enabled: true, capabilities },
-    "youtube-music": { enabled: true, capabilities },
-    lastfm: { enabled: true, capabilities },
-    soundcloud: { enabled: false, capabilities },
-  },
-  features: {
-    "feature-transfers": true,
-    "feature-public-profiles": true,
-    "feature-file-imports": true,
-  },
-} as const;
 
 const now = Date.UTC(2026, 11, 8, 12);
 
@@ -84,16 +56,20 @@ const job = {
   finishedAt: null,
 } as const;
 
-const json = (body: unknown, status = 200) => ({
-  status,
-  contentType: "application/json",
-  body: JSON.stringify(body),
-});
-
+/** Every service but SoundCloud is live for these screens. */
 const stubConfig = (page: any) =>
-  page.route("**/api/config", (route: any) =>
-    route.fulfill(json(config)),
-  );
+  installConfig(page, {
+    services: {
+      "apple-music": { enabled: true },
+      "youtube-music": { enabled: true },
+      lastfm: { enabled: true },
+      soundcloud: { enabled: false },
+    },
+    features: {
+      "feature-transfers": true,
+      "feature-public-profiles": true,
+    },
+  });
 
 export default {
   title: "QA: sign-in, OAuth errors and the merge confirmation",

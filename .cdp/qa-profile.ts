@@ -327,23 +327,56 @@ export default {
       },
     },
     {
+      name: "a renamed profile redirects its old name permanently",
+      note: "A name held by the old address answers 301 to the new one, so a shared link keeps working for 30 days.",
+      run: async (page: any) => {
+        const before = await signIn(page, {
+          displayName: "Rename Person",
+          publicProfile: `t39r${Date.now().toString(36).slice(-5)}`,
+        });
+
+        assert.ok(before !== null);
+
+        const after = `${before}b`;
+        const renamed = await page.evaluate(async (name: string) => {
+          const response = await fetch("/api/profile/username", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ username: name }),
+          });
+
+          return { status: response.status, body: await response.json() };
+        }, after);
+
+        assert.equal(renamed.status, 200);
+
+        // Anonymous, so the redirect cannot be the owner's own view.
+        await page.context().clearCookies();
+
+        const moved = await page.request.get(
+          new URL(`/@${before}`, page.url()).href,
+          { maxRedirects: 0 },
+        );
+
+        assert.equal(moved.status(), 301);
+        assert.equal(moved.headers()["location"], `/@${after}`);
+
+        // The new address is the live page.
+        const live = await responseOf(page, `/@${after}`);
+        assert.equal(live.status, 200);
+        assert.match(live.body, new RegExp(`@${after}`));
+      },
+    },
+    {
       name: "a private profile and an unknown name are the same 404",
       run: async (page: any) => {
-        const created = await fetch(new URL("/__dev/session", page.url()), {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            displayName: "Private Person",
-            publicProfile: "private_qa",
-            profilePublic: false,
-          }),
+        const privateName = await signIn(page, {
+          displayName: "Private Person",
+          publicProfile: "private_qa",
+          profilePublic: false,
         });
-        const body = (await created.json()) as {
-          profile?: { username?: string } | null;
-        };
-        const privateName = body.profile?.username;
 
-        assert.ok(privateName !== undefined && privateName !== null);
+        assert.ok(privateName !== null);
 
         // Anonymous from here: the comparison must not see the owner's header.
         await page.context().clearCookies();

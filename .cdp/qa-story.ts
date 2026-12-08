@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 import {
   assertNoHorizontalOverflow,
+  json,
   setFontScale,
   signIn,
 } from "./fixtures.ts";
@@ -89,12 +90,6 @@ const insights = {
     trend: Array.from({ length: 30 }, () => 50),
   },
 };
-
-const json = (body: unknown) => ({
-  status: 200,
-  contentType: "application/json",
-  body: JSON.stringify(body),
-});
 
 const slideLabel = async (page: any): Promise<string> =>
   (await page.locator('article[aria-roledescription="slide"]').getAttribute("aria-label")) ??

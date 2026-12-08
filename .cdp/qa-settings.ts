@@ -3,8 +3,11 @@ import { readFile } from "node:fs/promises";
 
 import {
   assertNoHorizontalOverflow,
+  installConfig,
+  json,
   setFontScale,
   signIn,
+  writeOnlyCapabilities,
 } from "./fixtures.ts";
 
 /**
@@ -21,43 +24,6 @@ const now = Date.UTC(2026, 11, 8, 12);
 
 /** The run's own clock, so "2 minutes ago" stays two minutes while it runs. */
 const startedAt = Date.now();
-
-const capabilities = {
-  signIn: true,
-  history: { api: "exact", backfill: false, fileImport: true },
-  nowPlaying: true,
-  topLists: "full",
-  library: {
-    playlists: "readwrite",
-    likedTracks: "readwrite",
-    savedAlbums: "readwrite",
-    followedArtists: "readwrite",
-  },
-  catalog: { isrc: true, search: true },
-  writeBatch: "batch",
-} as const;
-
-const writeOnly = {
-  ...capabilities,
-  history: { api: "none", backfill: false, fileImport: true },
-  nowPlaying: false,
-  topLists: "none",
-} as const;
-
-const config = {
-  services: {
-    spotify: { enabled: true, capabilities },
-    "apple-music": { enabled: true, capabilities },
-    "youtube-music": { enabled: true, capabilities: writeOnly },
-    lastfm: { enabled: true, capabilities },
-    soundcloud: { enabled: false, capabilities: writeOnly },
-  },
-  features: {
-    "feature-transfers": true,
-    "feature-public-profiles": true,
-    "feature-file-imports": true,
-  },
-} as const;
 
 const insights = {
   generatedAt: now,
@@ -178,16 +144,21 @@ interface Write {
 const writes: Write[] = [];
 const insightRanges: string[] = [];
 
-const json = (body: unknown, status = 200) => ({
-  status,
-  contentType: "application/json",
-  body: JSON.stringify(body),
-});
-
 const detail = (url: URL) => url.pathname.split("/").filter(Boolean).slice(-1)[0] ?? "";
 
 async function stubSettings(page: any) {
-  await page.route(/\/api\/config$/, (route: any) => route.fulfill(json(config)));
+  await installConfig(page, {
+    services: {
+      "apple-music": { enabled: true },
+      "youtube-music": { enabled: true, capabilities: writeOnlyCapabilities },
+      lastfm: { enabled: true },
+      soundcloud: { enabled: false, capabilities: writeOnlyCapabilities },
+    },
+    features: {
+      "feature-transfers": true,
+      "feature-public-profiles": true,
+    },
+  });
 
   await page.route(/\/api\/profile$/, async (route: any) => {
     const request = route.request();
@@ -588,6 +559,54 @@ export default {
       },
     },
     {
+      name: "keeping the plays is the other disconnect outcome",
+      run: async (page: any) => {
+        const card = page.locator("li").filter({
+          has: page.getByRole("heading", { name: "Last.fm", exact: true }),
+        });
+
+        await card.getByRole("button", { name: "Disconnect" }).click();
+
+        const dialog = page.getByRole("dialog", { name: "Disconnect Last.fm?" });
+
+        await dialog.waitFor();
+        assert.equal(
+          await dialog
+            .getByRole("radio", { name: /Keep history from Last.fm/ })
+            .isChecked(),
+          true,
+          "keeping history is still the default",
+        );
+        assert.match(
+          await dialog.innerText(),
+          /220 plays stay in your[\s\S]*account/,
+        );
+
+        const removed = page.waitForRequest(
+          (request: any) =>
+            request.url().includes("/api/connections/connection-lastfm") &&
+            request.method() === "DELETE",
+        );
+
+        await dialog.getByRole("button", { name: "Disconnect Last.fm" }).click();
+        const request = await removed;
+
+        assert.match(request.url(), /deleteHistory=false/);
+        await page.getByText("Last.fm disconnected").waitFor();
+        await page.getByText("Your plays were kept.").waitFor();
+        assert.equal(
+          await page
+            .locator("li")
+            .filter({
+              has: page.getByRole("heading", { name: "Last.fm", exact: true }),
+            })
+            .count(),
+          0,
+          "the connected Last.fm card is gone",
+        );
+      },
+    },
+    {
       name: "refuses to disconnect the last service and says why",
       run: async (page: any) => {
         connectionsState = [spotify];
@@ -757,14 +776,9 @@ export default {
       note: "A later config stub turns the feature off; the dev server's own override has it on.",
       run: async (page: any) => {
         await page.setViewportSize({ width: 390, height: 844 });
-        await page.route(/\/api\/config$/, (route: any) =>
-          route.fulfill(
-            json({
-              ...config,
-              features: { ...config.features, "feature-public-profiles": false },
-            }),
-          ),
-        );
+        await installConfig(page, {
+          features: { "feature-public-profiles": false },
+        });
         await signIn(page, { services: ["spotify"], at: "/settings/profile" });
 
         await page.getByLabel("Display name").waitFor();

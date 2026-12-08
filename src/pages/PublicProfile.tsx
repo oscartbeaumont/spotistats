@@ -171,7 +171,9 @@ export default function PublicProfilePage() {
             />
 
             <header class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-              <div class="flex min-w-0 flex-1 items-center gap-3.5 md:gap-5">
+              {/* A 9rem floor makes the Share button drop below the name at
+                  200% text instead of squeezing it to one letter a line. */}
+              <div class="flex min-w-[9rem] flex-1 items-center gap-3.5 md:gap-5">
                 <ProfileAvatar
                   name={profile().displayName}
                   src={profile().avatarUrl}
@@ -211,9 +213,11 @@ export default function PublicProfilePage() {
               {profileUpdatedLabel(profile().updatedAt, Date.now())}.
             </p>
 
+            {/* Three across on a phone, fewer once the enlarged value no
+                longer fits: 6.5rem keeps three at 390 without clipping. */}
             <Show when={totals()}>
               {(current) => (
-                <div class="mt-4 grid grid-cols-3 gap-2 md:mt-6 md:gap-gap">
+                <div class="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,6.5rem),1fr))] gap-2 md:mt-6 md:gap-gap">
                   <Tile
                     tone="cobalt"
                     label="Listens"

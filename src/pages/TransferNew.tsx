@@ -573,7 +573,7 @@ export default function TransferNewPage() {
               <span class="max-md:sr-only">Back</span>
             </Button>
             <p class="hidden text-small text-mute sm:block">{stepNote()}</p>
-            <p class="truncate text-small text-mute sm:hidden">{mobileNote()}</p>
+            <p class="min-w-0 text-small text-mute sm:hidden">{mobileNote()}</p>
           </div>
 
           <Show

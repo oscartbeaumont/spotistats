@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   assertNoHorizontalOverflow,
   demoDisplayName,
+  json,
   setFontScale,
   signIn,
 } from "./fixtures.ts";
@@ -176,12 +177,6 @@ const nowPlaying = {
   durationMs: 228_000,
   isPlaying: true,
 };
-
-const json = (body: unknown, status = 200) => ({
-  status,
-  contentType: "application/json",
-  body: JSON.stringify(body),
-});
 
 /** Serves the fictional overview API; `variant` picks which answer a range gets. */
 async function installOverviewRoutes(

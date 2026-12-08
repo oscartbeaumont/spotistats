@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 
-import { assertNoHorizontalOverflow, setFontScale } from "./fixtures.ts";
+import {
+  assertNoHorizontalOverflow,
+  installConfig,
+  setFontScale,
+} from "./fixtures.ts";
 
 interface Config {
   readonly services: Record<string, { readonly enabled: boolean }>;
@@ -27,6 +31,9 @@ export default {
       name: "the hero renders the pitch, the live mosaic and the primary action",
       run: async (page: any) => {
         await page.context().clearCookies();
+        // Pin the documented pre-launch flags: Spotify live, the rest waiting.
+        // A dev run with every service enabled would offer the picker instead.
+        await installConfig(page);
         const response = await page.goto("/");
         assert.equal(response?.status(), 200);
 
@@ -72,6 +79,59 @@ export default {
           const first = page.getByRole("link", { name: /Sign in with/ }).first();
           assert.equal(await first.getAttribute("href"), "/signin");
         }
+      },
+    },
+    {
+      name: "several live services open the service picker instead of one button",
+      note: "With one service the hero links straight to sign-in; with more, it opens a picker that lists only the enabled services.",
+      run: async (page: any) => {
+        await installConfig(page, {
+          services: {
+            "apple-music": { enabled: true },
+            "youtube-music": { enabled: true },
+          },
+        });
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.goto("/");
+        await page
+          .getByRole("heading", { name: /Your listening, kept and explained/i })
+          .waitFor();
+
+        const start = page
+          .getByRole("button", { name: "Get started", exact: true })
+          .first();
+        await start.waitFor();
+        assert.equal(
+          await page.getByRole("link", { name: "Connect Spotify", exact: true }).count(),
+          0,
+          "more than one service chooses a service first",
+        );
+
+        await start.click();
+        const dialog = page.getByRole("dialog", { name: "Choose a service" });
+        await dialog.waitFor();
+        for (const service of ["Spotify", "Apple Music", "YouTube Music"]) {
+          await dialog.getByRole("button", { name: new RegExp(service) }).waitFor();
+        }
+        assert.equal(
+          await dialog.getByRole("button", { name: /Last\.fm/ }).count(),
+          0,
+          "a disabled service is never offered",
+        );
+      },
+    },
+    {
+      name: "the picker closes, and the documented flags return for the layout steps",
+      run: async (page: any) => {
+        await page.keyboard.press("Escape");
+
+        // Restore the documented pre-launch flags for the layout steps below.
+        await installConfig(page);
+        await page.goto("/");
+        await page
+          .getByRole("heading", { name: /Your listening, kept and explained/i })
+          .waitFor();
+        await page.getByRole("link", { name: "Connect Spotify" }).first().waitFor();
       },
     },
     {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 import {
   assertNoHorizontalOverflow,
+  json,
   setFontScale,
   signIn,
 } from "./fixtures.ts";
