@@ -47,7 +47,7 @@ Adding Apple Music, YouTube Music, Last.fm and SoundCloud, backups, transfers an
 | Usernames | 3 to 20 chars, `a-z 0-9 _ .`; reserved and impersonation names blocked; renames redirect for 30 days; names freed 30 days after account deletion. |
 | Share cards | One 1200x630 template: a site-wide default plus one per `/@username`, served with CDN cache headers and a version query string. |
 | Discover | **Removed** entirely. |
-| Logo | The Spotify-derived logo, favicon and OG image are removed; a new mark is designed in Pen (P0.1). |
+| Logo | **"Stats, then play" (option H)**: coral and butter bars leading into a cobalt play triangle on a paper tile. Assets in `design/logo/`, rules in DESIGN.md → Logo. The Spotify-derived logo, favicon and OG image are removed. |
 | Motion | CSS first; the View Transitions API for page changes; Motion (motion.dev) only where CSS can't do it. |
 | Costs | Workers Paid with Durable Objects, Workflows, R2 and WASM OG rendering is fine. |
 

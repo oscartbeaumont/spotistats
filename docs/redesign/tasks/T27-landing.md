@@ -9,6 +9,8 @@
 
 ## Notes
 
+- Nav and footer use `LogoLockup` (T25). The hero doesn't repeat the logo.
+
 - Build the hero mosaic from the real `Tile` and `NowPlayingCard` components with fixture numbers (not images).
 - Service pills read `/api/config`: enabled → *Available* (with a sign-in link), disabled → *Planned*.
 - The CTA "Connect Spotify" becomes "Get started" with a service picker if more than one service is enabled; with only Spotify enabled it stays "Connect Spotify".

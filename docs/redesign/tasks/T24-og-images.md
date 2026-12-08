@@ -4,7 +4,7 @@
 
 ## Files
 
-- `src/server/og/render.tsx`: the card as Satori JSX (plain objects or `@cf-wasm/og`'s JSX support), reproducing the reference: paper background, wordmark, display name and `@username`, colour tiles for listens/hours/streak, top 5 artists list
+- `src/server/og/render.tsx`: the card as Satori JSX (plain objects or `@cf-wasm/og`'s JSX support), reproducing the reference: paper background, wordmark, display name and `@username`, colour tiles for listens/hours/streak, top 5 artists list; the logo is `LogoLockup` geometry from `docs/redesign/design/logo/logo-glyph.svg` + live Schibsted wordmark (Satori renders SVG paths)
 - `src/server/og/fonts.ts`: load Schibsted Grotesk (400, 700) and JetBrains Mono (500) **TTF** files from bundled assets
 - routes: `GET /og.png`, `GET /@:username/og.png`, `GET /api/me/card.png`
 - `src/lib/seo.ts`: `siteImage` → `/og.png?v=<build hash>`; per-profile `og:image` with `?v=<summary_version>`

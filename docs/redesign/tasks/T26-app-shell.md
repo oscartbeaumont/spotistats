@@ -4,7 +4,7 @@
 
 ## Files
 
-- `src/layout/AppShell.tsx`: desktop top bar (wordmark, tabs Overview / Top music / Library, ⌘K placeholder button for later, Sources chip, avatar menu: Settings, Your profile, Sign out); mobile top bar + bottom tab bar (Overview, Top, Library, Settings) + mini Now playing bar
+- `src/layout/AppShell.tsx`: desktop top bar (wordmark, rendered with `LogoLockup` from T25: glyph on a white tile + live-text wordmark; tabs Overview / Top music / Library, ⌘K placeholder button for later, Sources chip, avatar menu: Settings, Your profile, Sign out); mobile top bar + bottom tab bar (Overview, Top, Library, Settings) + mini Now playing bar
 - `src/layout/PublicLayout.tsx`: for the landing, legal and public profile pages
 - `src/router.tsx`, `src/lib/routes.ts`: the new route table and the 301 redirects from ARCHITECTURE §13 (server-side redirects in the middleware so SEO keeps them)
 - `src/client/session.ts`: SSR-aware session (from `/api/session` and the server-rendered state); legacy `localStorage['auth']` cleanup + relogin notice flag

@@ -41,6 +41,31 @@ Text on colour tiles: white on cobalt, ink on coral, lilac and butter. These are
 
 Type scale (desktop / mobile): display 84/44 (landing), headline 58/34 (page sentence), h2 52/32, tile value 36/30, card title 15/15, body 15/15, small 13/13, mono data 12/12. Headlines use 700 with `letter-spacing: -0.035em`.
 
+## Logo
+
+**Mark: "Stats, then play"** (option H in the Pen file, board **P0.1 — Logo, final (H)**). Two rising bars, coral then butter, lead into a cobalt play triangle: your numbers building up to the next listen. Exported assets are in `design/logo/`; the board overview is `design/logo-board.png`.
+
+### Construction
+
+The glyph is drawn on a 100×100 grid:
+
+| Part | Position (x, y) | Size (w × h) | Fill |
+|---|---|---|---|
+| Bar 1 | 14, 52 | 12 × 22, fully rounded ends | coral `#FF6B4A` |
+| Bar 2 | 31, 38 | 12 × 36, fully rounded ends | butter `#FFE27A` |
+| Play | 50, 26 | 38 × 48, rounded-corner triangle (path in `logo-glyph.svg`) | cobalt `#2F4BFF` |
+
+The bottoms of both bars and the triangle sit on the same baseline (y = 74).
+
+### Usage
+
+- **Standalone (favicon, avatar fallback, app tile):** the glyph sits on a **paper** tile (`#F4F1EA`) with 22% corner radius, so it reads on light and dark browser tabs. At favicon sizes the glyph fills about 89% of the tile.
+- **Lockup:** a 52px tile (white tile on paper, paper tile on ink) + 14px gap + the wordmark "Spotistats" in Schibsted Grotesk 700, 38px, letter-spacing −1.4px. In the app, render the wordmark as **live text** next to an inline SVG glyph, not as an image, so it stays crisp and themable.
+- **One colour:** ink glyph on light backgrounds (`logo-glyph-mono.svg`), or a white glyph on an ink tile (`logo-lockup-mono.svg`). Use it for print, watermarks and places where colour isn't allowed.
+- **Minimum size:** 16px for the tiled glyph, 20px for the bare glyph, 120px wide for the lockup.
+- **Clear space:** at least half the tile width around a lockup.
+- **Don't:** recolour the parts, reorder the bars, put the bare (untiled) coloured glyph on cobalt or coral, add Spotify green, or draw the play triangle without its rounded corners.
+
 ## Grid
 
 - Desktop: 4 equal columns, 16px gaps, 32px page margins, content max 1376px.
@@ -82,7 +107,7 @@ Type scale (desktop / mobile): display 84/44 (landing), headline 58/34 (page sen
 | Share card | `og-card-user.png`, `og-card-site.png` | 1200x630. |
 | Story | `story-*.png` | Restyled with tiles; keep the existing story logic. |
 | Legal, 404 | `legal-*.png`, `404-*.png` | |
-| Logo | `logo/` | Favicon (ico + svg), 180 apple-touch, 192/512 manifest icons, maskable. |
+| Logo | `logo/`, `logo-board.png` | **Done.** See Logo above. |
 
 ## Motion
 
