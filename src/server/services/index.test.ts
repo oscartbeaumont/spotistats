@@ -28,6 +28,8 @@ const bindings = {
   LASTFM_SHARED_SECRET: "lastfm-secret",
   GOOGLE_CLIENT_ID: "google-client-id",
   GOOGLE_CLIENT_SECRET: "google-client-secret",
+  SOUNDCLOUD_CLIENT_ID: "soundcloud-client-id",
+  SOUNDCLOUD_CLIENT_SECRET: "soundcloud-client-secret",
   UPSTREAM_LIMITER: namespace,
 };
 
@@ -39,6 +41,7 @@ describe("musicServices", () => {
       "spotify",
       "lastfm",
       "youtube-music",
+      "soundcloud",
     ]);
   });
 
@@ -98,6 +101,26 @@ describe("musicServices", () => {
       },
       catalog: { isrc: false, search: true },
       writeBatch: "single",
+    });
+  });
+
+  it("registers SoundCloud as a library-only service", () => {
+    const services = musicServices(bindings);
+    const soundcloud = services.find((service) => service.id === "soundcloud");
+
+    expect(soundcloud?.capabilities).toMatchObject({
+      signIn: true,
+      history: { api: "none", backfill: false, fileImport: false },
+      nowPlaying: false,
+      topLists: "none",
+      library: {
+        playlists: "readwrite",
+        likedTracks: "readwrite",
+        savedAlbums: "readwrite",
+        followedArtists: "readwrite",
+      },
+      catalog: { isrc: false, search: true },
+      writeBatch: "whole-list",
     });
   });
 });
