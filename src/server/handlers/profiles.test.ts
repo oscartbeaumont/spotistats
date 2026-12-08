@@ -29,6 +29,7 @@ import { MergeGroupLive } from "./merge";
 import { ProfileGroupLive, type ProfileAccountResolver } from "./profiles";
 import { StatsGroupLive } from "./stats";
 import { TransferGroupTestLive } from "./testTransferGroup";
+import { BackupGroupTestLive } from "./testBackupGroup";
 
 const view: ProfileView = {
   username: "melody",
@@ -88,6 +89,7 @@ const handlerFor = (
     Layer.provide(ConnectionsGroupLive(source, resolveAccount)),
     Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: "http://spotistats.test" })),
     Layer.provide(TransferGroupTestLive),
+    Layer.provide(BackupGroupTestLive),
     Layer.provide(
       ImportGroupLive({ FLAGS_OVERRIDE: '{"feature-file-imports":false}' }),
     ),

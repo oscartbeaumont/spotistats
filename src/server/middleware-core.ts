@@ -64,6 +64,12 @@ export interface MiddlewareRoutes {
   appleHandler(request: Request): Promise<Response>;
   apiHandler(request: Request): Promise<Response>;
   /**
+   * The backup upload and download (T21). They carry a multipart body and an
+   * R2 object stream, neither of which fits the JSON API, so they are checked
+   * before the `HttpApi` sees the path. Returns null for every other request.
+   */
+  handleBackupRoute?(request: Request): Promise<Response | null>;
+  /**
    * The share cards (`/og.png`, `/@name/og.png`, `/api/me/card.png`). They
    * are owned here rather than by the page render or the `HttpApi`, because
    * they answer with a PNG and their own long-lived cache headers.
@@ -415,6 +421,18 @@ export function createMiddleware(
     }
 
     if (pathname.startsWith("/api/")) {
+      const backup = (await routes.handleBackupRoute?.(request)) ?? null;
+
+      if (backup !== null) {
+        // The handler owns the policy: a download is never cached, and the
+        // upload answer is a short-lived receipt rather than a listable object.
+        if (!backup.headers.has("cache-control")) {
+          setHeader(backup, "Cache-Control", "no-store");
+        }
+
+        return withSecurityHeaders(backup);
+      }
+
       const live = await routes.handleJobLive(request);
 
       if (live !== null) {

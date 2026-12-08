@@ -36,6 +36,7 @@ import { JobsLive } from "../jobs/jobs";
 import { JobWorkflows, type JobWorkflowsShape } from "../jobs/workflows";
 import type { TrackRef } from "../services/model";
 import { TransferGroupLive } from "./transfers";
+import { BackupGroupTestLive } from "./testBackupGroup";
 
 const origin = "http://spotistats.test";
 const token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -314,6 +315,7 @@ beforeEach(async () => {
     ),
     Layer.provide(ImportGroupLive({ FLAGS_OVERRIDE: flags() })),
     Layer.provide(TransferGroupLive(env)),
+    Layer.provide(BackupGroupTestLive),
     Layer.provide(
       Layer.mergeAll(
         Layer.mock(ProfileService, {}),

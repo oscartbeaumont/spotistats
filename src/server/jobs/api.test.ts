@@ -33,6 +33,7 @@ import { JobHubs, type JobHubStub } from "./hub";
 import { JobsLive } from "./jobs";
 import { JobWorkflows, type JobWorkflowsShape } from "./workflows";
 import { TransferGroupTestLive } from "../handlers/testTransferGroup";
+import { BackupGroupTestLive } from "../handlers/testBackupGroup";
 
 const origin = "http://spotistats.test";
 const token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -131,6 +132,7 @@ beforeEach(async () => {
     ),
     Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: origin })),
     Layer.provide(TransferGroupTestLive),
+    Layer.provide(BackupGroupTestLive),
     Layer.provide(
       ImportGroupLive({ FLAGS_OVERRIDE: '{"feature-file-imports":false}' }),
     ),

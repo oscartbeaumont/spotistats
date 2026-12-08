@@ -3,6 +3,7 @@ import { Effect } from "effect";
 
 import { createAdminHandler } from "./admin";
 import { createAuthHandler } from "./auth/routes";
+import { createBackupRoutes } from "./backups/routes";
 import { createAppleHandler } from "./handlers/apple";
 import { createDevSessionHandler } from "./devSession";
 import type { Env } from "./env";
@@ -42,6 +43,9 @@ import { musicServices } from "./services";
 // oxlint-disable-next-line quality/no-chained-type-assertions -- generated bindings lose the DO classes
 const workerEnv = env as unknown as Env;
 
+/** The backup upload and download share the session layer the API uses. */
+const backupRoutes = createBackupRoutes(workerEnv);
+
 const authHandler = (request: Request) =>
   createAuthHandler({
     db: env.DB,
@@ -62,6 +66,8 @@ export default createMiddleware(
         ),
       ),
     handleJobLive,
+    handleBackupRoute: async (request) =>
+      (await backupRoutes.upload(request)) ?? (await backupRoutes.download(request)),
     authHandler,
     adminHandler: createAdminHandler({
       db: env.DB,

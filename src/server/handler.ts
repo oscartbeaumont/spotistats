@@ -17,6 +17,7 @@ import { Sessions } from "./db/sessions";
 import { Usernames } from "./db/usernames";
 import { CloudflareEnvLive, type Env } from "./env";
 import { Flags } from "./flags";
+import { BackupGroupLive } from "./handlers/backups";
 import { ConfigGroupLive } from "./handlers/config";
 import { ConnectionsGroupLive } from "./handlers/connections";
 import { MergeGroupLive } from "./handlers/merge";
@@ -188,6 +189,7 @@ const AppLive = HttpApiBuilder.layer(Api).pipe(
   Layer.provideMerge(JobGroupLive(workerEnv)),
   Layer.provideMerge(ImportGroupLive(workerEnv)),
   Layer.provideMerge(TransferGroupLive(workerEnv)),
+  Layer.provideMerge(BackupGroupLive(workerEnv)),
   Layer.provideMerge(ServicesLive),
   // The DO namespaces are typed by `env.ts`, not the generated bindings.
   Layer.provideMerge(UserStoresLive),
