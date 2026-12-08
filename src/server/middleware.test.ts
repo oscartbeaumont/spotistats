@@ -11,13 +11,25 @@ const apiHandler = vi.fn(async () => new Response("{}", { status: 200 }));
 
 const proxyPostHog = vi.fn(async () => new Response("posthog"));
 
-const middleware = createMiddleware({
-  statsLogin,
-  statsCallback,
-  apiHandler,
-  isPostHogPath: () => false,
-  proxyPostHog,
-});
+const productionOrigin = "https://spotistats.otbeaumont.me";
+
+/** A middleware instance; production unless a test says otherwise. */
+const makeMiddleware = (
+  options: { publicOrigin?: string; isDevelopment?: boolean } = {},
+) =>
+  createMiddleware({
+    statsLogin,
+    statsCallback,
+    apiHandler,
+    isPostHogPath: () => false,
+    proxyPostHog,
+    publicOrigin: options.publicOrigin ?? productionOrigin,
+    isDevelopment: options.isDevelopment ?? false,
+  });
+
+const middleware = makeMiddleware();
+
+beforeEach(() => vi.clearAllMocks());
 
 /** A middleware with the one var it reads from the Worker environment. */
 const withMaintenance = (mode: string) =>
@@ -28,6 +40,8 @@ const withMaintenance = (mode: string) =>
       apiHandler,
       isPostHogPath: () => false,
       proxyPostHog,
+      publicOrigin: productionOrigin,
+      isDevelopment: false,
     },
     { maintenanceMode: () => mode },
   );
@@ -41,6 +55,8 @@ const withAnnouncement = (announcement: string | undefined) =>
       apiHandler,
       isPostHogPath: () => false,
       proxyPostHog,
+      publicOrigin: productionOrigin,
+      isDevelopment: false,
     },
     { announcement: () => announcement },
   );
@@ -53,39 +69,187 @@ const html = (status = 200) =>
     headers: { "content-type": "text/html; charset=utf-8" },
   });
 
+const callOn = (
+  instance: ReturnType<typeof createMiddleware>,
+  path: string,
+  options: {
+    method?: string;
+    origin?: string;
+    next?: () => Promise<Response>;
+    /** Headers the platform would put on the request, such as the client IP. */
+    headers?: Record<string, string>;
+  } = {},
+) => {
+  const next = vi.fn(options.next ?? (async () => html()));
+  const headers = new Headers(options.headers);
+
+  if (options.origin !== undefined) headers.set("origin", options.origin);
+
+  const event = {
+    request: new Request(`${productionOrigin}${path}`, {
+      method: options.method ?? "GET",
+      headers,
+    }),
+  };
+
+  return instance(event, next).then((response) => ({ response, next }));
+};
+
 const call = (
   path: string,
   options: {
     method?: string;
+    origin?: string;
     next?: () => Promise<Response>;
     /** Headers the platform would put on the request, such as the client IP. */
     headers?: Record<string, string>;
+    /** A differently configured middleware, such as one holding the site. */
     handler?: ReturnType<typeof createMiddleware>;
   } = {},
-) => {
-  const next = vi.fn(options.next ?? (async () => html()));
-
-  const event = {
-    request: new Request(`https://spotistats.otbeaumont.me${path}`, {
-      method: options.method ?? "GET",
-      headers: options.headers,
-    }),
-  };
-
-  const handler = options.handler ?? middleware;
-
-  return handler(event, next).then((response) => ({ response, next }));
-};
-
-// The route mocks are shared by every case, so each one starts from zero and
-// the assertions about what a held request did not reach stay honest.
-beforeEach(() => vi.clearAllMocks());
+) => callOn(options.handler ?? middleware, path, options);
 
 const expectSecurityHeaders = (headers: Headers) => {
   expect(headers.get("X-Content-Type-Options")).toBe("nosniff");
   expect(headers.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
   expect(headers.get("X-Frame-Options")).toBe("DENY");
 };
+
+describe("Origin check for mutating API requests", () => {
+  // ARCHITECTURE §5: SameSite=Lax already keeps the cookie off cross-site
+  // POSTs; the Origin check makes the rule explicit for every mutating call.
+  it("allows a mutating request from the canonical origin", async () => {
+    const { response, next } = await call("/api/session/logout", {
+      method: "POST",
+      origin: productionOrigin,
+    });
+
+    expect(response.status).toBe(200);
+    expect(next).not.toHaveBeenCalled();
+    expect(apiHandler).toHaveBeenCalledOnce();
+    expectSecurityHeaders(response.headers);
+  });
+
+  it("refuses a foreign origin with 403 before the API runs", async () => {
+    const { response } = await call("/api/session/logout", {
+      method: "POST",
+      origin: "https://evil.example",
+    });
+
+    expect(response.status).toBe(403);
+    expect(await response.text()).toBe("Forbidden");
+    expect(apiHandler).not.toHaveBeenCalled();
+    expectSecurityHeaders(response.headers);
+  });
+
+  it("refuses a mutating request with no Origin header", async () => {
+    const { response } = await call("/api/transfers", { method: "POST" });
+
+    expect(response.status).toBe(403);
+    expect(apiHandler).not.toHaveBeenCalled();
+  });
+
+  it("refuses an opaque 'null' origin", async () => {
+    const { response } = await call("/api/account", {
+      method: "DELETE",
+      origin: "null",
+    });
+
+    expect(response.status).toBe(403);
+    expect(apiHandler).not.toHaveBeenCalled();
+  });
+
+  it.each(["PUT", "PATCH", "DELETE"])("checks %s as well", async (method) => {
+    const { response } = await call("/api/jobs/job-1", {
+      method,
+      origin: "https://evil.example",
+    });
+
+    expect(response.status).toBe(403);
+    expect(apiHandler).not.toHaveBeenCalled();
+  });
+
+  it("leaves reads and non-API routes alone", async () => {
+    const read = await call("/api/session");
+
+    expect(read.response.status).toBe(200);
+    expect(apiHandler).toHaveBeenCalledOnce();
+
+    const page = await call("/account", { method: "POST" });
+
+    expect(page.response.status).toBe(200);
+  });
+
+  // Apple posts its callback as a cross-site form, so it cannot match the
+  // canonical origin. Its single-use signed state is what proves it (T11).
+  it("exempts an OAuth callback", async () => {
+    for (const method of ["GET", "POST"]) {
+      const { response } = await call("/api/auth/apple-music/callback", {
+        method,
+        origin: "https://appleid.apple.com",
+      });
+
+      expect(response.status, method).toBe(200);
+    }
+
+    expect(apiHandler).toHaveBeenCalledTimes(2);
+  });
+
+  describe("in development", () => {
+    const development = {
+      publicOrigin: productionOrigin,
+      isDevelopment: true,
+    };
+
+    it("accepts any localhost port, because worktrees pick their own", async () => {
+      const instance = makeMiddleware(development);
+
+      for (const origin of [
+        "http://localhost:5306",
+        "http://localhost:5307",
+        "http://127.0.0.1:5307",
+      ]) {
+        const { response } = await callOn(instance, "/api/session/logout", {
+          method: "POST",
+          origin,
+        });
+
+        expect(response.status, origin).toBe(200);
+      }
+
+      expect(apiHandler).toHaveBeenCalledTimes(3);
+    });
+
+    it("still refuses another site", async () => {
+      const instance = makeMiddleware(development);
+      const { response } = await callOn(instance, "/api/session/logout", {
+        method: "POST",
+        origin: "https://evil.example",
+      });
+
+      expect(response.status).toBe(403);
+    });
+
+    it("accepts another port when the canonical origin is localhost", async () => {
+      const instance = makeMiddleware({ publicOrigin: "http://localhost:5306" });
+      const { response } = await callOn(instance, "/api/session/logout", {
+        method: "POST",
+        origin: "http://localhost:5307",
+      });
+
+      expect(response.status).toBe(200);
+    });
+  });
+
+  it("refuses localhost when production runs on a real domain", async () => {
+    const { response } = await call("/api/session/logout", {
+      method: "POST",
+      origin: "http://localhost:5306",
+    });
+
+    expect(response.status).toBe(403);
+    expect(apiHandler).not.toHaveBeenCalled();
+  });
+});
 
 describe("static asset paths", () => {
   // Static assets are served before the Worker, so anything reaching the

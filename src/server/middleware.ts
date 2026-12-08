@@ -28,6 +28,10 @@ export default createMiddleware(
     apiHandler,
     isPostHogPath,
     proxyPostHog,
+    publicOrigin: env.PUBLIC_ORIGIN,
+    // `FLAGS_OVERRIDE` exists only in development (T01), so its presence is the
+    // Worker's one reliable "this is a local run" signal.
+    isDevelopment: env.FLAGS_OVERRIDE !== undefined,
   },
   {
     maintenanceMode: () => env.MAINTENANCE_MODE,

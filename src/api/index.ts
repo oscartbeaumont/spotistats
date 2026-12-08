@@ -373,8 +373,76 @@ export const ConfigGroup = HttpApiGroup.make("config").add(
   }),
 );
 
+/** The signed-in person, without anything that identifies a device. */
+export const SessionAccount = Schema.Struct({
+  id: Schema.String,
+  displayName: Schema.String,
+  avatarUrl: Schema.NullOr(Schema.String),
+  /** IANA name; every day and hour in the UI is local to this (ARCHITECTURE §4). */
+  timezone: Schema.String,
+  createdAt: Schema.Finite,
+  updatedAt: Schema.Finite,
+});
+
+export type SessionAccount = typeof SessionAccount.Type;
+
+/**
+ * One connected service, as Settings needs it.
+ *
+ * Deliberately no token, cursor or account id: the browser is told what it can
+ * show, and nothing it could replay (ARCHITECTURE §5). `scopes` is included so
+ * the UI can ask for write scopes before a restore or transfer.
+ */
+export const SessionIdentity = Schema.Struct({
+  id: Schema.String,
+  service: ServiceId,
+  externalUserId: Schema.String,
+  displayName: Schema.NullOr(Schema.String),
+  email: Schema.NullOr(Schema.String),
+  avatarUrl: Schema.NullOr(Schema.String),
+  /** Space-separated, exactly as the provider granted them. */
+  scopes: Schema.String,
+  status: Schema.Literals(["active", "reauth_required", "revoked"]),
+  historySync: Schema.Literals(["on", "off", "paused"]),
+  historyConsentedAt: Schema.NullOr(Schema.Finite),
+  lastSyncAt: Schema.NullOr(Schema.Finite),
+  lastError: Schema.NullOr(Schema.String),
+  createdAt: Schema.Finite,
+});
+
+export type SessionIdentity = typeof SessionIdentity.Type;
+
+/** `GET /api/session`: who is signed in, what is connected and what is on. */
+export const SessionResponse = Schema.Struct({
+  account: SessionAccount,
+  identities: Schema.Array(SessionIdentity),
+  flags: Config,
+});
+
+export type SessionResponse = typeof SessionResponse.Type;
+
+const sessionErrors = [
+  HttpApiError.Unauthorized,
+  HttpApiSchema.status(502)(UpstreamError),
+] as const;
+
+export const SessionGroup = HttpApiGroup.make("session").add(
+  HttpApiEndpoint.get("session", "/api/session", {
+    success: SessionResponse,
+    error: sessionErrors,
+  }),
+  /**
+   * Idempotent on purpose: a stale cookie still gets cleared, so the browser
+   * cannot stay stuck in a signed-in-looking state after the row vanished.
+   */
+  HttpApiEndpoint.post("logout", "/api/session/logout", {
+    error: sessionErrors,
+  }),
+);
+
 export const Api = HttpApi.make("spotistats")
   .add(AccountGroup)
-  .add(ConfigGroup);
+  .add(ConfigGroup)
+  .add(SessionGroup);
 
 export type Api = typeof Api;

@@ -27,7 +27,68 @@ export interface MiddlewareRoutes {
   apiHandler(request: Request): Promise<Response>;
   isPostHogPath(path: string): boolean;
   proxyPostHog(request: Request): Promise<Response>;
+  /** The canonical origin: OAuth redirects and the CSRF check both use it. */
+  publicOrigin: string;
+  /** Development accepts any localhost port, because worktrees can collide. */
+  isDevelopment: boolean;
 }
+
+/** Methods that change state, so a cross-site page must not send them. */
+const mutatingMethods = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+/**
+ * Apple posts its OAuth callback as a cross-site form (`form_post`), which is
+ * the one mutating API request whose `Origin` is another site by design. The
+ * callback still proves itself with the single-use, signed state (T11).
+ */
+const crossSiteCallback = /^\/api\/auth\/[^/]+\/callback\/?$/;
+
+/** An origin is a scheme and host; `URL` rejects `null` and other junk. */
+const normalizedOrigin = (value: string): string | null => {
+  try {
+    return new URL(value).origin;
+  } catch {
+    return null;
+  }
+};
+
+const isLocalhostOrigin = (value: string): boolean => {
+  const origin = normalizedOrigin(value);
+
+  if (origin === null) return false;
+
+  const url = new URL(origin);
+
+  return (
+    (url.protocol === "http:" || url.protocol === "https:") &&
+    (url.hostname === "localhost" || url.hostname === "127.0.0.1")
+  );
+};
+
+/**
+ * Whether a mutating request comes from our own pages (ARCHITECTURE §5).
+ *
+ * A missing `Origin` is refused rather than allowed: every browser sends one
+ * on a mutating fetch, so the only requests without one are non-browser
+ * clients, which have no session cookie to protect anyway. In development any
+ * localhost port is accepted, since parallel worktrees run on different ones.
+ */
+const originAllowed = (
+  origin: string | null,
+  publicOrigin: string,
+  isDevelopment: boolean,
+): boolean => {
+  if (origin === null) return false;
+
+  const expected = normalizedOrigin(publicOrigin);
+
+  if (expected !== null && normalizedOrigin(origin) === expected) return true;
+
+  return (
+    (isDevelopment || isLocalhostOrigin(publicOrigin)) &&
+    isLocalhostOrigin(origin)
+  );
+};
 
 /** Headers on `Response` can be immutable; never let that break a request. */
 function setHeader(response: Response, name: string, value: string) {
@@ -79,6 +140,7 @@ function announcementResponse(value: string | undefined): Response {
  * Routes handled here, in order:
  * - the maintenance switch, when it is on
  * - `/announcement.json` — the rebuild banner's text.
+ * - A cross-site mutating `/api/*` request — a plain 403 before anything runs.
  * - `/account/stats/login` and `/account/stats/callback` — the stats OAuth flow.
  * - `/api/*` — the Effect `HttpApi`.
  * - `/ph_ed90f8/*` — the PostHog proxy.
@@ -103,8 +165,9 @@ export function createMiddleware(
     const pathname = new URL(request.url, "http://localhost").pathname;
 
     // The switch comes first so a cutover holds every route, including the
-    // OAuth handshake and the PostHog proxy. Static assets pass through: they
-    // are served before the Worker and the holding page needs none of them.
+    // OAuth handshake, the PostHog proxy and the API. Static assets pass
+    // through: they are served before the Worker and the holding page needs
+    // none of them.
     const maintenance = parseMaintenanceMode(options.maintenanceMode?.());
 
     if (
@@ -123,6 +186,27 @@ export function createMiddleware(
       const response = announcementResponse(options.announcement?.());
 
       return withSecurityHeaders(response);
+    }
+
+    // CSRF: `SameSite=Lax` already keeps the cookie off cross-site POSTs, and
+    // this makes the rule explicit for every mutating API call. Checking the
+    // method and path first keeps reads and the OAuth callback out of it.
+    if (
+      pathname.startsWith("/api/") &&
+      mutatingMethods.has(request.method.toUpperCase()) &&
+      !crossSiteCallback.test(pathname) &&
+      !originAllowed(
+        request.headers.get("origin"),
+        routes.publicOrigin,
+        routes.isDevelopment,
+      )
+    ) {
+      return withSecurityHeaders(
+        new Response("Forbidden", {
+          status: 403,
+          headers: { "cache-control": "no-store" },
+        }),
+      );
     }
 
     if (pathname === "/account/stats/login") {

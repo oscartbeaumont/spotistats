@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Api, FeatureKey, ServiceId } from "~/api";
 
-import { AccountGroupLive } from "./api";
+import { AccountGroupLive, SessionGroupLive } from "./api";
+import { Identities } from "./db/identities";
 import {
   FLAG_DEFAULTS,
   FLAG_KEYS,
@@ -17,6 +18,7 @@ import {
   serviceFlagKey,
 } from "./flags";
 import { ConfigGroupLive } from "./handlers/config";
+import { Session } from "./session";
 import { Spotify } from "./spotify";
 import { Tracking } from "./tracking";
 
@@ -262,10 +264,13 @@ const handlerFor = (source: FlagsSource) => {
   const apiLayer = HttpApiBuilder.layer(Api).pipe(
     Layer.provide(AccountGroupLive),
     Layer.provide(ConfigGroupLive(source)),
+    Layer.provide(SessionGroupLive(source)),
     Layer.provide(
       Layer.mergeAll(
         Layer.mock(Spotify, {}),
         Layer.mock(Tracking, {}),
+        Layer.mock(Session, {}),
+        Layer.mock(Identities, {}),
         Layer.succeed(SqlClient, {} as SqlClient),
       ),
     ),

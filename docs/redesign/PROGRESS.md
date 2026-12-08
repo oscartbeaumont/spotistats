@@ -12,12 +12,12 @@ P0.2 to P0.4 and T40 (production cutover) are Oscar's; T41 runs 14 days after cu
 | T04 | Crypto utilities | merged | rd/t04-crypto | ses_dab97cfbeffekvFK6xCmm8DBO6 |  |
 | T02 | Flags service and `/api/config` | merged | rd/t02-flags | ses_dab79c70effexMJbzFF1wPnDsu | Open questions: Should /api/config expose per-account flags on the public endpoint once sessions exist (i.e. evaluate with accountId), or always report the anonymous view? The contract currently permits either, and T05/T26 must decide the caching headers if the answer becomes account-specific.; The  |
 | T03 | D1 global schema and repositories | merged | rd/t03-d1-schema | ses_dab79c846ffeiq9rCnJ0SvSP4Q | Open questions: One active username per account is still an application invariant, not a schema constraint (a partial unique index on `usernames(account_id) where status='active'` would enforce it). Left out to keep the DDL verbatim; T23 or T41 could propose it in its own migration.; `updateTokens`  |
-| T05 | Sessions and auth middleware | review | rd/t05-sessions | ses_dab4a4ba4ffegrSIvpxP0sn7wC |  |
+| T05 | Sessions and auth middleware | merged | rd/t05-sessions | ses_dab4a4ba4ffegrSIvpxP0sn7wC | Open questions: ARCHITECTURE §5 makes the session cookie always `Secure`, but local dev is served over http://localhost. Chrome/Firefox accept Secure cookies for localhost, Safari may not. T11 (sign-in) should decide whether development drops Secure for localhost origins; T05 follows the architectur |
 | T06 | UserStore Durable Object | merged | rd/t06-userstore | ses_dab79c892ffeMiZs58gvydBCSr | Open questions: ARCHITECTURE §4 should be updated to list `idx_plays_duplicate`; docs/redesign is off-limits for this task.; Anyone with pre-existing local `.cloudflare/state` from this branch should delete it: v1 changed in place, so an already-migrated local store keeps schema_version 1 without th |
 | T07 | Port stats queries to UserStore | in progress | rd/t07-stats-port | ses_dab40b255ffeP7Ic2t7dkwyWb2 |  |
 | T08 | UpstreamLimiter Durable Object | merged | rd/t08-limiter | ses_dab53ce16ffe6S4s51p2USEEHG | Open questions: Whether a provider-issued pause longer than 15 minutes should be persisted for its full duration is still a policy call; current behaviour clamps and re-pauses on the next 429.; No product/privacy choices were needed for this task. Not done: Live Durable Object run under miniflare (S |
 | T09 | Jobs API and JobHub live progress | in progress | rd/t09-jobs | ses_dab40006affedp2q78zTPiQMz0 |  |
-| T10 | Music service abstraction | todo | rd/t10-service-abstraction |  |  |
+| T10 | Music service abstraction | in progress | rd/t10-service-abstraction | ses_dab3711e3ffeLi3N8VMwIvAYDt |  |
 | T11 | OAuth framework and identity linking | todo | rd/t11-oauth |  |  |
 | T12 | Spotify service | todo | rd/t12-spotify |  |  |
 | T13 | Sync engine | todo | rd/t13-sync-engine |  |  |
