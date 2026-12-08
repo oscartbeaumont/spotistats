@@ -284,7 +284,8 @@ export function RootLayout(props: { children?: JSX.Element }) {
           </Show>
         }
       >
-        <Announcement />
+        {/* A bare page (the story) owns the viewport, so the in-flow
+            announcement banner would push it out of the screen. */}
         <Errored
           fallback={(error, reset) => <AppError error={error()} reset={reset} />}
         >

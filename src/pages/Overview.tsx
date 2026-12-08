@@ -431,6 +431,19 @@ export default function OverviewPage() {
     updateNowPlaying(null);
   });
 
+  /** The story keeps a custom range's dates, so it opens on the same window. */
+  const storyHref = () => {
+    const selected = view()?.range ?? range();
+    const query = new URLSearchParams({ range: selected });
+
+    if (selected === "custom") {
+      query.set("from", customFrom());
+      query.set("to", customTo());
+    }
+
+    return `/story?${query.toString()}`;
+  };
+
   const busy = () => state().status === "loading" || refreshing();
 
   return (
@@ -475,7 +488,7 @@ export default function OverviewPage() {
                 Export
               </a>
               <a
-                href={`/story?range=${(view()?.range ?? range())}`}
+                href={storyHref()}
                 class={buttonStyles("primary", "sm")}
               >
                 <svg
@@ -593,7 +606,7 @@ export default function OverviewPage() {
               <div class="flex items-center gap-3">
                 <Show when={!nothingYet()}>
                   <a
-                    href={`/story?range=${(view()?.range ?? range())}`}
+                    href={storyHref()}
                     class="no-underline inline-flex items-center gap-1 font-semibold text-cobalt md:hidden"
                   >
                   <svg viewBox="0 0 24 24" fill="currentColor" class="size-3" aria-hidden="true">

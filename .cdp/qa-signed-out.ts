@@ -83,8 +83,8 @@ export default {
       name: "privacy policy is public and readable",
       run: async (page: any) => {
         await page.goto("/privacy");
-        await page.getByRole("heading", { name: "Privacy Policy" }).waitFor();
-        assert.match(await page.locator("main").innerText(), /Where it is stored/i);
+        await page.getByRole("heading", { name: "Privacy policy" }).waitFor();
+        assert.match(await page.locator("main").innerText(), /Where your data lives/i);
         assert.equal(new URL(page.url()).pathname, "/privacy");
       },
     },
@@ -131,9 +131,11 @@ export default {
       run: async (page: any) => {
         const response = await page.goto("/this-page-does-not-exist");
         assert.equal(response?.status(), 404);
-        await page.getByRole("heading", { name: "Not found" }).waitFor();
+        await page
+          .getByRole("heading", { name: "This page left no trace." })
+          .waitFor();
         await page.getByRole("link", { name: "Privacy", exact: true }).first().waitFor();
-        await page.getByRole("link", { name: "Back to Spotistats" }).waitFor();
+        await page.getByRole("link", { name: /Go to your overview/ }).waitFor();
       },
     },
     {
@@ -142,7 +144,7 @@ export default {
         for (const [path, heading] of [
           ["/", /Your listening, kept and explained/i],
           ["/signin", /Pick up where your listening/i],
-          ["/privacy", "Privacy Policy"],
+          ["/privacy", "Privacy policy"],
         ] as const) {
           await page.setViewportSize({ width: 320, height: 800 });
           await page.goto(path);

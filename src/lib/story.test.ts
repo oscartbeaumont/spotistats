@@ -3,10 +3,18 @@ import { describe, expect, it } from "vitest";
 import type { ListeningInsights } from "~/api";
 
 import {
+  activeDaysLabel,
   buildStoryCards,
+  storyMonthName,
   formatDaysLabel,
   listeningTimeHeadline,
+  statsRangeFromParam,
+  storyRangeDays,
+  storyRangeFromStats,
   storyRangeLabel,
+  storyShareLabel,
+  storyShareUrl,
+  storySummaryLabel,
   type StoryCard,
 } from "./story";
 
@@ -182,5 +190,123 @@ describe("buildStoryCards", () => {
 
     expect(hours.peakHour).toBe(21);
     expect(hours.lateNightText).toBe("12 plays after midnight — night owl");
+  });
+});
+
+
+describe("story ranges", () => {
+  it("maps every overview range onto the story's labels", () => {
+    expect(storyRangeFromStats("7d")).toBe("week");
+    expect(storyRangeFromStats("30d")).toBe("month");
+    expect(storyRangeFromStats("6m")).toBe("sixMonths");
+    expect(storyRangeFromStats("1y")).toBe("year");
+    expect(storyRangeFromStats("all")).toBe("all");
+    expect(storyRangeFromStats("custom")).toBe("custom");
+  });
+
+  it("labels the year range the legacy insights enum does not have", () => {
+    expect(storyRangeLabel("year")).toBe("LAST YEAR");
+    expect(storySummaryLabel("month")).toBe("YOUR 30 DAYS");
+    expect(storySummaryLabel("year")).toBe("YOUR YEAR");
+    expect(storySummaryLabel("all")).toBe("YOUR ALL TIME");
+  });
+
+  it("knows how long each fixed range is", () => {
+    expect(storyRangeDays("week")).toBe(7);
+    expect(storyRangeDays("month")).toBe(30);
+    expect(storyRangeDays("sixMonths")).toBe(183);
+    expect(storyRangeDays("year")).toBe(365);
+    expect(storyRangeDays("all")).toBeNull();
+    expect(storyRangeDays("custom")).toBeNull();
+  });
+
+  it("validates the range query value and falls back to a month", () => {
+    expect(statsRangeFromParam("1y")).toBe("1y");
+    expect(statsRangeFromParam("7d")).toBe("7d");
+    expect(statsRangeFromParam("nonsense")).toBe("30d");
+    expect(statsRangeFromParam(undefined)).toBe("30d");
+  });
+
+  it("counts active days against a fixed range, or alone when open-ended", () => {
+    expect(activeDaysLabel(28, 30)).toBe("Active on 28 of 30 days");
+    expect(activeDaysLabel(1128, null)).toBe("Active on 1,128 days");
+  });
+});
+
+describe("the cards' derived numbers", () => {
+  it("carries the intro's hours and active-day count", () => {
+    const intro = buildStoryCards(makeInsights(), "month")[0] as Extract<
+      StoryCard,
+      { kind: "intro" }
+    >;
+
+    expect(intro.hours).toBe(5);
+    expect(intro.activeDays).toBe(5);
+    expect(intro.totalDays).toBe(30);
+  });
+
+  it("gives the top artist its share of every play", () => {
+    const artist = buildStoryCards(makeInsights(), "month").find(
+      (card) => card.kind === "topArtist",
+    ) as Extract<StoryCard, { kind: "topArtist" }>;
+
+    expect(artist.share).toBe(40);
+  });
+
+  it("reports the late-night share of all plays", () => {
+    const hours = buildStoryCards(makeInsights(), "month").find(
+      (card) => card.kind === "hours",
+    ) as Extract<StoryCard, { kind: "hours" }>;
+
+    expect(hours.lateNightShare).toBe(12);
+  });
+
+  it("keeps the day the longest streak ended for the streak card", () => {
+    const streak = buildStoryCards(makeInsights(), "month").find(
+      (card) => card.kind === "streak",
+    ) as Extract<StoryCard, { kind: "streak" }>;
+
+    expect(streak.longestEndedOn).toBe("2026-01-01");
+  });
+});
+
+describe("storyMonthName", () => {
+  it("spells the month of a day out, regardless of locale", () => {
+    expect(storyMonthName("2026-03-31")).toBe("March");
+    expect(storyMonthName("2026-11-21")).toBe("November");
+    expect(storyMonthName("nonsense")).toBe("nonsense");
+  });
+});
+
+describe("storyShareLabel", () => {
+  it("names the period the person is sharing", () => {
+    expect(storyShareLabel("week")).toBe("Share your week");
+    expect(storyShareLabel("month")).toBe("Share your month");
+    expect(storyShareLabel("sixMonths")).toBe("Share your 6 months");
+    expect(storyShareLabel("year")).toBe("Share your year");
+    expect(storyShareLabel("custom")).toBe("Share your story");
+    expect(storyShareLabel("all")).toBe("Share your story");
+  });
+});
+
+describe("storyShareUrl", () => {
+  it("publishes the plain range", () => {
+    expect(storyShareUrl("https://spotistats.test", "30d", undefined, undefined)).toBe(
+      "https://spotistats.test/story?range=30d",
+    );
+  });
+
+  it("keeps a custom range's dates so the link opens the same story", () => {
+    expect(
+      storyShareUrl("https://spotistats.test", "custom", "2026-11-09", "2026-12-08"),
+    ).toBe(
+      "https://spotistats.test/story?range=custom&from=2026-11-09&to=2026-12-08",
+    );
+  });
+
+  it("omits a partial custom window", () => {
+    expect(
+      storyShareUrl("https://spotistats.test", "custom", "2026-11-09", undefined),
+    ).toBe("https://spotistats.test/story?range=custom");
   });
 });

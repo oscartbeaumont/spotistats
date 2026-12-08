@@ -641,25 +641,6 @@
     }
   }
 
-  [data-slot="dialog-content"].story-dialog {
-    inset: 0;
-    width: 100vw;
-    height: 100dvh;
-    max-height: none;
-    margin: 0;
-    padding: 0;
-    overflow: hidden;
-    border: 0;
-    border-radius: 0;
-    background: var(--ink);
-    box-shadow: none;
-    align-items: center;
-    justify-content: center;
-  }
-
-  [data-slot="dialog-backdrop"].story-backdrop {
-    background: var(--ink);
-  }
 }
 
 :root {
@@ -964,9 +945,16 @@ html:active-view-transition-type(week-backward)::view-transition-new(weekly-week
   animation: insight-spin 9s linear infinite;
 }
 
-/* The story phone frame. Full-bleed on small screens, then a centred 9:16
-   phone with a visible border and hard shadow on wider screens. It is also the
-   size query container the cards size their type and art against. */
+/* The story viewer (T35). One card, 390px wide and 9:16 on desktop,
+   full-bleed on a phone, centred on ink. `container-type: size` lets the
+   slides size their type against the card rather than the viewport, so the
+   same numbers hold at 390 and at 1440. */
+/* The story owns the viewport; the site's always-on body scrollbar would
+   otherwise draw a paper strip beside the card on a phone. */
+body:has(.story-root) {
+  overflow-y: hidden;
+}
+
 .story-frame {
   container-type: size;
   container-name: story;
@@ -974,79 +962,119 @@ html:active-view-transition-type(week-backward)::view-transition-new(weekly-week
   height: 100dvh;
 }
 
-@media (min-width: 640px) {
+@media (min-width: 768px) {
   .story-frame {
-    width: min(440px, calc((100dvh - 3rem) * 9 / 16));
-    height: min(calc(100dvh - 3rem), 860px);
-    border: 4px solid #0a0a0a;
-    /* A paper hard shadow stays visible against the black backdrop. */
-    box-shadow: 16px 16px 0 #f0ede8;
-  }
-
-  /* The hours card is ink-on-ink against the black backdrop, so its border
-     swaps to paper to stay visible. */
-  .story-frame--ink {
-    border-color: #f0ede8;
+    width: 390px;
+    height: min(693px, calc(100dvh - 128px));
+    border-radius: 12px;
   }
 }
 
-.story-hero {
-  font-size: 15cqw;
-  font-weight: 900;
-  line-height: 0.9;
-  letter-spacing: -0.03em;
-  text-transform: uppercase;
+.story-progress {
+  display: flex;
+  gap: 4px;
+  /* The reference leaves 24px between the segments and the slide's label. */
+  margin-bottom: 24px;
 }
 
-.story-hero-name {
-  font-size: 16cqw;
-  font-weight: 900;
-  line-height: 1.02;
-  letter-spacing: -0.03em;
-  text-transform: uppercase;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+.story-progress-track {
+  position: relative;
+  flex: 1;
+  height: 3px;
   overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, currentColor 26%, transparent);
 }
 
-/* The song title shares the cover art as its hero, so it runs a little
-   smaller than the artist name. */
-.story-hero-name--song {
-  font-size: 12cqw;
+.story-progress-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  border-radius: var(--radius-pill);
+  background: currentColor;
 }
 
-.story-nav-button {
-  appearance: none;
-  background: transparent;
-  border: 0;
-  padding: 0;
-  margin: 0;
-  cursor: pointer;
+/* Labels are mono and quiet; the number is the slide's voice. */
+.story-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.72;
 }
 
-/* Stories flow motion. The reduced-motion rules at the end of this file give
-   the story its own reduced behaviour instead of the global kill-switch. */
+.story-value {
+  font-size: 24cqw;
+  font-weight: 700;
+  line-height: 0.92;
+  letter-spacing: -0.045em;
+}
+
+.story-unit {
+  font-size: 9cqw;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.story-unit--quiet {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: 0;
+}
+
+.story-name {
+  font-size: 11.5cqw;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+
+.story-name--song {
+  font-size: 9.5cqw;
+}
+
+.story-wordmark {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  opacity: 0.5;
+}
+
+/* The hairline between a slide's rows, in whatever the card's ink is. */
+.story-rule {
+  border-top: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+}
+
+.story-bar {
+  transform-origin: bottom;
+  animation: story-bar 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* The cards slide in from the direction of travel; reduced motion swaps both
+   entrances for the short fade DESIGN.md allows. */
 @keyframes story-card-in {
   from {
     opacity: 0;
-    transform: translateX(16px);
+    transform: translateX(20px);
   }
   to {
     opacity: 1;
-    transform: translateX(0);
+    transform: none;
   }
 }
 
 @keyframes story-card-in-back {
   from {
     opacity: 0;
-    transform: translateX(-16px);
+    transform: translateX(-20px);
   }
   to {
     opacity: 1;
-    transform: translateX(0);
+    transform: none;
   }
 }
 
@@ -1057,7 +1085,7 @@ html:active-view-transition-type(week-backward)::view-transition-new(weekly-week
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
@@ -1070,26 +1098,6 @@ html:active-view-transition-type(week-backward)::view-transition-new(weekly-week
   }
 }
 
-@keyframes story-progress {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
-}
-
-@keyframes story-progress-width {
-  from {
-    width: 0;
-    transform: none;
-  }
-  to {
-    width: 100%;
-    transform: none;
-  }
-}
-
 @keyframes story-fade {
   from {
     opacity: 0;
@@ -1099,92 +1107,23 @@ html:active-view-transition-type(week-backward)::view-transition-new(weekly-week
   }
 }
 
-/* The static card graphics settle in once, with the same curve as the cards. */
-@keyframes story-graphic-in {
-  from {
-    opacity: 0;
-    transform: scale(0.94) translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
 .story-card-enter {
-  animation: story-card-in 220ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation: story-card-in 240ms cubic-bezier(0.23, 1, 0.32, 1) both;
 }
 
 .story-card-enter--back {
-  animation: story-card-in-back 220ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation: story-card-in-back 240ms cubic-bezier(0.23, 1, 0.32, 1) both;
 }
 
 .story-reveal {
   animation: story-reveal 320ms ease-out both;
 }
 
-.story-graphic {
-  animation: story-graphic-in 360ms cubic-bezier(0.23, 1, 0.32, 1) both;
-}
-
-.story-bar {
-  transform-origin: bottom;
-  animation: story-bar 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-.story-progress {
-  display: flex;
-  gap: 4px;
-}
-
-.story-progress-segment {
-  position: relative;
-  flex: 1;
-  height: 3px;
-  overflow: hidden;
-}
-
-.story-progress-track {
-  position: absolute;
-  inset: 0;
-  background: currentColor;
-  opacity: 0.25;
-}
-
-.story-progress-fill {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 100%;
-  transform-origin: left center;
-  background: currentColor;
-  transform: scaleX(0);
-}
-
-.story-progress-fill--done {
-  transform: scaleX(1);
-}
-
-.story-progress-fill--active {
-  animation: story-progress 6s linear forwards;
-}
-
-.story-paused .story-progress-fill--active {
-  animation-play-state: paused !important;
-}
-
 /* The top-song list's tail collapses on short frames so the cover and title
-   always fit on a 360×640 viewport. */
+   always fit on a 390x693 card. */
 @container story (max-height: 700px) {
   .story-rank--hide-short {
     display: none;
-  }
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .story-nav-button:hover {
-    background: rgba(10, 10, 10, 0.04);
   }
 }
 
@@ -1209,11 +1148,7 @@ html:active-view-transition-type(week-backward)::view-transition-new(weekly-week
 @media (prefers-reduced-motion: reduce) {
   .story-card-enter,
   .story-card-enter--back {
-    animation: story-fade 150ms ease-out both !important;
-  }
-
-  .story-progress-fill--active {
-    animation: story-progress-width 6s linear forwards !important;
+    animation: story-fade 100ms ease-out both !important;
   }
 
   /* The global switch above shortens every animation to a jump. These two are

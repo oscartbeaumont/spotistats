@@ -246,10 +246,19 @@ export default {
       name: "the owner can share from settings",
       run: async (page: any) => {
         await page.goto("/settings/profile");
-        await page.getByRole("button", { name: "Share", exact: true }).waitFor({
-          timeout: 10_000,
-        });
-        assert.match(await pageMain(page).innerText(), /Share your public profile/);
+        const share = page.getByRole("button", { name: "Share", exact: true });
+
+        await share.waitFor({ timeout: 10_000 });
+        assert.equal(await share.isVisible(), true);
+        // T33's settings screen owns the copy ("Share your profile") and the
+        // Copy link action beside it; opening the menu proves the same share
+        // surface T34 built is wired into this screen.
+        await page.getByRole("button", { name: "Copy link" }).waitFor();
+        await share.click();
+        const menu = page.getByRole("menu");
+
+        await menu.waitFor();
+        assert.match(await menu.innerText(), /Share your profile/);
       },
     },
     {
@@ -347,8 +356,14 @@ export default {
         assert.equal(unknownResponse.status, 404);
         assert.equal(privateResponse.cache, "no-store");
         assert.equal(unknownResponse.cache, "no-store");
-        assert.match(privateResponse.body, /<h1[^>]*>Not found<\/h1>/);
-        assert.match(unknownResponse.body, /<h1[^>]*>Not found<\/h1>/);
+        assert.match(
+          privateResponse.body,
+          /<h1[^>]*>This page left no trace\.<\/h1>/,
+        );
+        assert.match(
+          unknownResponse.body,
+          /<h1[^>]*>This page left no trace\.<\/h1>/,
+        );
         assert.doesNotMatch(privateResponse.body, /Private Person/);
 
         // Only the name in the canonical URL may differ: the visible page, its
@@ -362,8 +377,10 @@ export default {
         // The same page as a document, hydrated in the browser: the miss
         // branch must hydrate against the server's 404, not crash the shell.
         await page.goto(unknown);
-        await pageMain(page).getByRole("heading", { name: "Not found" }).waitFor();
-        assert.match(await pageMain(page).innerText(), /does not exist/);
+        await pageMain(page)
+          .getByRole("heading", { name: "This page left no trace." })
+          .waitFor();
+        assert.match(await pageMain(page).innerText(), /may be old/);
         assert.doesNotMatch(await pageMain(page).innerText(), /System error/);
       },
     },
