@@ -1,0 +1,48 @@
+# Redesign progress
+
+Maintained by the orchestrator pipeline. Implementation model: `opencode-go/deepseek-v4.1-flash`.
+
+P0.2 to P0.4 and T40 (production cutover) are Oscar's; T41 runs 14 days after cutover.
+
+| Task | Title | Status | Branch | Session | Notes |
+|---|---|---|---|---|---|
+| P0.1 | Design remaining screens in Pen | in progress | - | ses_dab97e587ffedykvoFALNC0ILX |  |
+| T38 | Maintenance mode and announcement | in progress | rd/t38-maintenance-mode | ses_dab97ce22ffeuTyTvP7vcryl3v |  |
+| T01 | Bindings, exports and typed env | in progress | rd/t01-bindings-and-config | ses_dab97ce1effeK0CGJlGglTMcVn |  |
+| T04 | Crypto utilities | merged | rd/t04-crypto | ses_dab97cfbeffekvFK6xCmm8DBO6 |  |
+| T02 | Flags service and `/api/config` | todo | rd/t02-flags |  |  |
+| T03 | D1 global schema and repositories | todo | rd/t03-d1-schema |  |  |
+| T05 | Sessions and auth middleware | todo | rd/t05-sessions |  |  |
+| T06 | UserStore Durable Object | todo | rd/t06-userstore |  |  |
+| T07 | Port stats queries to UserStore | todo | rd/t07-stats-port |  |  |
+| T08 | UpstreamLimiter Durable Object | todo | rd/t08-limiter |  |  |
+| T09 | Jobs API and JobHub live progress | todo | rd/t09-jobs |  |  |
+| T10 | Music service abstraction | todo | rd/t10-service-abstraction |  |  |
+| T11 | OAuth framework and identity linking | todo | rd/t11-oauth |  |  |
+| T12 | Spotify service | todo | rd/t12-spotify |  |  |
+| T13 | Sync engine | todo | rd/t13-sync-engine |  |  |
+| T14 | Last.fm service and backfill | todo | rd/t14-lastfm |  |  |
+| T15 | Apple Music service | todo | rd/t15-apple-music |  |  |
+| T16 | YouTube Music service | todo | rd/t16-youtube-music |  |  |
+| T17 | SoundCloud service | todo | rd/t17-soundcloud |  |  |
+| T18 | File history imports | todo | rd/t18-file-imports |  |  |
+| T19 | Track matching engine | todo | rd/t19-matching |  |  |
+| T20 | Transfer workflow | todo | rd/t20-transfers |  |  |
+| T21 | Backups and restore | todo | rd/t21-backups-restore |  |  |
+| T22 | Account merge | todo | rd/t22-account-merge |  |  |
+| T23 | Profiles and usernames | todo | rd/t23-profiles-usernames |  |  |
+| T24 | OG and share card images | todo | rd/t24-og-images |  |  |
+| T25 | Design system, tokens and motion primitives | todo | rd/t25-design-system |  |  |
+| T26 | App shell, routing and navigation transitions | todo | rd/t26-app-shell |  |  |
+| T27 | Landing page | todo | rd/t27-landing |  |  |
+| T28 | Sign-in, connect and merge screens | todo | rd/t28-signin-connect |  |  |
+| T29 | Overview page | todo | rd/t29-overview |  |  |
+| T30 | Top music page | todo | rd/t30-top-music |  |  |
+| T31 | Library hub | todo | rd/t31-library |  |  |
+| T32 | Transfer wizard and job page | todo | rd/t32-transfer-ui |  |  |
+| T33 | Settings | todo | rd/t33-settings |  |  |
+| T34 | Public profile page and sharing | todo | rd/t34-public-profile |  |  |
+| T35 | Story, legal pages and 404 | todo | rd/t35-story-legal |  |  |
+| T36 | Motion and polish pass | todo | rd/t36-motion-polish |  |  |
+| T37 | Legacy data migration workflow | todo | rd/t37-legacy-migration |  |  |
+| T39 | QA scenarios | todo | rd/t39-qa-scenarios |  |  |

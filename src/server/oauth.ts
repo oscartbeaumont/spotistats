@@ -2,6 +2,7 @@ import { Cause, Effect, Option, Predicate } from "effect";
 
 import type { UpstreamError } from "~/api";
 
+import { constantTimeEqual } from "./crypto";
 import { Spotify, type SpotifyAuthRejected, type SpotifyUnauthorized } from "./spotify";
 import { Tracking } from "./tracking";
 
@@ -30,18 +31,6 @@ const toHex = (bytes: Uint8Array) =>
 
 const randomState = () =>
   toHex(crypto.getRandomValues(new Uint8Array(24)));
-
-/** Compares two hex strings without leaking where they first differ. */
-const stateMatches = (left: string, right: string) => {
-  if (left.length !== right.length) return false;
-  let difference = 0;
-
-  for (let index = 0; index < left.length; index += 1) {
-    difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
-  }
-
-  return difference === 0;
-};
 
 /**
  * Signs the OAuth state instead of storing it in a cookie.
@@ -97,7 +86,7 @@ export const stateIsValid = async (
 
   if (age < 0 || age > stateLifetimeMs) return false;
 
-  return stateMatches(
+  return constantTimeEqual(
     signature,
     await signState(config.clientSecret, `${nonce}.${issuedAt}`),
   );
