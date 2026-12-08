@@ -82,6 +82,48 @@ describe("Jobs", () => {
     expect(limited.map((job) => job.kind)).toEqual(["backup"]);
   });
 
+  it("keeps admin-only migration jobs out of the account's list and counters", async () => {
+    const migration = await run((jobs) =>
+      Effect.gen(function* () {
+        const migration = yield* jobs.create(
+          {
+            ...newTransfer(),
+            id: "migrate-run-user-a",
+            kind: "migrate",
+          },
+          0,
+        );
+
+        yield* jobs.setStatus(migration.id, "running", 0);
+        yield* jobs.create(newTransfer(), 1);
+
+        return migration;
+      }),
+    );
+
+    expect(migration.id).toBe("migrate-run-user-a");
+
+    const [listed, active] = await run((jobs) =>
+      Effect.all([
+        jobs.listByAccount("account-1", 10),
+        jobs.activeCount("account-1"),
+      ]),
+    );
+
+    expect(listed.map((job) => job.kind)).toEqual(["transfer"]);
+    expect(active).toBe(1);
+
+    await run((jobs) =>
+      jobs.finish(
+        migration.id,
+        { status: "succeeded", resultJson: "{}", error: null },
+        2_000,
+      ),
+    );
+
+    expect(await run((jobs) => jobs.unseenCount("account-1"))).toBe(0);
+  });
+
   it("counts only the active jobs toward the two-job limit", async () => {
     const jobs = await run((jobs) =>
       Effect.gen(function* () {

@@ -13,6 +13,14 @@ const appleHandler = vi.fn(async () => new Response("{}", { status: 200 }));
 
 const apiHandler = vi.fn(async () => new Response("{}", { status: 200 }));
 
+const adminHandler = vi.fn(
+  async () =>
+    new Response("{}", {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    }),
+);
+
 const handleJobLive = vi.fn(async (): Promise<Response | null> => null);
 
 const handleImage = vi.fn(async (): Promise<Response | null> => null);
@@ -36,6 +44,7 @@ const makeMiddleware = (
     statsCallback,
     handleJobLive,
     authHandler,
+    adminHandler,
     appleHandler,
     handleImage,
     apiHandler,
@@ -66,6 +75,7 @@ const withMaintenance = (mode: string) =>
       statsCallback,
       handleJobLive,
       authHandler,
+      adminHandler,
       appleHandler,
       handleImage,
       apiHandler,
@@ -85,6 +95,7 @@ const withAnnouncement = (announcement: string | undefined) =>
       statsCallback,
       handleJobLive,
       authHandler,
+      adminHandler,
       appleHandler,
       handleImage,
       apiHandler,
@@ -578,6 +589,39 @@ describe("maintenance mode", () => {
     expect(response.status).toBe(200);
     expect(apiHandler).toHaveBeenCalledOnce();
     expect(next).not.toHaveBeenCalled();
+  });
+
+  it("keeps the migration's admin routes reachable while the site is held", async () => {
+    const started = await call("/api/admin/migrations/legacy", {
+      method: "POST",
+      handler: held,
+      headers: { Authorization: "Bearer test-token" },
+    });
+
+    expect(started.response.status).toBe(200);
+    expect(adminHandler).toHaveBeenCalledOnce();
+    expect(apiHandler).not.toHaveBeenCalled();
+
+    const polled = await call("/api/admin/migrations/legacy/abc", {
+      handler: held,
+      headers: { Authorization: "Bearer test-token" },
+    });
+
+    expect(polled.response.status).toBe(200);
+    expect(adminHandler).toHaveBeenCalledTimes(2);
+  });
+
+  it("runs the admin routes before the CSRF origin check", async () => {
+    // The runbook calls these with curl, which sends no Origin. The bearer
+    // token is the credential, and the admin handler enforces it.
+    const { response } = await call("/api/admin/migrations/legacy", {
+      method: "POST",
+      handler: held,
+      headers: { Authorization: "Bearer test-token" },
+    });
+
+    expect(response.status).toBe(200);
+    expect(adminHandler).toHaveBeenCalledOnce();
   });
 
   it("keeps serving static files while the site is held", async () => {

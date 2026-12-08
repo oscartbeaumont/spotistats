@@ -116,12 +116,14 @@ describe("counts", () => {
     expect(counts(store.sql)).toEqual({
       plays: 4,
       canonicalPlays: 3,
+      listeningMs: 540_000,
       tracks: 1,
       firstPlayedAtMs: start,
       lastPlayedAtMs: start + 6 * 60 * 60_000,
       bySource: [
-        { source: "lastfm", plays: 1 },
-        { source: "spotify", plays: 3 },
+        // The Last.fm row is a duplicate report, so it contributes no time.
+        { source: "lastfm", plays: 1, listeningMs: 0 },
+        { source: "spotify", plays: 3, listeningMs: 540_000 },
       ],
     });
   });

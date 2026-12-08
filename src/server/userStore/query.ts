@@ -40,7 +40,10 @@ export interface ExportPage {
 
 export interface SourceCount {
   readonly source: PlaySource;
+  /** Every row from this source, duplicates included. */
   readonly plays: number;
+  /** Canonical plays' track durations, so the migration can verify one source. */
+  readonly listeningMs: number;
 }
 
 export interface Counts {
@@ -48,6 +51,12 @@ export interface Counts {
   readonly plays: number;
   /** Plays that count as listens, which is what stats use. */
   readonly canonicalPlays: number;
+  /**
+   * The canonical plays' track durations, without a time window. The legacy
+   * migration compares this with the old tables (T37); an `insights` read
+   * would cap the comparison at "now" and miss a clock-skewed row.
+   */
+  readonly listeningMs: number;
   readonly tracks: number;
   readonly firstPlayedAtMs: number | null;
   readonly lastPlayedAtMs: number | null;
@@ -69,6 +78,7 @@ export interface RecentPlay {
 type CountRow = {
   plays: number;
   canonicalPlays: number;
+  listeningMs: number;
   firstPlayedAtMs: number | null;
   lastPlayedAtMs: number | null;
 };
@@ -80,6 +90,7 @@ type TrackCountRow = {
 type SourceCountRow = {
   source: string;
   plays: number;
+  listeningMs: number;
 };
 
 type ExportRow = {
@@ -231,10 +242,12 @@ export const counts = (sql: Sql): Counts => {
   const totals = sql.exec<CountRow>(
     `select
        count(*) as plays,
-       coalesce(sum(case when duplicate_of is null then 1 else 0 end), 0) as canonicalPlays,
-       min(case when duplicate_of is null then played_at_ms end) as firstPlayedAtMs,
-       max(case when duplicate_of is null then played_at_ms end) as lastPlayedAtMs
-     from plays`,
+       coalesce(sum(case when p.duplicate_of is null then 1 else 0 end), 0) as canonicalPlays,
+       coalesce(sum(case when p.duplicate_of is null then t.duration_ms end), 0) as listeningMs,
+       min(case when p.duplicate_of is null then p.played_at_ms end) as firstPlayedAtMs,
+       max(case when p.duplicate_of is null then p.played_at_ms end) as lastPlayedAtMs
+     from plays p
+     left join tracks t on t.id = p.track_id`,
   )[0];
 
   const trackCount = sql.exec<TrackCountRow>("select count(*) as tracks from tracks")[0];
@@ -242,14 +255,26 @@ export const counts = (sql: Sql): Counts => {
   return {
     plays: totals?.plays ?? 0,
     canonicalPlays: totals?.canonicalPlays ?? 0,
+    listeningMs: totals?.listeningMs ?? 0,
     tracks: trackCount?.tracks ?? 0,
     firstPlayedAtMs: totals?.firstPlayedAtMs ?? null,
     lastPlayedAtMs: totals?.lastPlayedAtMs ?? null,
     bySource: sql
       .exec<SourceCountRow>(
-        "select source, count(*) as plays from plays group by source order by source asc",
+        `select
+           p.source as source,
+           count(*) as plays,
+           coalesce(sum(case when p.duplicate_of is null then t.duration_ms end), 0) as listeningMs
+         from plays p
+         left join tracks t on t.id = p.track_id
+         group by p.source
+         order by p.source asc`,
       )
-      .map((row) => ({ source: row.source as PlaySource, plays: row.plays })),
+      .map((row) => ({
+        source: row.source as PlaySource,
+        plays: row.plays,
+        listeningMs: row.listeningMs,
+      })),
   };
 };
 
@@ -293,13 +318,19 @@ export const recent = (sql: Sql, limit: number): readonly RecentPlay[] =>
       url: row.url,
     }));
 
+/** Writes one metadata value, replacing any previous one. */
+export const writeMeta = (sql: Sql, key: string, value: string): void => {
+  sql.exec(
+    `insert into meta (key, value) values (?, ?)
+     on conflict(key) do update set value = excluded.value`,
+    key,
+    value,
+  );
+};
+
 /** Stores the IANA zone stats group local days and hours by. */
 export const setTimezone = (sql: Sql, timezone: string): void => {
-  sql.exec(
-    `insert into meta (key, value) values ('timezone', ?)
-     on conflict(key) do update set value = excluded.value`,
-    timezone,
-  );
+  writeMeta(sql, "timezone", timezone);
 };
 
 /** Reads a metadata value, for the migration and for T07's timezone lookups. */

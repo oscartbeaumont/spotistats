@@ -110,11 +110,18 @@ const make = (options: JobsOptions = {}) =>
         return { job, snapshot: yield* snapshotOf(job) };
       });
 
-    /** Null when the job does not exist or belongs to someone else. */
+    /**
+     * Null when the job does not exist or belongs to someone else.
+     *
+     * A migration job belongs to the account it moved (T37), but it is the
+     * administrator's work: the account's own routes must not see or cancel it.
+     */
     const owned = (accountId: string, id: string) =>
       store.byId(id).pipe(
         Effect.map((job) =>
-          job !== null && job.accountId === accountId ? job : null,
+          job !== null && job.accountId === accountId && job.kind !== "migrate"
+            ? job
+            : null,
         ),
       );
 

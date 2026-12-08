@@ -30,6 +30,7 @@ const migrations = [
   "0002_colossal_selene.sql",
   "0003_accounts.sql",
   "0004_usernames_active_unique.sql",
+  "0005_legacy_migrations.sql",
 ] as const;
 
 export const createTestDatabase = (): TestDatabase => {

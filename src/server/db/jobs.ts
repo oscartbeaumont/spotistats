@@ -65,6 +65,12 @@ export interface NewJob {
   readonly accountId: string;
   readonly kind: JobKind;
   readonly paramsJson: string;
+  /**
+   * Supplied only by the legacy migration (T37), which derives the id from
+   * the run and the user so a retried step cannot create a second job row.
+   * Every other caller gets a ULID.
+   */
+  readonly id?: string;
 }
 
 export interface JobResult {
@@ -130,7 +136,7 @@ const make = Effect.gen(function* () {
         (id, account_id, kind, status, params_json, progress_json, result_json, error,
          workflow_instance_id, result_seen, created_at, updated_at, finished_at)
       VALUES
-        (${ulid()}, ${input.accountId}, ${input.kind}, 'queued', ${input.paramsJson},
+        (${input.id ?? ulid()}, ${input.accountId}, ${input.kind}, 'queued', ${input.paramsJson},
          NULL, NULL, NULL, NULL, 0, ${now}, ${now}, NULL)
       RETURNING ${sql.literal(jobColumns)}
     `.pipe(
@@ -160,6 +166,8 @@ const make = Effect.gen(function* () {
       SELECT ${sql.literal(jobColumns)}
       FROM jobs
       WHERE account_id = ${accountId}
+        -- Migration jobs are admin-only (T37); the Library must never show one.
+        AND kind <> 'migrate'
       ORDER BY created_at DESC, id DESC
       LIMIT ${limit}
     `.pipe(
@@ -176,6 +184,8 @@ const make = Effect.gen(function* () {
       SELECT COUNT(*) AS count
       FROM jobs
       WHERE account_id = ${accountId}
+        -- A migrate job is the administrator's, not the account's (T37).
+        AND kind <> 'migrate'
         AND status IN ('queued', 'running', 'needs_review', 'writing', 'waiting_quota')
     `.pipe(
       Effect.mapError(databaseError("Failed to count the account's active jobs")),
@@ -188,6 +198,9 @@ const make = Effect.gen(function* () {
       SELECT COUNT(*) AS count
       FROM jobs
       WHERE account_id = ${accountId}
+        -- The migration's own jobs finish many per account; they are not the
+        -- account's work and must not raise the Library badge (T37).
+        AND kind <> 'migrate'
         AND result_seen = 0
         AND status IN ('succeeded', 'failed', 'cancelled')
     `.pipe(

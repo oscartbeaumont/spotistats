@@ -284,7 +284,9 @@ describe("account merge operations", () => {
     const remaining = counts(survivorStore.sql);
 
     expect(remaining.canonicalPlays).toBe(1);
-    expect(remaining.bySource).toEqual([{ source: "lastfm", plays: 1 }]);
+    expect(remaining.bySource).toEqual([
+      { source: "lastfm", plays: 1, listeningMs: 180_000 },
+    ]);
   });
 
   it("keeps copied plays when the merged account's history is deleted", async () => {

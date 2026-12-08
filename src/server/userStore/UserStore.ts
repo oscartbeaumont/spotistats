@@ -23,6 +23,7 @@ import {
   readMeta,
   recent,
   setTimezone,
+  writeMeta,
   type Counts,
   type ExportOptions,
   type ExportPage,
@@ -118,6 +119,23 @@ export class UserStore extends DurableObject<Env> {
 
   setTimezone(timezone: string): void {
     setTimezone(this.sql, timezone);
+  }
+
+  /**
+   * Records that the legacy D1 history has been copied here (T37).
+   *
+   * The cutover's contract check (T41) reads this through the admin report:
+   * an account whose store does not carry the timestamp was never migrated,
+   * which is the one state the drop-legacy migration must not accept.
+   */
+  markLegacyMigrated(at: number): void {
+    writeMeta(this.sql, "legacy_migrated_at", String(at));
+  }
+
+  legacyMigratedAt(): number | null {
+    const value = readMeta(this.sql, "legacy_migrated_at");
+
+    return value === null ? null : Number(value);
   }
 
   /*

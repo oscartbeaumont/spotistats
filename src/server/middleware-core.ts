@@ -51,6 +51,12 @@ export interface MiddlewareRoutes {
   /** `/api/auth/*`: the generic OAuth start and callback routes (T11). */
   authHandler(request: Request): Promise<Response>;
   /**
+   * `/api/admin/*`: the cutover's `ADMIN_TOKEN` routes (T37). They run before
+   * the maintenance switch on purpose: MIGRATION.md runs the migration while
+   * the site is held, and the handler authenticates every request itself.
+   */
+  adminHandler(request: Request): Promise<Response>;
+  /**
    * The Apple Music bridge (T15): `/api/apple/developer-token` and
    * `/api/connections/apple-music/music-token`. Raw handlers like the OAuth
    * routes, because the MusicKit step is a browser flow with its own statuses.
@@ -291,6 +297,17 @@ export function createMiddleware(
     // Vite's preview dispatches relative URLs; production always sends an
     // absolute one. The base keeps both shapes working.
     const pathname = new URL(request.url, "http://localhost").pathname;
+
+    // The migration's admin routes come before the maintenance switch: the
+    // cutover runs while the site is held, and their bearer token is the only
+    // credential they accept (MIGRATION.md steps 10 to 12).
+    if (pathname === "/api/admin" || pathname.startsWith("/api/admin/")) {
+      const response = await routes.adminHandler(request);
+
+      setHeader(response, "Cache-Control", "no-store");
+
+      return withSecurityHeaders(response);
+    }
 
     // The switch comes first so a cutover holds every route, including the
     // OAuth handshake, the PostHog proxy and the API. Static assets pass

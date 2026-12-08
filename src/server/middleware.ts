@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { Effect } from "effect";
 
+import { createAdminHandler } from "./admin";
 import { createAuthHandler } from "./auth/routes";
 import { createAppleHandler } from "./handlers/apple";
 import { createDevSessionHandler } from "./devSession";
@@ -62,6 +63,11 @@ export default createMiddleware(
       ),
     handleJobLive,
     authHandler,
+    adminHandler: createAdminHandler({
+      db: env.DB,
+      adminToken: env.ADMIN_TOKEN,
+      legacyMigration: workerEnv.LEGACY_MIGRATION,
+    }),
     appleHandler: createAppleHandler({
       db: env.DB,
       flags: env,
