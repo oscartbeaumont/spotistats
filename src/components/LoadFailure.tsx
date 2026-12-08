@@ -1,22 +1,28 @@
-import { Alert } from "~/ui/Alert";
-import { Button } from "~/ui/Button";
+import { buttonStyles } from "~/ui/Button";
 
-/** Why a list's first page is missing, with the one action that helps. */
+/** Why the page's data is missing, with the one action that helps. */
 export function LoadFailure(props: {
   message: string;
-  rateLimited: boolean;
+  rateLimited?: boolean;
   onRetry: () => void;
+  class?: string;
 }) {
   return (
-    <Alert
-      tone="danger"
-      title={props.rateLimited ? "Rate limited_" : "Could not load_"}
-      class="mt-6"
+    <section
+      role="alert"
+      class={`rounded-tile border border-down/40 bg-down-bg p-pad ${props.class ?? ""}`}
     >
-      <p>{props.message}</p>
-      <Button variant="outline" class="btn-sm justify-self-start" onClick={props.onRetry}>
-        Retry
-      </Button>
-    </Alert>
+      <h2 class="text-card-title font-semibold text-down">
+        {props.rateLimited === true ? "Too many requests" : "We couldn't load your stats"}
+      </h2>
+      <p class="mt-1.5 max-w-[60ch] text-body text-ink">{props.message}</p>
+      <button
+        type="button"
+        onClick={props.onRetry}
+        class={`${buttonStyles("secondary", "sm")} mt-4`}
+      >
+        Try again
+      </button>
+    </section>
   );
 }

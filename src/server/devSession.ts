@@ -24,6 +24,12 @@ interface DevSessionRequest {
   readonly timezone?: unknown;
   /** Services to link, so the shell shows a connected-service state. */
   readonly services?: unknown;
+  /**
+   * Links one tokenless identity with history on, so QA can review a page
+   * that branches on the connection. The fake identity can never reach a
+   * provider.
+   */
+  readonly linkService?: unknown;
 }
 
 const displayNameOf = (body: DevSessionRequest | null): string => {
@@ -94,6 +100,11 @@ export function createDevSessionHandler(source: { readonly DB: D1Database }) {
       )
       .catch(() => null);
 
+    const linkService =
+      typeof body?.linkService === "string" && isServiceId(body.linkService)
+        ? body.linkService
+        : null;
+
     const created = await Effect.runPromise(
       Effect.gen(function* () {
         const accounts = yield* Accounts;
@@ -108,15 +119,29 @@ export function createDevSessionHandler(source: { readonly DB: D1Database }) {
           now,
         );
 
-        for (const service of servicesOf(body)) {
+        const linked = servicesOf(body);
+        const extra =
+          linkService !== null && !linked.includes(linkService)
+            ? [linkService]
+            : [];
+
+        for (const service of [...linked, ...extra]) {
+          const identity = {
+            accountId: account.id,
+            service,
+            externalUserId: `qa-${account.id}-${service}`,
+            displayName: account.displayName,
+            scopes: "",
+          };
+
           yield* identities.link(
-            {
-              accountId: account.id,
-              service,
-              externalUserId: `qa-${account.id}-${service}`,
-              displayName: displayNameOf(body),
-              scopes: "",
-            },
+            service === linkService
+              ? {
+                  ...identity,
+                  historySync: "on" as const,
+                  historyConsentedAt: now,
+                }
+              : identity,
             now,
           );
         }

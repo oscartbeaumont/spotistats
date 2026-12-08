@@ -19,6 +19,9 @@ export function AnimatedNumber(props: {
         return;
       }
 
+      // A range change retargets from the value on screen rather than
+      // restarting at zero, so the number moves the short way to its new value.
+      const from = display();
       const started = performance.now();
       const duration = 900;
       let frame = 0;
@@ -26,7 +29,7 @@ export function AnimatedNumber(props: {
       const step = (now: number) => {
         const progress = Math.min(1, (now - started) / duration);
         const eased = 1 - Math.pow(1 - progress, 3);
-        setDisplay(target * eased);
+        setDisplay(from + (target - from) * eased);
 
         if (progress < 1) frame = requestAnimationFrame(step);
       };

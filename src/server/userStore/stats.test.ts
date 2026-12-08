@@ -243,6 +243,10 @@ describe("insights", () => {
     expect(data.totals.listens).toBe(1);
     expect(data.previous?.listens).toBe(2);
     expect(data.previous?.activeDays).toBe(2);
+    // One bar per day, index-aligned with the current trend, so an empty day
+    // is a zero rather than a missing bar.
+    expect(data.previous?.trend).toHaveLength(data.trend.length);
+    expect(data.previous?.trend?.reduce((sum, value) => sum + value, 0)).toBe(2);
   });
 
   it("omits the previous period for all time", () => {

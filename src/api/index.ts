@@ -143,6 +143,12 @@ export const PreviousInsights = Schema.Struct({
     current: Schema.Finite,
     longest: Schema.Finite,
   }),
+  /**
+   * Listens per bucket of the same unit as the current `trend`, oldest first.
+   * The daily chart pairs the two by index; denser or sparser periods would
+   * misalign the bars, so the store fills every empty day with a zero.
+   */
+  trend: Schema.Array(Schema.Finite),
 });
 
 export type PreviousInsights = typeof PreviousInsights.Type;

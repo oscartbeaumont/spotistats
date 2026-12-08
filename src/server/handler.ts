@@ -30,6 +30,7 @@ import { JobHubsLive } from "./jobs/hub";
 import { JobsLive } from "./jobs/jobs";
 import { createJobLiveHandler } from "./jobs/live";
 import { JobWorkflowsLive } from "./jobs/workflows";
+import { createNowPlayingHandler } from "./nowPlaying";
 import { ProfileService } from "./profiles";
 import { Rankings } from "./rankings";
 import { musicServices } from "./services";
@@ -248,6 +249,9 @@ const AppLive = HttpApiBuilder.layer(Api).pipe(
 
 /** `GET /api/jobs/:id/live`; see `jobs/live.ts` for why it bypasses the API. */
 export const handleJobLive = createJobLiveHandler(workerEnv);
+
+/** `GET /api/now-playing`; the overview polls it every 15 seconds (T29). */
+export const handleNowPlaying = createNowPlayingHandler(workerEnv);
 
 export const apiHandler = HttpRouter.toWebHandler(AppLive, {
   disableLogger: false,

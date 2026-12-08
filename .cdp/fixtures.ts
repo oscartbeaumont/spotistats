@@ -18,6 +18,11 @@ export interface SignInOptions {
   readonly at?: string;
   /** Services to link to the throwaway account, e.g. `["spotify"]`. */
   readonly services?: readonly string[];
+  /**
+   * Attach one tokenless identity with history on, so a page that branches on
+   * the connection sees the connected case. Development-only.
+   */
+  readonly linkedService?: string;
 }
 
 /** Creates a QA account and adopts its session cookie. */
@@ -26,7 +31,15 @@ export async function signIn(page: any, options: SignInOptions = {}) {
 
   await page.goto("/");
   await page.evaluate(
-    async ({ displayName: name, services }: { displayName: string; services: readonly string[] }) => {
+    async ({
+      displayName: name,
+      services,
+      linkedService,
+    }: {
+      displayName: string;
+      services: readonly string[];
+      linkedService?: string;
+    }) => {
       const response = await fetch("/__dev/session", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -34,6 +47,7 @@ export async function signIn(page: any, options: SignInOptions = {}) {
           displayName: name,
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           services,
+          ...(linkedService === undefined ? {} : { linkService: linkedService }),
         }),
       });
 
@@ -41,7 +55,11 @@ export async function signIn(page: any, options: SignInOptions = {}) {
         throw new Error(`Development sign-in failed: ${response.status}`);
       }
     },
-    { displayName, services: options.services ?? [] },
+    {
+      displayName,
+      services: options.services ?? [],
+      linkedService: options.linkedService,
+    },
   );
 
   await page.goto(options.at ?? "/");

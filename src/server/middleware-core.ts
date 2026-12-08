@@ -48,6 +48,12 @@ export interface MiddlewareRoutes {
    * `HttpApi` sees it. Returns null for every other path.
    */
   handleJobLive(request: Request): Promise<Response | null>;
+  /**
+   * `GET /api/now-playing` (T29). Optional like the Apple bridge: a worker
+   * without the route still serves every page, and the overview's card simply
+   * stays hidden.
+   */
+  handleNowPlaying?(request: Request): Promise<Response | null>;
   /** `/api/auth/*`: the generic OAuth start and callback routes (T11). */
   authHandler(request: Request): Promise<Response>;
   /**
@@ -431,6 +437,16 @@ export function createMiddleware(
         }
 
         return withSecurityHeaders(backup);
+      }
+
+      const nowPlaying = routes.handleNowPlaying
+        ? await routes.handleNowPlaying(request)
+        : null;
+
+      if (nowPlaying !== null) {
+        setHeader(nowPlaying, "Cache-Control", "no-store");
+
+        return withSecurityHeaders(nowPlaying);
       }
 
       const live = await routes.handleJobLive(request);

@@ -677,6 +677,40 @@ const rangeSegments = (
   );
 };
 
+/**
+ * Fills a fixed set of day or month keys from the grouped rows, so a chart can
+ * pair two periods by index even when a day had no plays. The keys are the
+ * period's own local days/months, in order.
+ */
+const trendSeries = (
+  rows: readonly TrendRow[],
+  zone: string,
+  window: StatsWindow,
+  unit: "day" | "month",
+): ReadonlyArray<{ bucket: string; listens: number; listeningMs: number }> => {
+  const endDay = localDayKey(zone, window.toMs);
+  const endMonth = endDay.slice(0, 7);
+
+  const keys =
+    unit === "day"
+      ? dayKeysBetween(localDayKey(zone, window.fromMs), endDay)
+      : monthKeysBetween(
+          window.fromMs === 0
+            ? shiftMonth(endMonth, -11)
+            : localDayKey(zone, window.fromMs).slice(0, 7),
+          endMonth,
+          36,
+        );
+
+  const counts = new Map(rows.map((row) => [row.bucket, row]));
+
+  return keys.map((bucket) => ({
+    bucket,
+    listens: counts.get(bucket)?.listens ?? 0,
+    listeningMs: counts.get(bucket)?.listeningMs ?? 0,
+  }));
+};
+
 function buildInsights(
   rows: ListeningRows,
   zone: string,
@@ -692,26 +726,7 @@ function buildInsights(
   );
 
   const endDay = localDayKey(zone, window.toMs);
-  const endMonth = endDay.slice(0, 7);
-
-  const trendKeys =
-    window.trendUnit === "day"
-      ? dayKeysBetween(localDayKey(zone, window.fromMs), endDay)
-      : monthKeysBetween(
-          window.fromMs === 0
-            ? shiftMonth(endMonth, -11)
-            : localDayKey(zone, window.fromMs).slice(0, 7),
-          endMonth,
-          36,
-        );
-
-  const trendCounts = new Map(rows.trend.map((row) => [row.bucket, row]));
-
-  const trend = trendKeys.map((bucket) => ({
-    bucket,
-    listens: trendCounts.get(bucket)?.listens ?? 0,
-    listeningMs: trendCounts.get(bucket)?.listeningMs ?? 0,
-  }));
+  const trend = trendSeries(rows.trend, zone, window, window.trendUnit);
 
   return {
     generatedAt: window.now,
@@ -769,6 +784,7 @@ interface PreviousReport {
   readonly totals: TotalsRow;
   readonly artists: number;
   readonly days: readonly BucketRow[];
+  readonly trend: readonly TrendRow[];
 }
 
 const previousWindow = (window: StatsWindow): StatsWindow | null => {
@@ -785,6 +801,7 @@ const readPrevious = (
   sql: Sql,
   zone: string,
   window: StatsWindow,
+  trendUnit: "day" | "month",
 ): PreviousReport | null => {
   const previous = previousWindow(window);
 
@@ -803,6 +820,7 @@ const readPrevious = (
     totals,
     artists: readArtistCount(sql, range)?.artists ?? 0,
     days: readDays(sql, segments, range),
+    trend: readTrend(sql, segments, range, trendUnit),
   };
 };
 
@@ -831,7 +849,7 @@ const computeInsights = (
   };
 
   const insights = buildInsights(rows, zone, { ...window, now, trendUnit });
-  const previous = readPrevious(sql, zone, window);
+  const previous = readPrevious(sql, zone, window, trendUnit);
 
   if (previous === null) return insights;
 
@@ -849,6 +867,13 @@ const computeInsights = (
         previous.days.map((row) => row.bucket),
         localDayKey(zone, previous.toMs),
       ),
+      // Index-aligned with the current trend so the daily chart can pair bars.
+      trend: trendSeries(
+        previous.trend,
+        zone,
+        { fromMs: previous.fromMs, toMs: previous.toMs },
+        trendUnit,
+      ).map((bucket) => bucket.listens),
     },
   };
 };

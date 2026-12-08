@@ -11,6 +11,7 @@ import {
   ServicesLive,
   apiHandler,
   handleJobLive,
+  handleNowPlaying,
   sessionView,
   statsOAuthConfig,
 } from "./handler";
@@ -68,6 +69,7 @@ export default createMiddleware(
     handleJobLive,
     handleBackupRoute: async (request) =>
       (await backupRoutes.upload(request)) ?? (await backupRoutes.download(request)),
+    handleNowPlaying,
     authHandler,
     adminHandler: createAdminHandler({
       db: env.DB,
