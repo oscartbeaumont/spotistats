@@ -9,7 +9,7 @@ export function ProgressBar(props: {
   value: number | null;
   /** Names the bar for screen readers when nothing visible labels it. */
   label: string;
-  tone?: "ink" | "cobalt";
+  tone?: "ink" | "cobalt" | "light";
   class?: string;
 }) {
   const percent = () =>
@@ -21,9 +21,15 @@ export function ProgressBar(props: {
       aria-label={props.label}
       class={`block w-full ${props.class ?? ""}`}
     >
-      <ProgressTrack>
+      <ProgressTrack class={props.tone === "light" ? "bg-white/20" : undefined}>
         <ProgressIndicator
-          class={props.tone === "cobalt" ? "bg-cobalt" : "bg-ink"}
+          class={
+            props.tone === "cobalt"
+              ? "bg-cobalt"
+              : props.tone === "light"
+                ? "bg-white"
+                : "bg-ink"
+          }
         />
       </ProgressTrack>
     </Progress>

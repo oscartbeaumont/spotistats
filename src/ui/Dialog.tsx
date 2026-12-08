@@ -7,10 +7,10 @@ import {
   DialogTitle as SdkDialogTitle,
   DialogTrigger as SdkDialogTrigger,
 } from "@ui-sdk/solid/dialog";
-import { Show } from "solid-js";
+import { omit, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 
-import { buttonStyles } from "./Button";
+import { buttonStyles, type ButtonSize, type ButtonVariant } from "./Button";
 
 export const Dialog = SdkDialog;
 
@@ -20,8 +20,25 @@ export function DialogBackdrop() {
 
 type TriggerProps = Parameters<typeof SdkDialogTrigger>[0];
 
-export function DialogTrigger(props: Omit<TriggerProps, "class"> & { class?: string }) {
-  return <SdkDialogTrigger {...props} class={buttonStyles("secondary", "md", props.class)} />;
+export function DialogTrigger(
+  props: Omit<TriggerProps, "class"> & {
+    class?: string;
+    variant?: ButtonVariant;
+    size?: ButtonSize;
+  },
+) {
+  const rest = omit(props, "class", "variant", "size");
+
+  return (
+    <SdkDialogTrigger
+      {...rest}
+      class={buttonStyles(
+        props.variant ?? "secondary",
+        props.size ?? "md",
+        props.class,
+      )}
+    />
+  );
 }
 
 type CloseProps = Parameters<typeof SdkDialogClose>[0];

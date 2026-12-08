@@ -22,8 +22,12 @@ const glyphSizes = {
 export function ServiceIcon(props: {
   service: ServiceId;
   size?: keyof typeof sizes;
-  /** On an ink card the circle inverts; `bare` drops the circle entirely. */
-  tone?: "quiet" | "ink" | "bare";
+  /**
+   * `ink` inverts on a dark card, `bare` drops the circle entirely, and
+   * `solid` is the filled black circle the landing page uses to mark a live
+   * service.
+   */
+  tone?: "quiet" | "ink" | "bare" | "solid";
   class?: string;
 }) {
   const size = () => props.size ?? "md";
@@ -39,6 +43,8 @@ export function ServiceIcon(props: {
           ? "bg-white/10 text-white"
           : props.tone === "bare"
             ? "text-current"
+            : props.tone === "solid"
+              ? "bg-ink text-white"
             : "bg-prev text-ink"
       } ${props.class ?? ""}`}
     >

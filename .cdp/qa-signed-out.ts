@@ -13,9 +13,12 @@ export default {
         const response = await page.goto("/");
         assert.equal(response?.status(), 200);
         await page
-          .getByRole("heading", { name: /Every play you have made/i })
+          .getByRole("heading", { name: /Your listening, kept and explained/i })
           .waitFor();
-        await page.getByRole("link", { name: "Get started" }).waitFor();
+        await page
+          .getByRole("link", { name: /Explore a sample account/ })
+          .first()
+          .waitFor();
         assert.match(await page.title(), /Spotistats/);
         // The signed-in chrome must not be in the document at all.
         assert.equal(
@@ -137,7 +140,7 @@ export default {
       name: "public pages fit 320px at 200% text",
       run: async (page: any) => {
         for (const [path, heading] of [
-          ["/", /Every play you have made/i],
+          ["/", /Your listening, kept and explained/i],
           ["/signin", /Pick up where your listening/i],
           ["/privacy", "Privacy Policy"],
         ] as const) {

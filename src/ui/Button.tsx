@@ -1,6 +1,12 @@
 import { Button as SdkButton } from "@ui-sdk/solid/button";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+export type ButtonVariant =
+  | "primary"
+  | "secondary"
+  | "ghost"
+  | "danger"
+  | "inverse"
+  | "inverse-outline";
 export type ButtonSize = "sm" | "md" | "lg";
 
 /** The old brutalist variants still passed by the pages T26 to T36 replace. */
@@ -41,6 +47,11 @@ const tones: Record<ButtonVariant, string> = {
     "border border-line bg-surface text-ink hover:border-mute/40 hover:bg-prev/50",
   ghost: "border border-transparent bg-transparent text-ink hover:bg-prev/60",
   danger: "border border-down bg-down text-white hover:bg-down/90",
+  // On a cobalt tile the primary action is the page's white surface, so the
+  // pair stays the palette's white-on-cobalt and ink-on-white.
+  inverse: "border border-white bg-white text-ink hover:bg-white/90",
+  "inverse-outline":
+    "border border-white/60 bg-transparent text-white hover:border-white",
 };
 
 const sizes: Record<ButtonSize, string> = {

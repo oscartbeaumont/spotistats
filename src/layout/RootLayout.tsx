@@ -213,7 +213,26 @@ export function RootLayout(props: { children?: JSX.Element }) {
               <Show
                 when={signedIn() && !publicOnly()}
                 fallback={
-                  <PublicLayout>
+                  <Show
+                    when={path() === "/" && !signedIn()}
+                    fallback={
+                      <PublicLayout>
+                        <Announcement />
+                        <Errored
+                          fallback={(error, reset) => (
+                            <AppError error={error()} reset={reset} />
+                          )}
+                        >
+                          <Loading fallback={<PageSkeleton />}>
+                            {props.children}
+                          </Loading>
+                        </Errored>
+                      </PublicLayout>
+                    }
+                  >
+                    {/* The landing page owns its chrome: its nav links to its
+                        sections, which the quiet public shell has no room
+                        for. */}
                     <Announcement />
                     <Errored
                       fallback={(error, reset) => (
@@ -222,7 +241,7 @@ export function RootLayout(props: { children?: JSX.Element }) {
                     >
                       <Loading fallback={<PageSkeleton />}>{props.children}</Loading>
                     </Errored>
-                  </PublicLayout>
+                  </Show>
                 }
               >
                 <AppShell>

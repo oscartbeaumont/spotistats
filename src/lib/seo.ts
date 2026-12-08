@@ -16,10 +16,10 @@ export const siteUrl = "https://spotistats.otbeaumont.me";
 export const siteName = "Spotistats";
 
 export const siteTitle =
-  "Spotistats — Spotify listening stats, history & backup";
+  "Spotistats — your listening, kept and explained";
 
 export const siteDescription =
-  "Spotistats is a free Spotify stats app that keeps your listening history, shows your top artists and streaks, and lets you export your playlists and play data.";
+  "Spotistats keeps your listening history across Spotify, Apple Music, YouTube Music, Last.fm and SoundCloud: weekly stats, a story every month, and transfers that move your playlists between services.";
 
 /**
  * Bump when the card's layout changes without its copy changing.
@@ -62,7 +62,7 @@ export const ogCardVersion = hashText(`${ogCardTemplateVersion}|${ogCardCopy}`);
 export const siteImage = `${siteUrl}/og.png?v=${ogCardVersion}`;
 
 export const siteImageAlt =
-  "Spotistats — your Spotify listening stats, history and backup, decoded.";
+  "Spotistats — your listening history, stats and backup, decoded.";
 
 /** One listener's card, versioned by their profile's `summary_version`. */
 export const profileImagePath = (
@@ -87,32 +87,37 @@ export const siteFaq: readonly SiteFaq[] = [
   {
     question: "What is Spotistats?",
     answer:
-      "Spotistats is a free web app that analyses your Spotify listening history and backs up your music. It shows your top artists and tracks, listening streaks, hourly patterns, and the shape of your year.",
+      "Spotistats is a free web app that keeps your listening history, then turns it into weekly stats, a monthly story, top artists and tracks, and a library you can export. It works across Spotify, Apple Music, YouTube Music, Last.fm and SoundCloud.",
   },
   {
     question: "How is this different from Spotify Wrapped?",
     answer:
-      "Wrapped is a yearly recap from Spotify. Spotistats keeps a running history you can explore at any time, shows stats Spotify does not expose, and lets you export the data.",
+      "Wrapped is a yearly recap from one service. Spotistats keeps a running history you can explore at any time, merges plays from every service you connect, and lets you export the data.",
   },
   {
     question: "How does Spotistats get my listening history?",
     answer:
-      "You connect Spotify, then opt in to listening-stats sync. Spotistats stores the recently played tracks Spotify returns and builds your history server-side. You can disconnect or delete it from your account page.",
+      "You connect a service, then opt in to history. Spotistats stores the normalised plays the service returns, or imports a file export for exact history, and builds your stats server-side. You can pause sync, disconnect or delete the history at any time.",
   },
   {
-    question: "Can I export my Spotify data?",
+    question: "Can I export my listening data?",
     answer:
-      "Yes. Export your playlists as CSV, or download every listen Spotistats stores as JSON or CSV from the account page.",
+      "Yes. Export every play as CSV or JSON, back up a library as an archive, or download your playlists. Nothing is held back.",
+  },
+  {
+    question: "Can I move my library to another service?",
+    answer:
+      "Yes. Spotistats matches tracks, playlists, liked songs, saved albums and followed artists between services, lets you review the uncertain matches, then writes them to the target service.",
   },
   {
     question: "Is Spotistats free?",
     answer:
-      "Yes. Spotistats is free, has no ads, and does not have a paid tier.",
+      "Yes. Spotistats is free, has no ads, is open source, and does not have a paid tier.",
   },
   {
-    question: "Does Spotistats see my Spotify password?",
+    question: "Does Spotistats see my password?",
     answer:
-      "No. Sign-in happens through Spotify OAuth. Spotistats never receives your Spotify password.",
+      "No. Sign-in happens through each service's OAuth flow. Spotistats never receives your password.",
   },
 ];
 
@@ -237,11 +242,11 @@ export function jsonLdFor(publicPage: boolean) {
       sameAs: ["https://github.com/oscartbeaumont/spotistats"],
       screenshot: siteImage,
       featureList: [
-        "Spotify listening history",
-        "Top artists and tracks",
-        "Listening streaks and hourly patterns",
-        "Playlist export",
-        "Listening-data export",
+        "Listening history across five music services",
+        "Weekly stats and a monthly listening story",
+        "Top artists, tracks and albums",
+        "Playlist and library transfers between services",
+        "Playlist, archive and listening-data export",
       ],
     },
   ];

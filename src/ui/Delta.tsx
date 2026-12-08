@@ -8,7 +8,9 @@ const look: Record<DeltaDirection, string> = {
   flat: "bg-prev text-mute",
 };
 
-const onColor = "bg-white/15 text-current";
+// An ink wash works on every tile tone: it darkens cobalt enough for white
+// text to clear 4.5:1, and leaves ink text on the light tones untouched.
+const onColor = "bg-ink/10 text-current";
 
 /**
  * The mono change chip. On a colour tile the direction still decides the

@@ -230,3 +230,47 @@ html[data-vt="page-forward"]::view-transition-new(page) {
     animation: none !important;
   }
 }
+
+/* Landing bento: cards fade up as they enter the viewport. Content is visible
+   without support, so a reader with CSS but no view timeline loses nothing. */
+@keyframes reveal-up {
+  from {
+    opacity: 0.001;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .reveal {
+      animation: reveal-up linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 45%;
+    }
+  }
+
+  @supports not (animation-timeline: view()) {
+    .reveal[data-reveal] {
+      opacity: 0;
+      transform: translateY(14px);
+      transition:
+        opacity 480ms var(--ease-out),
+        transform 480ms var(--ease-out);
+    }
+
+    .reveal[data-reveal][data-revealed] {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    animation: none;
+  }
+}

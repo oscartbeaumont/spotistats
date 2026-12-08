@@ -66,7 +66,13 @@ export default {
 
         assert.match(html, new RegExp(demoDisplayName), "the shell is in the HTML");
         assert.match(html, /ss-session/, "the session snapshot is embedded");
-        assert.doesNotMatch(html, /Every play you have made/i, "the landing page is not rendered");
+        // The page title uses the same words, so the badge is the landing's
+        // own marker.
+        assert.doesNotMatch(
+          html,
+          /Weekly stats and a story for every month/i,
+          "the landing page is not rendered",
+        );
       },
     },
     {
@@ -268,7 +274,9 @@ export default {
         await page.unroute("**/api/session/logout");
         await page.getByRole("button", { name: /Account menu/ }).first().click();
         await page.getByRole("menuitem", { name: "Sign out" }).click();
-        await page.getByRole("heading", { name: /Every play you have made/ }).waitFor();
+        await page
+          .getByRole("heading", { name: /Your listening, kept and explained/ })
+          .waitFor();
         assert.equal(
           await page.locator("header.app-chrome-desktop").count(),
           0,

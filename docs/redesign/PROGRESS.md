@@ -34,11 +34,11 @@ P0.2 to P0.4 and T40 (production cutover) are Oscar's; T41 runs 14 days after cu
 | T24 | OG and share card images | merged | rd/t24-og-images | ses_daaf13471ffe1eQjrSFJVuQAbH | Open questions: Should a public profile with zero listens render a card at all? The route currently renders zeros (and no artists card); that is a product call for T34's public page rather than an image-route behaviour.; If Spotistats moves to the spotistats.app domain, the site card footer should s |
 | T25 | Design system, tokens and motion primitives | merged | rd/t25-design-system | ses_daaeeff58ffe38Sx81hC8V8nGw | Open questions: The gallery shows five ranges; a page that adds Custom at 390 gets the control's horizontal scroll. Confirm T29's mobile range set stays at five.; The story palette is coral as an interim replacement for the removed Spotify green; confirm T35 keeps coral for the redesigned story.; If |
 | T26 | App shell, routing and navigation transitions | merged | rd/t26-app-shell | ses_daaac71abffePVlzFYf8dLJOps | Open questions: `grep -ri discover src` still matches the required ['/discover','/'] 301 and the reserved username 'discover'; both are intentional.; T33/T34 must set the ARCHITECTURE §11 cache headers on /@:username; the middleware adds Vary: Cookie to every page and private, no-store to any page r |
-| T27 | Landing page | in progress | rd/t27-landing | ses_daa6a63f3ffeKiHDCF4kdiBnDV |  |
+| T27 | Landing page | merged | rd/t27-landing | ses_daa6a63f3ffeKiHDCF4kdiBnDV | Open questions: The FAQPage JSON-LD emitted by Seo for signed-out "/" still has no visible FAQ on the page since T26 deleted SeoContent. T27 did not add an un-designed section; decide whether T29/T35 or a later SEO task should render the FAQ visibly or stop emitting the structured data.; The multi-s |
 | T28 | Sign-in, connect and merge screens | merged | rd/t28-signin-connect | ses_daa6a63f5ffe2mNU87KN4bAh6r | Open questions: The client writeScopes table duplicates the server's per-service write scope sets and nothing checks they stay in sync. A shared constants module would close the gap, but that means touching the T12/T16/T14 service modules; recorded for a follow-up.; AppleConnect and ensureWriteScope |
 | T29 | Overview page | in progress | rd/t29-overview | ses_daa55e3faffe2oeUESg043iCS3 |  |
 | T30 | Top music page | in progress | rd/t30-top-music | ses_daa503f78ffeWUgr6EYbU750XI |  |
-| T31 | Library hub | todo | rd/t31-library |  |  |
+| T31 | Library hub | in progress | rd/t31-library | ses_daa442c47ffebKyo1zJ68xvfYw |  |
 | T32 | Transfer wizard and job page | todo | rd/t32-transfer-ui |  |  |
 | T33 | Settings | todo | rd/t33-settings |  |  |
 | T34 | Public profile page and sharing | todo | rd/t34-public-profile |  |  |
