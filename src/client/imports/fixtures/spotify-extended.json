@@ -1,0 +1,43 @@
+[
+  {
+    "ts": "2023-05-01T12:00:00Z",
+    "ms_played": 210000,
+    "master_metadata_track_name": "Midnight City",
+    "master_metadata_album_artist_name": "M83",
+    "master_metadata_album_album_name": "Hurry Up, We're Dreaming",
+    "spotify_track_uri": "spotify:track:4uLU6hMCjMI75M1A2tKUQC"
+  },
+  {
+    "ts": "2023-05-01T12:10:00Z",
+    "ms_played": 29999,
+    "master_metadata_track_name": "Skipped",
+    "master_metadata_album_artist_name": "Short",
+    "master_metadata_album_album_name": null,
+    "spotify_track_uri": "spotify:track:short"
+  },
+  {
+    "ts": "2023-05-01T12:20:00Z",
+    "ms_played": 180000,
+    "master_metadata_track_name": null,
+    "master_metadata_album_artist_name": null,
+    "master_metadata_album_album_name": null,
+    "spotify_track_uri": null,
+    "episode_name": "A podcast episode"
+  },
+  {
+    "ts": "2023-05-02T08:15:00Z",
+    "ms_played": 45000,
+    "master_metadata_track_name": "Non-Stop",
+    "master_metadata_album_artist_name": "Oscar",
+    "master_metadata_album_album_name": null,
+    "spotify_track_uri": null
+  },
+  {
+    "ts": "not-a-time",
+    "ms_played": 100000,
+    "master_metadata_track_name": "Broken Clock",
+    "master_metadata_album_artist_name": "Nobody",
+    "master_metadata_album_album_name": null,
+    "spotify_track_uri": "spotify:track:broken"
+  }
+]

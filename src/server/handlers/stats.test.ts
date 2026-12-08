@@ -12,6 +12,7 @@ import {
 } from "~/api";
 
 import { AccountGroupLive, SessionGroupLive } from "../api";
+import { ImportGroupLive } from "../imports/api";
 import { JobGroupLive } from "../jobs/api";
 import { JobHubs } from "../jobs/hub";
 import { Jobs } from "../jobs/jobs";
@@ -104,6 +105,9 @@ const handlerFor = (
     Layer.provide(ConfigGroupLive({})),
     Layer.provide(SessionGroupLive({})),
     Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: "http://spotistats.test" })),
+    Layer.provide(
+      ImportGroupLive({ FLAGS_OVERRIDE: '{"feature-file-imports":false}' }),
+    ),
     Layer.provide(StatsGroupLive(resolveAccount).pipe(Layer.provide(userStores))),
     Layer.provide(ProfileGroupLive({}, resolveAccount)),
     Layer.provide(
@@ -120,6 +124,7 @@ const handlerFor = (
           },
         }),
         Layer.succeed(SqlClient, {} as SqlClient),
+        userStores,
       ),
     ),
     Layer.provide(HttpServer.layerServices),

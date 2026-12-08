@@ -24,6 +24,7 @@ import { SqliteD1 } from "../sqliteD1";
 import { Tracking } from "../tracking";
 import { UserStores } from "../userStore/client";
 import type { UserStore } from "../userStore/UserStore";
+import { ImportGroupLive } from "../imports/api";
 import { JobGroupLive } from "./api";
 import { JobHubs, type JobHubStub } from "./hub";
 import { JobsLive } from "./jobs";
@@ -121,6 +122,9 @@ beforeEach(async () => {
     ),
     Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: origin })),
     Layer.provide(
+      ImportGroupLive({ FLAGS_OVERRIDE: '{"feature-file-imports":false}' }),
+    ),
+    Layer.provide(
       Layer.mergeAll(
         Layer.mock(ProfileService, {}),
         Layer.mock(Spotify, {}),
@@ -129,6 +133,7 @@ beforeEach(async () => {
         jobs,
         database,
         session,
+        userStores,
       ),
     ),
     Layer.provide(HttpServer.layerServices),

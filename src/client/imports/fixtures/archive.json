@@ -1,0 +1,35 @@
+{
+  "format": "spotistats-archive",
+  "version": 1,
+  "createdAt": "2024-01-01T00:00:00.000Z",
+  "source": { "service": "spotify", "displayName": "Oscar" },
+  "playlists": [],
+  "likedTracks": [],
+  "savedAlbums": [],
+  "followedArtists": [],
+  "history": [
+    {
+      "track": {
+        "service": "spotify",
+        "id": "4uLU6hMCjMI75M1A2tKUQC",
+        "title": "Midnight City",
+        "artists": ["M83"],
+        "album": "Hurry Up, We're Dreaming",
+        "durationMs": 243000
+      },
+      "playedAt": "2023-05-01T12:00:00.000Z",
+      "msPlayed": 210000,
+      "source": "spotify"
+    },
+    {
+      "track": {
+        "service": "spotify",
+        "id": "bad",
+        "title": "",
+        "artists": ["M83"]
+      },
+      "playedAt": "2023-05-01T12:10:00.000Z",
+      "source": "spotify"
+    }
+  ]
+}

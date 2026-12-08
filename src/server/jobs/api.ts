@@ -31,7 +31,8 @@ const asJson = (text: string | null): JobJson => {
   }
 };
 
-const toRecord = (job: Job, snapshot = decodeSnapshot(job.progressJson)): JobRecord => ({
+/** The API shape of a job row; the imports group reuses it for its replies. */
+export const toRecord = (job: Job, snapshot = decodeSnapshot(job.progressJson)): JobRecord => ({
   id: job.id,
   kind: job.kind,
   status: job.status,

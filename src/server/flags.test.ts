@@ -22,6 +22,7 @@ import { ConfigGroupLive } from "./handlers/config";
 import { ProfileGroupLive } from "./handlers/profiles";
 import { ProfileService } from "./profiles";
 import { StatsGroupLive } from "./handlers/stats";
+import { ImportGroupLive } from "./imports/api";
 import { JobGroupLive } from "./jobs/api";
 import { JobHubs } from "./jobs/hub";
 import { Jobs } from "./jobs/jobs";
@@ -286,6 +287,9 @@ const handlerFor = (source: FlagsSource) => {
     Layer.provide(ConfigGroupLive(source)),
     Layer.provide(SessionGroupLive(source)),
     Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: "http://spotistats.test" })),
+    Layer.provide(
+      ImportGroupLive({ FLAGS_OVERRIDE: '{"feature-file-imports":false}' }),
+    ),
     // Config touches neither stats nor profiles; these only complete the Api
     // layer.
     Layer.provide(
@@ -312,6 +316,7 @@ const handlerFor = (source: FlagsSource) => {
           },
         }),
         Layer.succeed(SqlClient, {} as SqlClient),
+        userStores,
       ),
     ),
     Layer.provide(HttpServer.layerServices),

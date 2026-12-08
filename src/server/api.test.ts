@@ -13,6 +13,7 @@ import type { Session as SessionRow } from "./db/sessions";
 import { ConfigGroupLive } from "./handlers/config";
 import { ProfileGroupLive } from "./handlers/profiles";
 import { StatsGroupLive } from "./handlers/stats";
+import { ImportGroupLive } from "./imports/api";
 import { JobGroupLive } from "./jobs/api";
 import { JobHubs } from "./jobs/hub";
 import { Jobs } from "./jobs/jobs";
@@ -142,6 +143,10 @@ const ApiLayer = HttpApiBuilder.layer(Api).pipe(
   Layer.provide(ConfigGroupLive({})),
   Layer.provide(SessionGroupLive({})),
   Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: "http://spotistats.test" })),
+  // File imports are off in these tests; the group only completes the Api.
+  Layer.provide(
+    ImportGroupLive({ FLAGS_OVERRIDE: '{"feature-file-imports":false}' }),
+  ),
   // These tests exercise the session and legacy Spotify routes; the stats
   // handlers still need their group completed, so they take the same session
   // resolver the worker uses and a store stub they never call.
@@ -171,6 +176,7 @@ const ApiLayer = HttpApiBuilder.layer(Api).pipe(
         },
       }),
       Layer.succeed(SqlClient, {} as SqlClient),
+      userStores,
     ),
   ),
   Layer.provide(HttpServer.layerServices),

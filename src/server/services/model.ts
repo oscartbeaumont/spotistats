@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 
-import { ServiceId } from "~/api";
+import { ServiceId } from "~/api/services";
 
 /**
  * The shared music-service model (ARCHITECTURE §6.1).
@@ -12,7 +12,7 @@ import { ServiceId } from "~/api";
  * on what a service is, and one list cannot drift from the other.
  */
 
-export { ServiceId } from "~/api";
+export { ServiceId } from "~/api/services";
 
 /** Every service, in the order the contract lists them. */
 export const serviceIds = ServiceId.literals;

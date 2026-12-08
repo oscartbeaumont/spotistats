@@ -8,7 +8,11 @@ import {
 } from "effect/http-api";
 
 import { UpstreamError } from "./errors";
+import { ImportGroup } from "./imports";
 import { JobGroup } from "./jobs";
+import { ServiceId } from "./services";
+
+export { ServiceId } from "./services";
 
 /**
  * The shared contract between the Spotistats client and its worker.
@@ -342,17 +346,6 @@ export const AccountGroup = HttpApiGroup.make("account").add(
     error: trackingErrors,
   }),
 );
-
-/** Every music service a Spotistats account can connect (ARCHITECTURE §6). */
-export const ServiceId = Schema.Literals([
-  "spotify",
-  "apple-music",
-  "youtube-music",
-  "lastfm",
-  "soundcloud",
-]);
-
-export type ServiceId = typeof ServiceId.Type;
 
 /** Feature flags that are not scoped to one music service (ARCHITECTURE §9). */
 export const FeatureKey = Schema.Literals([
@@ -847,6 +840,7 @@ export const Api = HttpApi.make("spotistats")
   .add(ProfileGroup)
   .add(SessionGroup)
   .add(StatsGroup)
-  .add(JobGroup);
+  .add(JobGroup)
+  .add(ImportGroup);
 
 export type Api = typeof Api;

@@ -10,6 +10,7 @@ import type { ClaimUsernameResult, ProfileServiceShape } from "../profiles";
 
 import { AccountGroupLive, SessionGroupLive } from "../api";
 import { Identities } from "../db/identities";
+import { ImportGroupLive } from "../imports/api";
 import { JobGroupLive } from "../jobs/api";
 import { JobHubs } from "../jobs/hub";
 import { Jobs } from "../jobs/jobs";
@@ -80,6 +81,9 @@ const handlerFor = (
     Layer.provide(ProfileGroupLive(source, resolveAccount, limiter)),
     Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: "http://spotistats.test" })),
     Layer.provide(
+      ImportGroupLive({ FLAGS_OVERRIDE: '{"feature-file-imports":false}' }),
+    ),
+    Layer.provide(
       Layer.mergeAll(
         Layer.succeed(ProfileService, service),
         Layer.mock(Spotify, {}),
@@ -93,6 +97,7 @@ const handlerFor = (
           },
         }),
         Layer.succeed(SqlClient, {} as SqlClient),
+        userStores,
       ),
     ),
     Layer.provide(HttpServer.layerServices),

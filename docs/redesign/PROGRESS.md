@@ -19,13 +19,13 @@ P0.2 to P0.4 and T40 (production cutover) are Oscar's; T41 runs 14 days after cu
 | T09 | Jobs API and JobHub live progress | merged | rd/t09-jobs | ses_dab40006affedp2q78zTPiQMz0 | Open questions: T05's `withAccount` should replace `src/server/jobs/session.ts`; until then the jobs routes do not roll session expiry or `accounts.last_seen_at`.; JobHub storage and `job_items` are not deleted when the nightly jobs cleanup removes the D1 row; this needs a retention decision and a c |
 | T10 | Music service abstraction | merged | rd/t10-service-abstraction | ses_dab3711e3ffeLi3N8VMwIvAYDt | Open questions: `IdentityTokens.get` still does not check `identity.status`, and a successful refresh does not reset `reauth_required` to `active`. T11/T33 should decide whether reconnect or a successful refresh clears the status.; A 401 from `serviceFetch` does not itself mark the identity `reauth_ |
 | T11 | OAuth framework and identity linking | merged | rd/t11-oauth | ses_daafa0255ffe8KyWACBTno0XJo | Open questions: Orphaned-account cleanup from a lost create-account race still only logs with console.warn. Failing the sign-in for a cleanup hiccup is worse, but the rule against swallowed errors suggests a job or alert path; recommend a small follow-up (e.g. delete via the nightly job).; T05's log |
-| T12 | Spotify service | todo | rd/t12-spotify |  |  |
+| T12 | Spotify service | in progress | rd/t12-spotify | ses_daaed0119ffez8cgI7PeqOM9G3 |  |
 | T13 | Sync engine | todo | rd/t13-sync-engine |  |  |
 | T14 | Last.fm service and backfill | todo | rd/t14-lastfm |  |  |
 | T15 | Apple Music service | todo | rd/t15-apple-music |  |  |
 | T16 | YouTube Music service | todo | rd/t16-youtube-music |  |  |
 | T17 | SoundCloud service | todo | rd/t17-soundcloud |  |  |
-| T18 | File history imports | in progress | rd/t18-file-imports | ses_daafa0219ffebyutPUnIutXyHt |  |
+| T18 | File history imports | merged | rd/t18-file-imports | ses_daafa0219ffebyutPUnIutXyHt | Open questions: Abandoned file-import jobs stay in an active state (and occupy one of the two job slots) until resumed or cancelled; T18 adds no stale-import timeout. T09/T39 should decide on a sweep or expiry.; T14's HistoryImportWorkflow currently receives every 'import' job, including client-driv |
 | T19 | Track matching engine | merged | rd/t19-matching | ses_daafa01aeffe4LJNaJdCE5xv1u | Open questions: Should a cached match ever be refreshed (catalog changes, or a user re-deciding a review differently)? There is no `refresh` option today; T20 can overwrite the row via MatchCache if it needs one.; Should the cache store enough target metadata (title/artists/album/image) to return a  |
 | T20 | Transfer workflow | todo | rd/t20-transfers |  |  |
 | T21 | Backups and restore | todo | rd/t21-backups-restore |  |  |
