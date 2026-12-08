@@ -287,11 +287,26 @@ export const JobGroup = HttpApiGroup.make("jobs").add(
       status: Schema.optional(JobItemStatus),
       cursor: Schema.optional(Schema.FiniteFromString),
       limit: Schema.optional(Schema.FiniteFromString),
+      /**
+       * Oldest first is the review order; `desc` is the job page's streaming
+       * list, so a reload shows the newest matches without paging through all
+       * of them.
+       */
+      order: Schema.optional(Schema.Literals(["asc", "desc"])),
     },
     success: JobItemsPage,
     error: jobErrors,
   }),
   HttpApiEndpoint.post("cancel", "/api/jobs/:id/cancel", {
+    params: { id: JobId },
+    success: JobRecord,
+    error: jobErrors,
+  }),
+  /**
+   * Marks a finished job's result as seen, which clears the Library badge and
+   * stops the "your transfer finished" toast from returning.
+   */
+  HttpApiEndpoint.post("seen", "/api/jobs/:id/seen", {
     params: { id: JobId },
     success: JobRecord,
     error: jobErrors,

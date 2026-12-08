@@ -232,4 +232,41 @@ describe("the jobs API", () => {
     expect(response.status).toBe(200);
     expect(body).toMatchObject({ status: "cancelled" });
   });
+
+  it("marks a finished job's result seen, and only after a same-origin post", async () => {
+    jobRow("job-seen", "account-1", "succeeded");
+
+    const withoutOrigin = await request(
+      "/api/jobs/job-seen/seen",
+      signedIn({ method: "POST" }),
+    );
+    const response = await request(
+      "/api/jobs/job-seen/seen",
+      signedIn({ method: "POST", headers: { Origin: origin } }),
+    );
+    const body: unknown = await response.json();
+    const row = test.database
+      .prepare("SELECT result_seen AS seen FROM jobs WHERE id = 'job-seen'")
+      .get() as { seen: number };
+
+    expect(withoutOrigin.status).toBe(403);
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({ id: "job-seen", resultSeen: true });
+    expect(row.seen).toBe(1);
+  });
+
+  it("answers another account's seen request as 404 and changes nothing", async () => {
+    jobRow("job-seen-other", "account-2", "succeeded");
+
+    const response = await request(
+      "/api/jobs/job-seen-other/seen",
+      signedIn({ method: "POST", headers: { Origin: origin } }),
+    );
+    const row = test.database
+      .prepare("SELECT result_seen AS seen FROM jobs WHERE id = 'job-seen-other'")
+      .get() as { seen: number };
+
+    expect(response.status).toBe(404);
+    expect(row.seen).toBe(0);
+  });
 });

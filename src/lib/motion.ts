@@ -47,6 +47,42 @@ export function staggerStyle(index: number) {
 }
 
 /**
+ * Springs a set of elements in, for an outcome that arrives all at once (the
+ * job's result tiles). Reduced-motion users and the server get the final state.
+ *
+ * Returns a cancel function so a page teardown stops an in-flight spring.
+ */
+export function springIn(
+  elements: readonly HTMLElement[],
+  delayStepMs = 50,
+): () => void {
+  if (
+    typeof window === "undefined" ||
+    prefersReducedMotion() ||
+    elements.length === 0
+  ) {
+    return () => undefined;
+  }
+
+  const controls = elements.map((element, index) =>
+    animate(
+      element,
+      { scale: [0.96, 1], opacity: [0, 1] },
+      {
+        type: "spring",
+        stiffness: 420,
+        damping: 30,
+        delay: (index * delayStepMs) / 1000,
+      },
+    ),
+  );
+
+  return () => {
+    for (const control of controls) control.stop();
+  };
+}
+
+/**
  * Tween a number with Motion, for values CSS cannot animate (a tile value that
  * has to stay interruptible). Returns a cancel function.
  *

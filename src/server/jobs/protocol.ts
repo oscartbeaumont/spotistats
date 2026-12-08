@@ -42,6 +42,8 @@ export interface ItemsQuery {
   readonly status: JobItemStatus | null;
   readonly cursor: number | null;
   readonly limit: number;
+  /** Defaults to oldest first; the job page reads the newest matches. */
+  readonly order?: "asc" | "desc";
 }
 
 export type { JobItemsPage, NewJobItem };

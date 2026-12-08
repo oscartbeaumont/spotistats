@@ -86,6 +86,20 @@
   }
 }
 
+/* A resolved review row leaves before it is removed: the row itself is not
+   deleted mid-animation, so the list closes up once the class is gone. */
+@keyframes collapse-out {
+  to {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+.collapse-out {
+  animation: collapse-out 180ms var(--ease-out) both;
+  pointer-events: none;
+}
+
 .fade-in {
   animation: fade var(--dur-hover) var(--ease-out) both;
 }
@@ -202,7 +216,8 @@ html[data-vt="page-forward"]::view-transition-new(page) {
 
 @media (prefers-reduced-motion: reduce) {
   .enter,
-  .fade-in {
+  .fade-in,
+  .collapse-out {
     animation: fade 100ms linear both;
     animation-delay: 0ms;
   }

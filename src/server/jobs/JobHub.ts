@@ -285,6 +285,7 @@ export class JobHub extends DurableObject<Env> {
       status: query.status,
       cursor: query.cursor,
       limit: query.limit,
+      order: query.order,
     };
 
     return readItems(this.sql, page);

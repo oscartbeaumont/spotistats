@@ -112,4 +112,35 @@ describe("job items", () => {
     expect(page.items.map((row) => row.itemKey)).toEqual(["c"]);
     expect(page.nextCursor).toBeNull();
   });
+
+  it("reads newest first for the job page's streaming list", () => {
+    putItems(sql, [item("a", "matched"), item("b", "matched"), item("c", "review")]);
+
+    const newest = readItems(sql, {
+      status: "matched",
+      cursor: null,
+      limit: 1,
+      order: "desc",
+    });
+
+    expect(newest.items.map((row) => row.itemKey)).toEqual(["b"]);
+    expect(newest.total).toBe(2);
+    expect(newest.nextCursor).toBe(2);
+
+    const next = readItems(sql, {
+      status: "matched",
+      cursor: newest.nextCursor,
+      limit: 1,
+      order: "desc",
+    });
+
+    expect(next.items.map((row) => row.itemKey)).toEqual(["a"]);
+    expect(next.nextCursor).toBeNull();
+
+    const unfiltered = readItems(sql, { status: null, cursor: null, limit: 2, order: "desc" });
+
+    expect(unfiltered.items.map((row) => row.itemKey)).toEqual(["c", "b"]);
+    // Descending pages resume below the oldest row of the page just read.
+    expect(unfiltered.nextCursor).toBe(2);
+  });
 });

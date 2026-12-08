@@ -117,6 +117,7 @@ export const JobGroupLive = (
                   status: query.status ?? null,
                   cursor,
                   limit,
+                  order: query.order ?? "asc",
                 }),
               catch: (cause) => hubFailure("Could not read the job's items", cause),
             });
@@ -124,6 +125,34 @@ export const JobGroupLive = (
             return page;
           }),
         ),
+      )
+      .handle("seen", ({ request, params }) =>
+        Effect.gen(function* () {
+          // A state change needs our own origin, the same rule cancel follows.
+          if (
+            !originAllowed(
+              request.headers.origin ?? null,
+              env.PUBLIC_ORIGIN,
+              isDevelopment,
+            )
+          ) {
+            return yield* new HttpApiError.Forbidden({});
+          }
+
+          return yield* withAccount(request, ({ account }) =>
+            Effect.gen(function* () {
+              const jobs = yield* Jobs;
+              const job = yield* jobs.owned(account.id, params.id);
+
+              // Another account's job is a 404, like every other job route.
+              if (job === null) return yield* notFound();
+
+              yield* jobs.markSeen(job.id);
+
+              return toRecord({ ...job, resultSeen: true });
+            }),
+          );
+        }),
       )
       .handle("cancel", ({ request, params }) =>
         Effect.gen(function* () {

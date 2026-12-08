@@ -26,6 +26,12 @@ export interface JobItemsQuery {
   /** Exclusive: the last row id of the previous page. */
   readonly cursor: number | null;
   readonly limit: number;
+  /**
+   * Page direction. Oldest first is the reading and review order; newest first
+   * is what the job page shows while matches stream in, so a reload can show
+   * the most recent rows without reading every page before them.
+   */
+  readonly order?: "asc" | "desc";
 }
 
 export interface JobItemsPage {
@@ -131,7 +137,8 @@ export const putItems = (
   });
 
 /**
- * One page of items, oldest first, optionally filtered to a status.
+ * One page of items, oldest first unless `order` says otherwise, filtered
+ * to a status when one is given.
  *
  * `limit + 1` is read so the caller is told whether another page exists
  * without a second query. The total is the filtered count, which lets the
@@ -139,8 +146,13 @@ export const putItems = (
  */
 export const readItems = (sql: Sql, query: JobItemsQuery): JobItemsPage => {
   const limit = Math.max(1, Math.min(500, Math.floor(query.limit)));
-  const cursor = query.cursor ?? 0;
+  const cursor = query.cursor;
   const status = query.status;
+  const descending = query.order === "desc";
+  const direction = descending ? "id < ?" : "id > ?";
+  const order = descending ? "desc" : "asc";
+  const startValues: number[] = cursor === null ? [] : [cursor];
+  const after = cursor === null ? "" : ` and ${direction}`;
 
   const rows =
     status === null
@@ -149,10 +161,10 @@ export const readItems = (sql: Sql, query: JobItemsQuery): JobItemsPage => {
             source_json as sourceJson, chosen_json as chosenJson,
             candidates_json as candidatesJson
            from job_items
-           where id > ?
-           order by id
+           where 1 = 1${after}
+           order by id ${order}
            limit ?`,
-          cursor,
+          ...startValues,
           limit + 1,
         )
       : sql.exec<ItemRow>(
@@ -160,11 +172,11 @@ export const readItems = (sql: Sql, query: JobItemsQuery): JobItemsPage => {
             source_json as sourceJson, chosen_json as chosenJson,
             candidates_json as candidatesJson
            from job_items
-           where id > ? and status = ?
-           order by id
+           where status = ?${after}
+           order by id ${order}
            limit ?`,
-          cursor,
           status,
+          ...startValues,
           limit + 1,
         );
 

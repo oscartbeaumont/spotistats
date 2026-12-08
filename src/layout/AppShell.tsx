@@ -16,6 +16,8 @@ import { nowPlaying } from "~/client/nowPlaying";
 import { loadProfileUsername, profileUsername } from "~/client/profile";
 import { useSession } from "~/client/session";
 import { MiniPlayer } from "~/components/MiniPlayer";
+import { UnseenJobs } from "~/components/UnseenJobs";
+import { unseenCount } from "~/client/unseen";
 import { Avatar } from "~/ui/Avatar";
 import { LogoLockup } from "~/ui/Logo";
 import { ServiceIcon } from "~/ui/ServiceIcon";
@@ -284,12 +286,22 @@ function SearchButton() {
   );
 }
 
+/** The name a badged tab reads out, so the dot is not a silent decoration. */
+function badgeLabel(count: number): string | undefined {
+  if (count === 0) return undefined;
+
+  return `Library, ${count} finished job${count === 1 ? "" : "s"} to look at`;
+}
+
 /** One desktop tab, with the shared pill on the active one. */
 function DesktopTab(props: { tab: Omit<Tab, "icon">; active: boolean }) {
+  const unseen = () => (props.tab.section === "library" ? unseenCount() : 0);
+
   return (
     <a
       href={props.tab.href}
       aria-current={props.active ? "page" : undefined}
+      aria-label={badgeLabel(unseen())}
       data-section={props.tab.section}
       class={`no-underline relative rounded-control px-3.5 py-2 text-body transition-colors duration-[var(--dur-hover)] ${
         props.active ? "text-ink" : "text-mute hover:text-ink"
@@ -303,6 +315,9 @@ function DesktopTab(props: { tab: Omit<Tab, "icon">; active: boolean }) {
         />
       </Show>
       {props.tab.label}
+      <Show when={unseen() > 0}>
+        <span class="ml-1.5 inline-block size-1.5 rounded-pill bg-cobalt align-middle" aria-hidden="true" />
+      </Show>
     </a>
   );
 }
@@ -312,13 +327,38 @@ export function AppShell(props: { children?: JSX.Element }) {
   const section = () => sectionFor(location.pathname);
 
   /*
-   * The merge confirmation is a focused flow: on a phone it owns the screen
-   * (a Cancel link instead of the avatar menu, no tab bar or mini player), as
-   * merge-mobile.png draws it. On desktop it stays inside the full chrome,
-   * which is what merge-desktop.png shows.
+   * A focused flow owns the phone screen: a Cancel link instead of the avatar
+   * menu, no tab bar and no mini player, as merge-mobile.png and
+   * transfer-mobile.png draw them. On desktop every one stays inside the full
+   * chrome.
    */
-  const focused = () =>
-    location.pathname.startsWith("/settings/connections/merge");
+  const focusedCancel = (): string | null => {
+    const path = location.pathname;
+
+    if (path.startsWith("/settings/connections/merge")) {
+      return "/settings/connections";
+    }
+
+    // The transfer wizard and a job page both belong to the Library.
+    if (path === "/library/transfer" || path.startsWith("/library/jobs/")) {
+      return "/library";
+    }
+
+    return null;
+  };
+
+  const focused = () => focusedCancel() !== null;
+
+  // A library flow ends in its own sticky action bar, so it needs no reserved
+  // space; the merge screen keeps the page's usual bottom padding.
+  const pageBottom = () =>
+    !focused()
+      ? nowPlaying() === null
+        ? "pb-[calc(64px+env(safe-area-inset-bottom))]"
+        : "pb-[calc(128px+env(safe-area-inset-bottom))]"
+      : location.pathname.startsWith("/library")
+        ? "pb-0"
+        : "pb-8";
 
   return (
     <div class="flex min-h-dvh flex-col bg-paper">
@@ -352,7 +392,7 @@ export function AppShell(props: { children?: JSX.Element }) {
           fallback={<AccountMenu />}
         >
           <a
-            href="/settings/connections"
+            href={focusedCancel() ?? "/"}
             class="no-underline text-small text-mute transition-colors duration-[var(--dur-hover)] hover:text-ink"
           >
             Cancel
@@ -360,15 +400,9 @@ export function AppShell(props: { children?: JSX.Element }) {
         </Show>
       </header>
 
-      <div
-        class={`page-content flex-1 md:pb-0 ${
-          focused()
-            ? "pb-8"
-            : nowPlaying() === null
-              ? "pb-[calc(64px+env(safe-area-inset-bottom))]"
-              : "pb-[calc(128px+env(safe-area-inset-bottom))]"
-        }`}
-      >
+      <UnseenJobs />
+
+      <div class={`page-content flex-1 md:pb-0 ${pageBottom()}`}>
         {props.children}
       </div>
 
@@ -392,6 +426,7 @@ export function AppShell(props: { children?: JSX.Element }) {
               <a
                 href={tab.href}
                 aria-current={active() ? "page" : undefined}
+                aria-label={badgeLabel(tab.section === "library" ? unseenCount() : 0)}
                 class={`no-underline relative flex min-h-[60px] flex-col items-center justify-center gap-1 text-[11px] leading-none transition-colors duration-[var(--dur-hover)] ${
                   active() ? "text-ink" : "text-mute"
                 }`}
@@ -404,6 +439,12 @@ export function AppShell(props: { children?: JSX.Element }) {
                     />
                   </Show>
                   {tab.icon()}
+                  <Show when={tab.section === "library" && unseenCount() > 0}>
+                    <span
+                      aria-hidden="true"
+                      class="absolute -right-1 -top-0.5 size-2 rounded-pill bg-cobalt ring-2 ring-paper"
+                    />
+                  </Show>
                 </span>
                 {tab.label}
               </a>
