@@ -13,7 +13,7 @@ P0.2 to P0.4 and T40 (production cutover) are Oscar's; T41 runs 14 days after cu
 | T02 | Flags service and `/api/config` | merged | rd/t02-flags | ses_dab79c70effexMJbzFF1wPnDsu | Open questions: Should /api/config expose per-account flags on the public endpoint once sessions exist (i.e. evaluate with accountId), or always report the anonymous view? The contract currently permits either, and T05/T26 must decide the caching headers if the answer becomes account-specific.; The  |
 | T03 | D1 global schema and repositories | merged | rd/t03-d1-schema | ses_dab79c846ffeiq9rCnJ0SvSP4Q | Open questions: One active username per account is still an application invariant, not a schema constraint (a partial unique index on `usernames(account_id) where status='active'` would enforce it). Left out to keep the DDL verbatim; T23 or T41 could propose it in its own migration.; `updateTokens`  |
 | T05 | Sessions and auth middleware | in progress | rd/t05-sessions | ses_dab4a4ba4ffegrSIvpxP0sn7wC |  |
-| T06 | UserStore Durable Object | review | rd/t06-userstore | ses_dab79c892ffeMiZs58gvydBCSr |  |
+| T06 | UserStore Durable Object | merged | rd/t06-userstore | ses_dab79c892ffeMiZs58gvydBCSr | Open questions: ARCHITECTURE §4 should be updated to list `idx_plays_duplicate`; docs/redesign is off-limits for this task.; Anyone with pre-existing local `.cloudflare/state` from this branch should delete it: v1 changed in place, so an already-migrated local store keeps schema_version 1 without th |
 | T07 | Port stats queries to UserStore | todo | rd/t07-stats-port |  |  |
 | T08 | UpstreamLimiter Durable Object | review | rd/t08-limiter | ses_dab53ce16ffe6S4s51p2USEEHG |  |
 | T09 | Jobs API and JobHub live progress | todo | rd/t09-jobs |  |  |

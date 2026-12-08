@@ -1,12 +1,98 @@
 import { DurableObject } from "cloudflare:workers";
 
 import type { Env } from "../env";
+import type { PlaySource } from "../services/model";
+import {
+  deleteAllHistory,
+  deleteSource,
+  type DeleteSourceResult,
+} from "./delete";
+import { ingestPlays, type IngestBatch, type IngestResult } from "./ingest";
+import {
+  counts,
+  exportPlays,
+  readMeta,
+  recent,
+  setTimezone,
+  type Counts,
+  type ExportPage,
+  type RecentPlay,
+} from "./query";
+import { migrate } from "./schema";
+import { sqlStorage, type Sql } from "./sql";
 
 /**
  * One account's listening history, in its own SQLite database.
  *
- * T06 implements ingest, dedupe and the stats queries; T01 only declares the
- * class so the binding exists and the Worker boots. Until then it answers
- * nothing and stores nothing.
+ * Callers reach it over RPC (`env.USER_STORE.get(idFromName(accountId))`), so
+ * the methods are plain synchronous values rather than Effect programs. The
+ * SQL itself lives in the modules beside this file, which the tests run on
+ * `node:sqlite` exactly as the Durable Object runs them here.
  */
-export class UserStore extends DurableObject<Env> {}
+export class UserStore extends DurableObject<Env> {
+  private readonly sql: Sql;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+
+    this.sql = sqlStorage(ctx.storage);
+
+    // Migrate before any request can touch the tables; blockConcurrencyWhile
+    // keeps every RPC queued until this finishes.
+    void ctx.blockConcurrencyWhile(async () => {
+      migrate(this.sql);
+    });
+  }
+
+  /**
+   * Records which account this store belongs to.
+   *
+   * The Durable Object's id is derived from the account id, but the id itself
+   * is opaque, so the operator-facing metadata (and the legacy migration)
+   * needs the readable value written once. Safe to repeat.
+   */
+  init(accountId: string): void {
+    this.sql.exec(
+      "insert into meta (key, value) values ('account_id', ?) on conflict(key) do nothing",
+      accountId,
+    );
+  }
+
+  /** Ingests one batch, deduping across sources as ARCHITECTURE §4 describes. */
+  ingest(batch: IngestBatch): IngestResult {
+    return ingestPlays(this.sql, batch);
+  }
+
+  /** Deletes one source's plays and promotes what they shadowed. */
+  deleteSource(source: PlaySource): DeleteSourceResult {
+    return deleteSource(this.sql, source);
+  }
+
+  /** Wipes every play and track, then resets the database to a fresh schema. */
+  async deleteAll(): Promise<void> {
+    deleteAllHistory(this.sql);
+    await this.ctx.storage.deleteAll();
+    migrate(this.sql);
+  }
+
+  exportPlays(cursor: number | null, limit: number): ExportPage {
+    return exportPlays(this.sql, cursor, limit);
+  }
+
+  counts(): Counts {
+    return counts(this.sql);
+  }
+
+  recent(limit: number): readonly RecentPlay[] {
+    return recent(this.sql, limit);
+  }
+
+  /** The account's IANA zone, stored where the stats queries read it. */
+  timezone(): string | null {
+    return readMeta(this.sql, "timezone");
+  }
+
+  setTimezone(timezone: string): void {
+    setTimezone(this.sql, timezone);
+  }
+}

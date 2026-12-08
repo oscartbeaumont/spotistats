@@ -1,0 +1,331 @@
+import { normalise } from "~/lib/matching";
+
+import type { HistoryPlay, PlayPrecision, TrackRef } from "../services/model";
+import type { PlaySource } from "../services/model";
+import type { Sql } from "./sql";
+
+/**
+ * Writing plays, resolving their tracks and merging duplicate listens.
+ *
+ * The rules are ARCHITECTURE §4: resolve a track by the service's own id, then
+ * ISRC, then the normalised artist and title; store the play's start time; and
+ * keep one canonical play when two sources report the same listen.
+ */
+
+export interface IngestBatch {
+  readonly source: PlaySource;
+  readonly plays: readonly HistoryPlay[];
+}
+
+export interface IngestResult {
+  readonly inserted: number;
+  readonly duplicates: number;
+  readonly skipped: number;
+}
+
+type TrackRow = {
+  id: number;
+  durationMs: number | null;
+  isrc: string | null;
+};
+
+type IdRow = {
+  id: number;
+};
+
+type MatchRow = {
+  id: number;
+  precision: string;
+};
+
+/**
+ * The shortest gap at which two sources are reporting different listens rather
+ * than the same one. Long tracks get a wider window because their start-time
+ * estimates drift further.
+ */
+const dedupeWindowMs = (durationMs: number | null): number =>
+  Math.max(180_000, (durationMs ?? 0) + 120_000);
+
+/**
+ * Converts a source's timestamp to when the track started.
+ *
+ * Spotify's API reports when a track finished. Its extended history reports
+ * `ts` at the end too, and there `ms_played` is the closer measure of how long
+ * the listen lasted than the catalog duration. Last.fm and file formats whose
+ * timestamp already means the start are left alone.
+ */
+const startOfPlay = (
+  source: PlaySource,
+  play: HistoryPlay,
+  durationMs: number | null,
+): number => {
+  if (source === "spotify") {
+    return play.playedAtMs - (durationMs ?? 0);
+  }
+
+  if (source === "file:spotify-extended") {
+    const elapsed = play.msPlayed ?? durationMs;
+    return play.playedAtMs - (elapsed ?? 0);
+  }
+
+  return play.playedAtMs;
+};
+
+/** Fails loudly on a broken invariant rather than silently writing a bad row. */
+const required = <Row>(row: Row | undefined): Row => {
+  if (row === undefined) {
+    throw new Error("UserStore expected a row and got none");
+  }
+
+  return row;
+};
+
+const addArtistRows = (sql: Sql, trackId: number, artists: readonly string[]) => {
+  artists.forEach((name, position) => {
+    sql.exec(
+      "insert into track_artists (track_id, position, name) values (?, ?, ?)",
+      trackId,
+      position,
+      name,
+    );
+  });
+};
+
+/**
+ * Fills a track's duration and ISRC the first time a source that knows them
+ * resolves the record. Stats and the dedupe window need the duration, and a
+ * later track can only resolve by ISRC if the row kept it; a track first seen
+ * via Last.fm or a file import would otherwise stay anonymous forever.
+ */
+const fillTrack = (sql: Sql, track: TrackRow, ref: TrackRef): TrackRow => {
+  const durationMs = track.durationMs ?? ref.durationMs ?? null;
+  const isrc = track.isrc ?? ref.isrc ?? null;
+
+  if (durationMs !== track.durationMs) {
+    sql.exec("update tracks set duration_ms = ? where id = ?", durationMs, track.id);
+  }
+
+  if (isrc !== track.isrc) {
+    sql.exec("update tracks set isrc = ? where id = ?", isrc, track.id);
+  }
+
+  return { id: track.id, durationMs, isrc };
+};
+
+const addSourceRow = (sql: Sql, trackId: number, track: TrackRef) => {
+  sql.exec(
+    `insert or ignore into track_sources (track_id, service, external_id, url)
+     values (?, ?, ?, ?)`,
+    trackId,
+    track.service,
+    track.id,
+    track.url ?? null,
+  );
+};
+
+const createTrack = (sql: Sql, track: TrackRef, normKey: string): TrackRow => {
+  const id = required(
+    sql.exec<IdRow>(
+      `insert into tracks (norm_key, title, artists, album, duration_ms, isrc, image_url)
+       values (?, ?, ?, ?, ?, ?, ?)
+       returning id`,
+      normKey,
+      track.title,
+      JSON.stringify(track.artists),
+      track.album ?? null,
+      track.durationMs ?? null,
+      track.isrc ?? null,
+      track.imageUrl ?? null,
+    )[0],
+  ).id;
+
+  addArtistRows(sql, id, track.artists);
+  addSourceRow(sql, id, track);
+
+  return { id, durationMs: track.durationMs ?? null, isrc: track.isrc ?? null };
+};
+
+/**
+ * Finds the track a play belongs to, creating it when no service has seen it.
+ *
+ * Order matters: a service's own id is exact, ISRC is the strongest shared
+ * identifier, and the normalised artist and title are the fallback for
+ * services that expose neither.
+ */
+const resolveTrack = (sql: Sql, track: TrackRef): TrackRow => {
+  const bySource = sql.exec<TrackRow>(
+    `select t.id as id, t.duration_ms as durationMs, t.isrc as isrc
+     from track_sources s
+     inner join tracks t on t.id = s.track_id
+     where s.service = ? and s.external_id = ?
+     limit 1`,
+    track.service,
+    track.id,
+  )[0];
+
+  if (bySource !== undefined) return fillTrack(sql, bySource, track);
+
+  if (track.isrc !== undefined && track.isrc !== null) {
+    const byIsrc = sql.exec<TrackRow>(
+      "select id, duration_ms as durationMs, isrc from tracks where isrc = ? limit 1",
+      track.isrc,
+    )[0];
+
+    if (byIsrc !== undefined) {
+      addSourceRow(sql, byIsrc.id, track);
+      return fillTrack(sql, byIsrc, track);
+    }
+  }
+
+  const normKey = `${normalise(track.artists[0] ?? "")}|${normalise(track.title)}`;
+  const byKey = sql.exec<TrackRow>(
+    "select id, duration_ms as durationMs, isrc from tracks where norm_key = ? limit 1",
+    normKey,
+  )[0];
+
+  if (byKey !== undefined) {
+    addSourceRow(sql, byKey.id, track);
+    return fillTrack(sql, byKey, track);
+  }
+
+  return createTrack(sql, track, normKey);
+};
+
+const insertPlay = (
+  sql: Sql,
+  values: {
+    readonly trackId: number;
+    readonly playedAtMs: number;
+    readonly msPlayed: number | null;
+    readonly source: PlaySource;
+    readonly sourcePlayId: string;
+    readonly precision: PlayPrecision;
+    readonly duplicateOf: number | null;
+  },
+): number =>
+  required(
+    sql.exec<IdRow>(
+      `insert into plays
+         (track_id, played_at_ms, ms_played, source, source_play_id, precision, duplicate_of)
+       values (?, ?, ?, ?, ?, ?, ?)
+       returning id`,
+      values.trackId,
+      values.playedAtMs,
+      values.msPlayed,
+      values.source,
+      values.sourcePlayId,
+      values.precision,
+      values.duplicateOf,
+    )[0],
+  ).id;
+
+/**
+ * A canonical play of the same track from another source, close enough in time
+ * that both sources saw one listen. Plays from the same source never match:
+ * repeated listening is real.
+ *
+ * A canonical that already has a duplicate from the incoming source is skipped
+ * too. Otherwise a genuine repeat listen from that source would attach to the
+ * canonical as a second duplicate and disappear from stats: two plays from one
+ * source must never be merged through a play from another.
+ */
+const findDuplicate = (
+  sql: Sql,
+  trackId: number,
+  source: PlaySource,
+  playedAtMs: number,
+  windowMs: number,
+): MatchRow | undefined =>
+  sql.exec<MatchRow>(
+    `select id, precision
+     from plays
+     where track_id = ?
+       and duplicate_of is null
+       and source <> ?
+       and not exists (
+         select 1 from plays d where d.duplicate_of = plays.id and d.source = ?
+       )
+       and played_at_ms between ? and ?
+     order by abs(played_at_ms - ?) asc, id asc
+     limit 1`,
+    trackId,
+    source,
+    source,
+    playedAtMs - windowMs,
+    playedAtMs + windowMs,
+    playedAtMs,
+  )[0];
+
+/**
+ * Writes a batch of plays and returns how they landed.
+ *
+ * `skipped` is a play the store already has (same source and source id), so
+ * re-running an import or a workflow step inserts nothing. `duplicates` counts
+ * new rows stored as duplicates; a promotion of an approximate play to an
+ * exact one counts as an insert.
+ */
+export const ingestPlays = (sql: Sql, batch: IngestBatch): IngestResult =>
+  sql.transaction(() => {
+    let inserted = 0;
+    let duplicates = 0;
+    let skipped = 0;
+
+    for (const play of batch.plays) {
+      const seen = sql.exec<IdRow>(
+        "select id from plays where source = ? and source_play_id = ? limit 1",
+        batch.source,
+        play.sourcePlayId,
+      );
+
+      if (seen.length > 0) {
+        skipped += 1;
+        continue;
+      }
+
+      const track = resolveTrack(sql, play.track);
+      // The stored row may predate the duration: trust whichever source knows.
+      const durationMs = track.durationMs ?? play.track.durationMs ?? null;
+      const playedAtMs = startOfPlay(batch.source, play, durationMs);
+      const match = findDuplicate(
+        sql,
+        track.id,
+        batch.source,
+        playedAtMs,
+        dedupeWindowMs(durationMs),
+      );
+
+      const base = {
+        trackId: track.id,
+        playedAtMs,
+        msPlayed: play.msPlayed ?? null,
+        source: batch.source,
+        sourcePlayId: play.sourcePlayId,
+        precision: play.precision,
+      };
+
+      if (match === undefined) {
+        insertPlay(sql, { ...base, duplicateOf: null });
+        inserted += 1;
+        continue;
+      }
+
+      // An exact play replaces an approximate canonical: the exact timestamp
+      // is what the rest of the store should be keyed on. Otherwise the new
+      // play is another report of the same listen.
+      if (play.precision === "exact" && match.precision !== "exact") {
+        const id = insertPlay(sql, { ...base, duplicateOf: null });
+        // Every report that pointed at the approximate canonical now points at
+        // the exact one, so no play is left shadowing a row that is itself a
+        // duplicate.
+        sql.exec("update plays set duplicate_of = ? where duplicate_of = ?", id, match.id);
+        sql.exec("update plays set duplicate_of = ? where id = ?", id, match.id);
+        inserted += 1;
+        continue;
+      }
+
+      insertPlay(sql, { ...base, duplicateOf: match.id });
+      duplicates += 1;
+    }
+
+    return { inserted, duplicates, skipped };
+  });
