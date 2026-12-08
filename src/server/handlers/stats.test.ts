@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   Api,
+  UpstreamError,
   type ListeningInsights,
   type WeeklyHistory,
   type WeeklyInsights,
@@ -22,7 +23,10 @@ import { ConnectionsGroupLive } from "./connections";
 import { MergeGroupLive } from "./merge";
 import { ProfileGroupLive } from "./profiles";
 import {
+  createHistoryExportRoutes,
   StatsGroupLive,
+  type ExportPage,
+  type ExportStore,
   type RankingsResolver,
   type StatsAccountResolver,
 } from "./stats";
@@ -235,7 +239,10 @@ describe("GET /api/stats/insights", () => {
     const response = await request("/api/stats/insights");
 
     expect(response.status).toBe(502);
-    expect(await response.text()).toContain("store unavailable");
+    const body = await response.text();
+
+    expect(body).toContain("Failed to read listening insights");
+    expect(body).not.toContain("store unavailable");
   });
 });
 
@@ -419,6 +426,21 @@ describe("GET /api/stats/export", () => {
     expect(await response.json()).toMatchObject({ playCount: 2 });
   });
 
+  it("bounds the in-memory API copy instead of buffering forever", async () => {
+    // The raw routes stream; a caller that reaches the HttpApi directly gets a
+    // fixed ceiling rather than taking the isolate down with the history.
+    for (let page = 0; page < 40; page += 1) {
+      stub.exportPlays.mockResolvedValueOnce({ rows: [play], nextCursor: page + 1 });
+    }
+    use();
+
+    const response = await request("/api/stats/export.json");
+
+    expect(response.status).toBe(502);
+    expect(stub.exportPlays).toHaveBeenCalledTimes(40);
+    expect(await response.text()).toContain("too large to prepare here");
+  });
+
   it("returns CSV with a header and one row per play", async () => {
     use();
 
@@ -430,5 +452,193 @@ describe("GET /api/stats/export", () => {
     expect(body.startsWith("Played At (UTC),Title")).toBe(true);
     expect(body).toContain("Midnight City");
     expect(body.trimEnd().split("\n")).toHaveLength(2);
+  });
+});
+
+const manyPlays = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    ...play,
+    sourcePlayId: `sp-${index}`,
+    playedAtMs: play.playedAtMs + index,
+    track: { ...play.track, id: `sp-${index}`, title: `Track ${index}` },
+  }));
+
+/** Serves `plays` in pages and records every cursor it was asked for. */
+const pagedStore = (plays: readonly ExportPage["rows"][number][]) => {
+  const cursors: (number | null)[] = [];
+
+  return {
+    cursors,
+    store: {
+      exportPlays: async (
+        cursor: number | null,
+        limit: number,
+      ): Promise<ExportPage> => {
+        cursors.push(cursor);
+
+        const start = cursor ?? 0;
+        const rows = plays.slice(start, start + limit);
+        const next = start + rows.length;
+
+        return { rows, nextCursor: next < plays.length ? next : null };
+      },
+    },
+  };
+};
+
+const routeFor = (store: ExportStore) =>
+  createHistoryExportRoutes({
+    resolveAccount: () => Effect.succeed("account-1"),
+    store: () => store,
+  });
+
+const requestExport = async (
+  route: ReturnType<typeof createHistoryExportRoutes>,
+  path: string,
+  method = "GET",
+): Promise<Response> => {
+  const response = await route.handle(
+    new Request(`http://spotistats.test${path}`, { method }),
+  );
+
+  expect(response).not.toBeNull();
+
+  return response as Response;
+};
+
+describe("the streaming history export", () => {
+  it("streams more than two pages of CSV without buffering them first", async () => {
+    const plays = manyPlays(1_201);
+    const { store, cursors } = pagedStore(plays);
+    const response = await requestExport(routeFor(store), "/api/stats/export.csv");
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/csv");
+    expect(response.headers.get("content-disposition")).toContain(
+      "spotistats-plays.csv",
+    );
+    expect(response.body).not.toBeNull();
+
+    // Reading one pull at a time sees a chunk per row, which is what proves
+    // the body is produced incrementally rather than encoded in one string.
+    const reader = response.body?.getReader();
+    const decoder = new TextDecoder();
+    let body = "";
+    let chunks = 0;
+
+    for (;;) {
+      const next = await reader?.read();
+
+      if (next === undefined || next.done) break;
+
+      body += decoder.decode(next.value, { stream: true });
+      chunks += 1;
+    }
+
+    expect(chunks).toBeGreaterThanOrEqual(1_202);
+    expect(cursors).toEqual([null, 500, 1_000]);
+    expect(body.startsWith("Played At (UTC),Title")).toBe(true);
+    expect(body.trimEnd().split("\n")).toHaveLength(1 + plays.length);
+    expect(body).toContain(",Track 1200,");
+  });
+
+  it("streams the JSON export in the contract's shape", async () => {
+    const plays = manyPlays(1_201);
+    const { store, cursors } = pagedStore(plays);
+    const response = await requestExport(
+      routeFor(store),
+      "/api/stats/export.json",
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(response.headers.get("content-disposition")).toContain(
+      "spotistats-plays.json",
+    );
+
+    const body = await response.text();
+    const decoded = JSON.parse(body) as {
+      exportedAt: number;
+      playCount: number;
+      plays: { sourcePlayId: string }[];
+    };
+
+    expect(cursors).toEqual([null, 500, 1_000]);
+    expect(decoded.playCount).toBe(plays.length);
+    expect(decoded.plays).toHaveLength(plays.length);
+    expect(decoded.plays[0]?.sourcePlayId).toBe("sp-0");
+    expect(decoded.plays.at(-1)?.sourcePlayId).toBe("sp-1200");
+    expect(new Date(decoded.exportedAt).getTime()).toBeGreaterThan(0);
+  });
+
+  it("answers 401 before reading the store when there is no session", async () => {
+    const { store, cursors } = pagedStore(manyPlays(1));
+    const route = createHistoryExportRoutes({
+      resolveAccount: () => Effect.succeed(null),
+      store: () => store,
+    });
+    const response = await requestExport(route, "/api/stats/export.csv");
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toMatchObject({ _tag: "Unauthorized" });
+    expect(cursors).toEqual([]);
+  });
+
+  it("maps a session lookup failure to a 502", async () => {
+    const { store } = pagedStore(manyPlays(1));
+    const route = createHistoryExportRoutes({
+      resolveAccount: () =>
+        Effect.fail(
+          new UpstreamError({
+            service: "database",
+            message: "Session lookup failed",
+            status: null,
+          }),
+        ),
+      store: () => store,
+    });
+    const response = await requestExport(route, "/api/stats/export.json");
+
+    expect(response.status).toBe(502);
+    expect(await response.text()).not.toContain("Session lookup failed");
+  });
+
+  it("fails the body when a later page cannot be read", async () => {
+    let calls = 0;
+    const route = createHistoryExportRoutes({
+      resolveAccount: () => Effect.succeed("account-1"),
+      store: () => ({
+        exportPlays: async (): Promise<ExportPage> => {
+          calls += 1;
+
+          if (calls === 1) {
+            return { rows: [play], nextCursor: 1 };
+          }
+
+          throw new Error("the store went away");
+        },
+      }),
+    });
+    const response = await requestExport(route, "/api/stats/export.csv");
+
+    expect(response.status).toBe(200);
+    await expect(response.text()).rejects.toThrow();
+  });
+
+  it("leaves every other path and method to the HttpApi", async () => {
+    const route = routeFor(pagedStore(manyPlays(1)).store);
+
+    expect(
+      await route.handle(
+        new Request("http://spotistats.test/api/stats/insights"),
+      ),
+    ).toBeNull();
+    expect(
+      await route.handle(
+        new Request("http://spotistats.test/api/stats/export.csv", {
+          method: "POST",
+        }),
+      ),
+    ).toBeNull();
   });
 });

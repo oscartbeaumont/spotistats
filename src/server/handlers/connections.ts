@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 import type { HttpServerRequest } from "effect/http/HttpServerRequest";
 import { HttpApiBuilder, HttpApiError } from "effect/http-api";
 
@@ -62,9 +62,45 @@ const serviceEnabled = (
     return yield* flags.isEnabled(serviceFlagKey(service));
   }).pipe(Effect.provide(Flags.layer(source, accountId)));
 
-/** A store failure is an outage, not a missing connection. */
-const storeFailure = (message: string) => () =>
-  new UpstreamError({ service: "database", message, status: null });
+/** An internal wrapper so the store's cause stays typed until it is logged. */
+class ConnectionStoreFailed extends Schema.TaggedError<
+  ConnectionStoreFailed,
+  { readonly brand: unique symbol }
+>()("ConnectionStoreFailed", {
+  message: Schema.String,
+  cause: Schema.String,
+}) {}
+
+/**
+ * A store failure is an outage, not a missing connection.
+ *
+ * The cause goes to the Worker log; the response carries only the action, so a
+ * Durable Object rejection cannot name internal ids or SQL in a 502.
+ */
+const attempt = <A>(
+  action: string,
+  run: () => PromiseLike<A>,
+): Effect.Effect<A, UpstreamError> =>
+  Effect.tryPromise({
+    try: async () => run(),
+    catch: (cause) =>
+      new ConnectionStoreFailed({
+        message: action,
+        cause: cause instanceof Error ? cause.message : String(cause),
+      }),
+  }).pipe(
+    Effect.tapError((error) =>
+      Effect.logWarning(`${error.message}: ${error.cause}`),
+    ),
+    Effect.mapError(
+      (error) =>
+        new UpstreamError({
+          service: "database",
+          message: error.message,
+          status: null,
+        }),
+    ),
+  );
 
 /**
  * How many plays one service contributed.
@@ -76,15 +112,12 @@ const playCount = (
   stub: DurableObjectStub<UserStore>,
   service: string,
 ): Effect.Effect<number, UpstreamError> =>
-  Effect.tryPromise({
-    try: async () => {
-      const counts = await stub.counts();
+  attempt("Failed to count the connection's plays", async () => {
+    const counts = await stub.counts();
 
-      return counts.bySource
-        .filter((entry) => entry.source === service)
-        .reduce((total, entry) => total + entry.plays, 0);
-    },
-    catch: storeFailure("Failed to count the connection's plays"),
+    return counts.bySource
+      .filter((entry) => entry.source === service)
+      .reduce((total, entry) => total + entry.plays, 0);
   });
 
 /** The wire shape of one connection, with its source's play count. */
@@ -197,10 +230,10 @@ export const ConnectionsGroupLive = <R = never>(
           const service = identity.service;
 
           if (query.deleteHistory === "true" && isServiceId(service)) {
-            deletedPlays = yield* Effect.tryPromise({
-              try: async () => (await stub.deleteSource(service)).deleted,
-              catch: storeFailure("Failed to delete the connection's plays"),
-            });
+            deletedPlays = yield* attempt(
+              "Failed to delete the connection's plays",
+              async () => (await stub.deleteSource(service)).deleted,
+            );
           }
 
           yield* identities.remove(identity.id);

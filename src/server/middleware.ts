@@ -1,10 +1,13 @@
 import { env } from "cloudflare:workers";
 import { Effect, Layer } from "effect";
 
+import { UpstreamError } from "~/api";
+
 import { createAdminHandler } from "./admin";
 import { createAuthHandler } from "./auth/routes";
 import { createBackupRoutes } from "./backups/routes";
 import { createAppleHandler } from "./handlers/apple";
+import { createHistoryExportRoutes } from "./handlers/stats";
 import { createDevSessionHandler } from "./devSession";
 import type { Env } from "./env";
 import {
@@ -18,6 +21,7 @@ import {
 import { DatabaseLive } from "./db";
 import { Accounts } from "./db/accounts";
 import { Profiles as ProfilesRepo } from "./db/profiles";
+import { Sessions } from "./db/sessions";
 import { Usernames } from "./db/usernames";
 import { CloudflareEnvLive } from "./env";
 import { Flags } from "./flags";
@@ -30,6 +34,7 @@ import {
   ProfileService,
   publicProfilePage,
 } from "./profiles";
+import { Session } from "./session";
 import { musicServices } from "./services";
 import { UserStoresLive } from "./userStore/client";
 
@@ -58,6 +63,45 @@ const workerEnv = env as unknown as Env;
 
 /** The backup upload and download share the session layer the API uses. */
 const backupRoutes = createBackupRoutes(workerEnv);
+
+/**
+ * The history export streams a page at a time, so it is a raw route rather
+ * than an `HttpApi` endpoint whose success value would be buffered whole.
+ * It resolves the session the same way the backup download does.
+ */
+const historyExportSession = Session.layer.pipe(
+  Layer.provide(
+    Layer.mergeAll(Accounts.layer, Sessions.layer).pipe(
+      Layer.provide(DatabaseLive(env.DB)),
+    ),
+  ),
+);
+
+const historyExports = createHistoryExportRoutes({
+  resolveAccount: (request) =>
+    Effect.gen(function* () {
+      const session = yield* Session;
+      const resolved = yield* session.resolve(request);
+
+      return resolved === null ? null : resolved.account.id;
+    }).pipe(
+      Effect.provide(historyExportSession),
+      // Building the D1 client is the only ConfigError in this layer and an
+      // explicit binding makes it impossible; report it as an outage rather
+      // than letting a defect escape the route.
+      Effect.catchTag("ConfigError", () =>
+        Effect.fail(
+          new UpstreamError({
+            service: "database",
+            message: "Your history could not be exported. Try again.",
+            status: null,
+          }),
+        ),
+      ),
+    ),
+  store: (accountId) =>
+    workerEnv.USER_STORE.get(workerEnv.USER_STORE.idFromName(accountId)),
+});
 
 const authHandler = (request: Request) =>
   createAuthHandler({
@@ -129,6 +173,13 @@ const resolvePublicProfile = async (
   return publicProfilePage(resolution);
 };
 
+/**
+ * Whether this is a local run. `FLAGS_OVERRIDE` is provisioned only in
+ * development (T01), so its presence is the one binding-level signal a local
+ * deploy has; the dev sign-in needs more than that (see below).
+ */
+const isDevelopment = env.FLAGS_OVERRIDE !== undefined;
+
 export default createMiddleware(
   {
     statsLogin: (request) => statsLogin(request, statsOAuthConfig),
@@ -142,6 +193,7 @@ export default createMiddleware(
     handleJobLive,
     handleBackupRoute: async (request) =>
       (await backupRoutes.upload(request)) ?? (await backupRoutes.download(request)),
+    handleHistoryExport: historyExports.handle,
     handleNowPlaying,
     authHandler,
     adminHandler: createAdminHandler({
@@ -174,13 +226,15 @@ export default createMiddleware(
         throw cause;
       }
     },
-    devSession: createDevSessionHandler(workerEnv),
+    // The handler itself also requires `DEV_SESSION=on`; wiring it only in
+    // development keeps the route out of a production build entirely. It is
+    // deliberately not tied to `FLAGS_OVERRIDE`: a local run wants flags on
+    // without necessarily growing an account-creating endpoint.
+    devSession: isDevelopment ? createDevSessionHandler(workerEnv) : undefined,
     isPostHogPath,
     proxyPostHog,
     publicOrigin: env.PUBLIC_ORIGIN,
-    // `FLAGS_OVERRIDE` exists only in development (T01), so its presence is the
-    // Worker's one reliable "this is a local run" signal.
-    isDevelopment: env.FLAGS_OVERRIDE !== undefined,
+    isDevelopment,
     resolvePublicProfile,
   },
   {

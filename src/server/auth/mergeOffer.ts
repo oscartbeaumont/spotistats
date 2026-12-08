@@ -5,6 +5,8 @@ import {
   encodeBase64Url,
   hmacSign,
   hmacVerify,
+  type CryptoKeyInvalid,
+  type CryptoOperationFailed,
 } from "../crypto";
 
 /**
@@ -112,7 +114,7 @@ export const createMergeOffer = (
   secret: string,
   input: CreateMergeOfferInput,
   now: number,
-): Effect.Effect<string> =>
+): Effect.Effect<string, CryptoKeyInvalid | CryptoOperationFailed> =>
   Effect.gen(function* () {
     const payload: OfferPayload = {
       v: offerVersion,
@@ -147,7 +149,24 @@ export const verifyMergeOffer = (
 
     const [encoded = "", signature = ""] = parts;
 
-    if (!(yield* hmacVerify(offerKey(secret), encoded, signature))) {
+    // A signing failure is this offer's failure, not a separate one the
+    // screen has to explain: the browser only needs to start the merge again.
+    // The crypto cause is logged so a broken secret is still traceable.
+    const verified = yield* hmacVerify(offerKey(secret), encoded, signature).pipe(
+      Effect.tapError((error) =>
+        Effect.logWarning(
+          `Could not verify the merge offer: ${error.message}`,
+        ),
+      ),
+      Effect.catchTags({
+        CryptoKeyInvalid: () =>
+          Effect.fail(invalid("The merge offer could not be verified.")),
+        CryptoOperationFailed: () =>
+          Effect.fail(invalid("The merge offer could not be verified.")),
+      }),
+    );
+
+    if (!verified) {
       return yield* invalid("The merge offer signature did not verify.");
     }
 

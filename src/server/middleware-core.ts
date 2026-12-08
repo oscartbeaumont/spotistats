@@ -93,6 +93,12 @@ export interface MiddlewareRoutes {
    */
   handleBackupRoute?(request: Request): Promise<Response | null>;
   /**
+   * `GET /api/stats/export.json|csv`: the history download streams page by
+   * page instead of buffering the whole export. Returns null for every other
+   * request, so the `HttpApi` keeps the paths' other methods.
+   */
+  handleHistoryExport?(request: Request): Promise<Response | null>;
+  /**
    * The share cards (`/og.png`, `/@name/og.png`, `/api/me/card.png`). They
    * are owned here rather than by the page render or the `HttpApi`, because
    * they answer with a PNG and their own long-lived cache headers.
@@ -525,6 +531,18 @@ export function createMiddleware(
         }
 
         return withSecurityHeaders(backup);
+      }
+
+      const exported = (await routes.handleHistoryExport?.(request)) ?? null;
+
+      if (exported !== null) {
+        // The handler owns the policy (a private download with its own
+        // filename); only a missing one gets the shared no-store default.
+        if (!exported.headers.has("cache-control")) {
+          setHeader(exported, "Cache-Control", "no-store");
+        }
+
+        return withSecurityHeaders(exported);
       }
 
       const nowPlaying = routes.handleNowPlaying

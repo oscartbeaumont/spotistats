@@ -1,6 +1,6 @@
 import { Effect, Layer } from "effect";
 
-import type { ServiceId, UpstreamError } from "~/api";
+import { UpstreamError, type ServiceId } from "~/api";
 
 import {
   constantTimeEqual,
@@ -8,6 +8,8 @@ import {
   randomToken,
   sha256Base64Url,
   sha256Hex,
+  type CryptoKeyInvalid,
+  type CryptoOperationFailed,
 } from "../crypto";
 import { DatabaseLive } from "../db";
 import { Accounts } from "../db/accounts";
@@ -27,6 +29,7 @@ import type {
 } from "../services/MusicService";
 import { isServiceId } from "../services/model";
 import { MusicServices } from "../services/registry";
+import { createRateLimiter, type RateLimiter } from "../rateLimit";
 import {
   Session,
   sessionCookieName,
@@ -108,6 +111,8 @@ export interface AuthRoutesOptions {
   readonly publicOrigin: string;
   /** Injected in tests so expiry and rolling need no fake timers. */
   readonly now?: () => number;
+  /** Injected in tests so the per-address window starts from a known clock. */
+  readonly rateLimit?: RateLimiter;
 }
 
 interface AuthContext {
@@ -116,7 +121,19 @@ interface AuthContext {
   readonly services: readonly MusicService[];
   readonly flags: FlagsSource;
   readonly now: () => number;
+  readonly rateLimit: RateLimiter;
 }
+
+/**
+ * Starting a sign-in writes a state row before the provider is even reached,
+ * so an anonymous script could fill D1. Twenty a minute per address matches
+ * the username lookup; the isolate-local limiter becomes the platform's
+ * rate-limit binding at P0.4.
+ */
+const startRateLimit = { limit: 20, windowMs: 60_000 } as const;
+
+/** The isolate's window. Tests inject their own so they never share counts. */
+const startLimiter = createRateLimiter(startRateLimit);
 
 const notFound = (): Response =>
   new Response("Not Found", { status: 404, headers: noStore });
@@ -130,8 +147,53 @@ const methodNotAllowed = (allow: string): Response =>
     headers: { ...noStore, allow },
   });
 
+const tooManyRequests = (retryAfterMs: number): Response =>
+  new Response("Too Many Requests", {
+    status: 429,
+    headers: {
+      ...noStore,
+      "retry-after": String(Math.max(1, Math.ceil(retryAfterMs / 1000))),
+    },
+  });
+
 const redirect = (location: string): Response =>
   new Response(null, { status: 302, headers: { location, ...noStore } });
+
+/**
+ * Turns a WebCrypto platform failure into the route's declared outage.
+ *
+ * A digest or seal failure is not something the visitor can fix, and its text
+ * can name internals, so it is logged and answered with the action only.
+ */
+const cryptoFailure = (action: string) => (error: CryptoOperationFailed) =>
+  Effect.gen(function* () {
+    yield* Effect.logWarning(`${action}: ${error.message}`);
+
+    return yield* new UpstreamError({
+      service: "crypto",
+      message: action,
+      status: null,
+    });
+  });
+
+/** Hashes with the route's declared outage instead of leaking the cause. */
+const digest = <A>(
+  effect: Effect.Effect<A, CryptoOperationFailed>,
+  action: string,
+): Effect.Effect<A, UpstreamError> =>
+  effect.pipe(Effect.catchTag("CryptoOperationFailed", cryptoFailure(action)));
+
+/** Seals a token; a platform fault becomes the same declared outage. */
+const seal = (
+  tokenKey: string,
+  value: string,
+): Effect.Effect<string, CryptoKeyInvalid | UpstreamError> =>
+  encryptToken(tokenKey, value).pipe(
+    Effect.catchTag(
+      "CryptoOperationFailed",
+      cryptoFailure("The token could not be stored."),
+    ),
+  );
 
 /**
  * Whether the session cookie may carry `Secure`.
@@ -428,6 +490,14 @@ const start = (
     // not exist (ARCHITECTURE §9).
     if (service === null) return notFound();
 
+    // Every start writes a state row, so this is checked before the row and
+    // before the provider redirect. A missing header (a local run) shares one
+    // key: limiting the developer is harmless.
+    const clientIp = request.headers.get("CF-Connecting-IP") ?? "local";
+    const decision = context.rateLimit.check(clientIp);
+
+    if (!decision.allowed) return tooManyRequests(decision.retryAfterMs);
+
     if (intent !== "signin" && sessionAccountId === null) {
       return redirect(signinErrorLocation("signin_required"));
     }
@@ -439,7 +509,12 @@ const start = (
     // verifier stays in the state row and only the S256 challenge travels.
     const codeVerifier = service.auth.supportsPkce ? randomToken(32) : null;
     const codeChallenge =
-      codeVerifier === null ? undefined : yield* sha256Base64Url(codeVerifier);
+      codeVerifier === null
+        ? undefined
+        : yield* digest(
+            sha256Base64Url(codeVerifier),
+            "Could not prepare the sign-in request.",
+          );
 
     // Write scopes are requested only by an explicit upgrade, never by sign-in
     // (PLAN.md: permissions are incremental).
@@ -473,7 +548,10 @@ const start = (
         intent,
         accountId: intent === "signin" ? null : sessionAccountId,
         codeVerifier,
-        nonceHash: yield* sha256Hex(nonce),
+        nonceHash: yield* digest(
+          sha256Hex(nonce),
+          "Could not prepare the sign-in request.",
+        ),
         tz,
         requestedScopes: scopes.join(" "),
         returnTo,
@@ -509,17 +587,28 @@ const mergeRedirect = (
   survivorAccountId: string,
   mergedAccountId: string,
   now: number,
-): Effect.Effect<Response> =>
-  Effect.map(
-    createMergeOffer(
-      context.tokenKey,
-      { survivorAccountId, mergedAccountId },
-      now,
+): Effect.Effect<Response, UpstreamError> =>
+  createMergeOffer(
+    context.tokenKey,
+    { survivorAccountId, mergedAccountId },
+    now,
+  ).pipe(
+    Effect.tapError((error) =>
+      Effect.logWarning(`Could not sign the merge offer: ${error.message}`),
     ),
-    (offer) =>
+    Effect.mapError(
+      () =>
+        new UpstreamError({
+          service: "crypto",
+          message: "Could not prepare the merge link.",
+          status: null,
+        }),
+    ),
+    Effect.map((offer) =>
       redirect(
         `/settings/connections/merge?offer=${encodeURIComponent(offer)}`,
       ),
+    ),
   );
 
 /** `GET /api/auth/:service/callback`; Apple's POST is replayed as a GET. */
@@ -562,7 +651,13 @@ const callback = (
     // it. The browser must also still hold the nonce issued with this row, or
     // a link started by one user could attach a victim's identity to it.
     const nonce = oauthNonce(request);
-    const nonceHash = nonce === null ? null : yield* sha256Hex(nonce);
+    const nonceHash =
+      nonce === null
+        ? null
+        : yield* digest(
+            sha256Hex(nonce),
+            "Could not prepare the sign-in request.",
+          );
 
     if (
       state.nonceHash === null ||
@@ -622,11 +717,11 @@ const callback = (
     });
 
     const sealed: SealedTokens = {
-      accessTokenEnc: yield* encryptToken(context.tokenKey, tokens.accessToken),
+      accessTokenEnc: yield* seal(context.tokenKey, tokens.accessToken),
       refreshTokenEnc:
         tokens.refreshToken === null
           ? null
-          : yield* encryptToken(context.tokenKey, tokens.refreshToken),
+          : yield* seal(context.tokenKey, tokens.refreshToken),
       accessExpiresAt:
         tokens.expiresInMs === null ? null : at + tokens.expiresInMs,
       // A provider that reports no scopes gets the ones this flow asked for:
@@ -901,6 +996,7 @@ export const createAuthHandler = (options: AuthRoutesOptions) => {
     services: options.services,
     flags: options.flags,
     now,
+    rateLimit: options.rateLimit ?? startLimiter,
   };
 
   const database = DatabaseLive(options.db);

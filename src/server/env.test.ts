@@ -113,6 +113,10 @@ describe(".dev.vars.example", () => {
       .filter((line) => /^[A-Z0-9_]+=/.test(line))
       .map((line) => line.slice(0, line.indexOf("=")));
 
-    expect(listed.sort()).toEqual([...secretNames(production)].sort());
+    // DEV_SESSION is a development-only var, not a secret production needs:
+    // it gates the QA sign-in route and is documented beside the secrets.
+    expect(listed.sort()).toEqual(
+      [...secretNames(production), "DEV_SESSION"].sort(),
+    );
   });
 });

@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 import type { HttpServerRequest } from "effect/http/HttpServerRequest";
 import { HttpApiBuilder, HttpApiError } from "effect/http-api";
 
@@ -16,7 +16,6 @@ import { csvCell } from "~/lib/download";
 import type { RankingUnavailable } from "../rankings";
 import type { TopRange } from "../services/MusicService";
 import { UserStores } from "../userStore/client";
-import type { UserStore } from "../userStore/UserStore";
 
 /**
  * The `/api/stats/*` handlers (ARCHITECTURE §12).
@@ -65,22 +64,46 @@ const rankingRange = (range: StatsRange): TopRange | null =>
         ? "alltime"
         : null;
 
-const storeFailure = (message: string) => (cause: unknown) =>
-  new UpstreamError({
-    service: "user-store",
-    message: `${message}: ${String(cause)}`,
-    status: null,
-  });
+/** An internal wrapper so the RPC's cause stays typed until it is logged. */
+class ExportReadFailed extends Schema.TaggedError<
+  ExportReadFailed,
+  { readonly brand: unique symbol }
+>()("ExportReadFailed", {
+  message: Schema.String,
+  cause: Schema.String,
+}) {}
 
-/** Awaits one Durable Object RPC call and maps a transport failure to a 502. */
+/**
+ * Awaits one Durable Object RPC call and maps a transport failure to a 502.
+ *
+ * The rejection goes to the Worker log (it can name internal ids or SQL) and
+ * the response carries only the action that failed, so the browser is told
+ * what it can act on.
+ */
 const read = <A>(
   run: () => PromiseLike<A>,
   message: string,
 ): Effect.Effect<A, UpstreamError> =>
   Effect.tryPromise({
     try: async () => run(),
-    catch: storeFailure(message),
-  });
+    catch: (cause) =>
+      new ExportReadFailed({
+        message,
+        cause: cause instanceof Error ? cause.message : String(cause),
+      }),
+  }).pipe(
+    Effect.tapError((error) =>
+      Effect.logWarning(`${error.message}: ${error.cause}`),
+    ),
+    Effect.mapError(
+      (error) =>
+        new UpstreamError({
+          service: "user-store",
+          message: error.message,
+          status: null,
+        }),
+    ),
+  );
 
 const accountStore = (accountId: string) =>
   Effect.map(UserStores, (stores) => stores.forAccount(accountId));
@@ -104,49 +127,254 @@ const offsetOf = (value: number | undefined): number =>
 
 const exportPageSize = 500;
 
-/** Reads every canonical play, one page at a time, so the response is complete. */
-const exportAll = (store: DurableObjectStub<UserStore>) =>
+/**
+ * The HttpApi handlers are a bounded fallback for a caller that reaches the
+ * router directly; the browser always takes the raw streaming route. Forty
+ * pages caps the buffered copy at 20,000 plays instead of the whole history.
+ */
+const maxBufferedExportPages = 40;
+
+/** One page of the account's canonical plays, in the contract's shape. */
+export type ExportPage = {
+  readonly rows: readonly HistoryExport["plays"][number][];
+  readonly nextCursor: number | null;
+};
+
+/** The one RPC the export routes need, so tests can replace it with a double. */
+export interface ExportStore {
+  readonly exportPlays: (
+    cursor: number | null,
+    limit: number,
+  ) => PromiseLike<ExportPage>;
+}
+
+/** The bound the API handlers apply when they are reached directly. */
+const exportAll = (store: ExportStore) =>
   Effect.gen(function* () {
     const plays: HistoryExport["plays"][number][] = [];
     let cursor: number | null = null;
 
-    for (;;) {
-      const page = yield* read(
+    for (let page = 0; page < maxBufferedExportPages; page += 1) {
+      const result = yield* read(
         () => store.exportPlays(cursor, exportPageSize),
         "Failed to export plays",
       );
 
-      plays.push(...page.rows);
+      plays.push(...result.rows);
 
-      if (page.nextCursor === null) return plays;
+      if (result.nextCursor === null) return plays;
 
-      cursor = page.nextCursor;
+      cursor = result.nextCursor;
     }
+
+    return yield* new UpstreamError({
+      service: "user-store",
+      message:
+        "This history is too large to prepare here. Download it from Library.",
+      status: null,
+    });
   });
 
 const csvHeader =
   "Played At (UTC),Title,Artists,Album,Duration (ms),Source,Precision,Service,Service Track ID,URL\n";
 
-const toCsv = (plays: readonly HistoryExport["plays"][number][]): string => {
-  const lines = plays.map((play) =>
-    [
-      new Date(play.playedAtMs).toISOString(),
-      play.track.title,
-      play.track.artists.join(", "),
-      play.track.album,
-      play.track.durationMs,
-      play.source,
-      play.precision,
-      play.track.service,
-      play.track.id,
-      play.track.url,
-    ]
-      .map(csvCell)
-      .join(","),
-  );
+const csvLine = (play: HistoryExport["plays"][number]): string =>
+  [
+    new Date(play.playedAtMs).toISOString(),
+    play.track.title,
+    play.track.artists.join(", "),
+    play.track.album,
+    play.track.durationMs,
+    play.source,
+    play.precision,
+    play.track.service,
+    play.track.id,
+    play.track.url,
+  ]
+    .map(csvCell)
+    .join(",") + "\n";
 
-  return lines.length === 0 ? csvHeader : `${csvHeader}${lines.join("\n")}\n`;
+const toCsv = (plays: readonly HistoryExport["plays"][number][]): string =>
+  csvHeader + plays.map(csvLine).join("");
+
+/**
+ * The CSV body as it is produced: a header, then one line per play.
+ *
+ * Each iteration holds one page from `exportPlays`, never the whole history,
+ * so a large account streams through the Worker with bounded memory.
+ */
+async function* csvChunks(store: ExportStore): AsyncGenerator<string> {
+  yield csvHeader;
+
+  let cursor: number | null = null;
+
+  for (;;) {
+    const page = await store.exportPlays(cursor, exportPageSize);
+
+    for (const play of page.rows) yield csvLine(play);
+
+    if (page.nextCursor === null) return;
+
+    cursor = page.nextCursor;
+  }
+}
+
+/**
+ * The JSON body in the contract's shape, element by element.
+ *
+ * `playCount` is written last because it is not known until the last page;
+ * JSON objects are unordered, so the client's decoder still sees the same
+ * object it always has.
+ */
+async function* jsonChunks(store: ExportStore): AsyncGenerator<string> {
+  let count = 0;
+  let cursor: number | null = null;
+
+  yield `{"exportedAt":${Date.now()},"plays":[`;
+
+  for (;;) {
+    const page = await store.exportPlays(cursor, exportPageSize);
+
+    for (const play of page.rows) {
+      yield `${count === 0 ? "" : ","}${JSON.stringify(play)}`;
+      count += 1;
+    }
+
+    if (page.nextCursor === null) break;
+
+    cursor = page.nextCursor;
+  }
+
+  yield `],"playCount":${count}}`;
+}
+
+/** Drives an async generator one chunk at a time as the response is pulled. */
+const streamOf = (chunks: AsyncGenerator<string>): ReadableStream<Uint8Array> => {
+  const encoder = new TextEncoder();
+  let iterator: AsyncIterator<string> | null = null;
+
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      iterator ??= chunks[Symbol.asyncIterator]();
+
+      try {
+        const next = await iterator.next();
+
+        if (next.done) {
+          controller.close();
+
+          return;
+        }
+
+        controller.enqueue(encoder.encode(next.value));
+      } catch (cause) {
+        // The status and headers are already on the wire, so the only honest
+        // ending is an errored body; the cause is logged for the Worker log.
+        console.error("History export stream failed", cause);
+        controller.error(cause);
+      }
+    },
+    async cancel() {
+      await iterator?.return?.();
+    },
+  });
 };
+
+/** The two paths the client and the Library page already download. */
+export const exportJsonPath = "/api/stats/export.json";
+export const exportCsvPath = "/api/stats/export.csv";
+
+const exportHeaders = (format: "json" | "csv") => ({
+  "Content-Type":
+    format === "csv"
+      ? "text/csv; charset=utf-8"
+      : "application/json; charset=utf-8",
+  "Content-Disposition": `attachment; filename="spotistats-plays.${format}"`,
+  "Cache-Control": "private, no-store",
+  "X-Content-Type-Options": "nosniff",
+});
+
+const exportJson = (body: unknown, status: number): Response =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
+  });
+
+/**
+ * The raw history export routes.
+ *
+ * The response is a `ReadableStream` fed one page at a time, so a history of
+ * any size uses one page of Worker memory instead of all of it. The paths and
+ * bodies are the ones the client already fetches, so nothing above this layer
+ * changes.
+ */
+export interface HistoryExportRoutes {
+  /** `GET /api/stats/export.json|csv`, or null for every other request. */
+  readonly handle: (request: Request) => Promise<Response | null>;
+}
+
+export interface HistoryExportRouteOptions {
+  /** The account behind the session, or null when signed out. */
+  readonly resolveAccount: (
+    request: Request,
+  ) => Effect.Effect<string | null, UpstreamError>;
+  /** One account's history store, over RPC in the Worker. */
+  readonly store: (accountId: string) => ExportStore;
+}
+
+export const createHistoryExportRoutes = (
+  options: HistoryExportRouteOptions,
+): HistoryExportRoutes => ({
+  handle: async (request) => {
+    const pathname = new URL(request.url, "http://localhost").pathname;
+    const format =
+      pathname === exportCsvPath
+        ? "csv"
+        : pathname === exportJsonPath
+          ? "json"
+          : null;
+
+    if (format === null) return null;
+
+    // The HttpApi owns every non-GET answer for these paths, so a write still
+    // gets its declared 405 rather than a misleading stream of the history.
+    if (request.method !== "GET") return null;
+
+    let accountId: string | null;
+
+    try {
+      accountId = await Effect.runPromise(options.resolveAccount(request));
+    } catch (cause) {
+      console.error("Could not resolve the session for a history export", cause);
+
+      return exportJson(
+        {
+          _tag: "UpstreamError",
+          service: "user-store",
+          message: "Your history could not be exported. Try again.",
+          status: null,
+        },
+        502,
+      );
+    }
+
+    if (accountId === null) {
+      return exportJson({ _tag: "Unauthorized" }, 401);
+    }
+
+    const store = options.store(accountId);
+    const body =
+      format === "csv" ? streamOf(csvChunks(store)) : streamOf(jsonChunks(store));
+
+    return new Response(body, {
+      status: 200,
+      headers: exportHeaders(format),
+    });
+  },
+});
 
 export const StatsGroupLive = <R = never>(
   resolveAccount: StatsAccountResolver<R>,

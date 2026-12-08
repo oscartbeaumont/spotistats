@@ -55,6 +55,13 @@ export interface Env {
    */
   readonly FLAGS_OVERRIDE?: string;
 
+  /**
+   * Development only. `"on"` enables `POST /__dev/session`, the QA sign-in
+   * that skips a provider's consent screen. Absent in production, where the
+   * route does not exist at all.
+   */
+  readonly DEV_SESSION?: string;
+
   readonly TOKEN_ENCRYPTION_KEY: string;
   readonly ADMIN_TOKEN: string;
   readonly SPOTIFY_CLIENT_SECRET: string;

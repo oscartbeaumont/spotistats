@@ -18,3 +18,8 @@ LASTFM_API_KEY=
 LASTFM_SHARED_SECRET=
 SOUNDCLOUD_CLIENT_ID=
 SOUNDCLOUD_CLIENT_SECRET=
+
+# Development only. `on` enables POST /__dev/session, which the QA scenarios
+# (and only they) use to sign in without a provider's consent screen. Any other
+# value, or omitting the line, leaves the route absent.
+DEV_SESSION=

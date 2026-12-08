@@ -13,6 +13,7 @@ import { ServiceUnauthorized } from "../services/errors";
 import { fakeService } from "../services/testDoubles";
 import { SqliteD1 } from "../sqliteD1";
 import type { FlagsSource } from "../flags";
+import { createRateLimiter } from "../rateLimit";
 import { verifyMergeOffer } from "./mergeOffer";
 import { createAuthHandler, oauthCookieName } from "./routes";
 
@@ -108,6 +109,12 @@ const makeHandler = (
     tokenKey,
     publicOrigin: origin,
     now: options.now ?? (() => clock.now),
+    // A window per test: the limits share one clock and never leak counts.
+    rateLimit: createRateLimiter({
+      limit: 20,
+      windowMs: 60_000,
+      now: () => clock.now,
+    }),
   });
 
 /** A handler on a worktree's local dev origin, which runs over plain http. */
@@ -121,6 +128,11 @@ const makeLocalHandler = () =>
     tokenKey,
     publicOrigin: origin,
     now: () => clock.now,
+    rateLimit: createRateLimiter({
+      limit: 20,
+      windowMs: 60_000,
+      now: () => clock.now,
+    }),
   });
 
 let handler: (request: Request) => Promise<Response>;
@@ -322,6 +334,17 @@ const cookieOf = (response: Response) =>
   /ss_session=([^;]+)/.exec(response.headers.get("set-cookie") ?? "")?.[1] ??
   "";
 
+/** A start as one client address, so the per-address window is testable. */
+const startFrom = (ip: string) =>
+  handler(
+    new Request(`${origin}/api/auth/spotify/start`, {
+      headers: { "CF-Connecting-IP": ip },
+    }),
+  );
+
+const startStateCount = () =>
+  test.database.prepare("SELECT COUNT(*) AS count FROM oauth_states").get();
+
 describe("start", () => {
   it("redirects to the provider with a single-use state and a PKCE challenge", async () => {
     const response = await start("?return=/overview&tz=Europe/London");
@@ -457,6 +480,25 @@ describe("start", () => {
     expect(recorded.authorize?.redirectUri).toBe(
       `${localOrigin}/api/auth/spotify/callback`,
     );
+  });
+
+  it("limits starts per address before writing a state row", async () => {
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      expect((await startFrom("203.0.113.7")).status).toBe(302);
+    }
+
+    expect(startStateCount()).toEqual({ count: 20 });
+
+    // The twenty-first is refused before `states.create` runs, so a spray
+    // cannot grow the table.
+    const blocked = await startFrom("203.0.113.7");
+
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(startStateCount()).toEqual({ count: 20 });
+
+    // One address exhausting its window must not lock out another.
+    expect((await startFrom("203.0.113.8")).status).toBe(302);
   });
 
   it("bounces a non-canonical production origin once, before writing a state", async () => {

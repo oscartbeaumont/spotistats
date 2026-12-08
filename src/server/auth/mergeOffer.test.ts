@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { encodeBase64Url, hmacSign } from "../crypto";
 import {
@@ -12,6 +12,8 @@ import {
 
 const secret = "merge-offer-test-secret";
 const now = 1_700_000_000_000;
+
+afterEach(() => vi.restoreAllMocks());
 
 const create = (survivorAccountId = "account-a", mergedAccountId = "account-b") =>
   Effect.runPromise(
@@ -110,5 +112,15 @@ describe("merge offers", () => {
     await expect(
       verify(token, now + mergeOfferLifetimeMs - 1),
     ).resolves.toMatchObject({ survivorAccountId: "account-a" });
+  });
+
+  it("absorbs a signing platform failure into an invalid offer", async () => {
+    vi.spyOn(crypto.subtle, "sign").mockImplementationOnce(() =>
+      Promise.reject(new Error("sign unavailable")),
+    );
+
+    const failure = await verifyFailure("payload.signature");
+
+    expect(failure).toBeInstanceOf(MergeOfferInvalid);
   });
 });

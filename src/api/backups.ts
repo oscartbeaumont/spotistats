@@ -110,11 +110,23 @@ export const BackupGroup = HttpApiGroup.make("backups").add(
 export const backupDownloadPath = (jobId: string): string =>
   `/api/backups/${encodeURIComponent(jobId)}/download`;
 
-/** Matches `/api/backups/:jobId/download` and returns the job id. */
+/**
+ * Matches `/api/backups/:jobId/download` and returns the job id.
+ *
+ * The segment is percent-decoded, so malformed escapes (a hand-edited URL, a
+ * scanner probing the path) are "not this route" rather than a thrown error
+ * that the middleware would turn into a 500.
+ */
 export const parseBackupDownloadPath = (pathname: string): string | null => {
   const match = /^\/api\/backups\/([^/]+)\/download\/?$/.exec(pathname);
 
-  return match === null ? null : decodeURIComponent(match[1] ?? "");
+  if (match === null) return null;
+
+  try {
+    return decodeURIComponent(match[1] ?? "");
+  } catch {
+    return null;
+  }
 };
 
 /** The one path the raw upload route owns. */

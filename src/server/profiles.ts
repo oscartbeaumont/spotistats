@@ -521,7 +521,21 @@ const make = (now: () => number) =>
           summaryVersion = stored.version;
           updatedAt = stored.computedAt;
         } else {
-          const hash = yield* sha256Hex(JSON.stringify(view));
+          const hash = yield* sha256Hex(JSON.stringify(view)).pipe(
+            Effect.tapError((error) =>
+              Effect.logWarning(
+                `Could not hash the public profile: ${error.message}`,
+              ),
+            ),
+            Effect.mapError(
+              () =>
+                new UpstreamError({
+                  service: "crypto",
+                  message: "Could not prepare the public profile.",
+                  status: null,
+                }),
+            ),
+          );
 
           summaryVersion = `${hash}.${at.toString(36)}`;
           updatedAt = at;

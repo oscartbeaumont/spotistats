@@ -18,7 +18,10 @@ beforeEach(() => {
 afterEach(() => test.close());
 
 const signIn = async (body: unknown): Promise<Response> => {
-  const handler = createDevSessionHandler({ DB: new SqliteD1(test.database) });
+  const handler = createDevSessionHandler({
+    DB: new SqliteD1(test.database),
+    DEV_SESSION: "on",
+  });
 
   return (
     (await handler(
@@ -131,8 +134,31 @@ describe("development sign-in", () => {
     expect(rows().map((row) => row.service)).toEqual(["spotify"]);
   });
 
+  it("does not exist without the explicit opt-in", async () => {
+    // FLAGS_OVERRIDE alone must not grow an account-creating endpoint.
+    for (const source of [
+      { DB: new SqliteD1(test.database) },
+      { DB: new SqliteD1(test.database), DEV_SESSION: "off" },
+    ]) {
+      const handler = createDevSessionHandler(source);
+      const response = await handler(
+        new Request("http://localhost/__dev/session", {
+          method: "POST",
+          body: JSON.stringify({ displayName: "Dana Lopez" }),
+        }),
+      );
+
+      expect(response).toBeNull();
+    }
+
+    expect(rows()).toEqual([]);
+  });
+
   it("rejects another method on the route", async () => {
-    const handler = createDevSessionHandler({ DB: new SqliteD1(test.database) });
+    const handler = createDevSessionHandler({
+      DB: new SqliteD1(test.database),
+      DEV_SESSION: "on",
+    });
     const response = await handler(
       new Request("http://localhost/__dev/session", { method: "GET" }),
     );

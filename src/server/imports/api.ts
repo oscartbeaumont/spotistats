@@ -30,17 +30,47 @@ import { UserStores } from "../userStore/client";
  * resumed upload both come back to the same row.
  */
 
-const log = (message: string, cause: unknown) =>
-  Effect.sync(() => {
-    console.error(message, cause);
-  });
+/** An internal wrapper so the RPC's cause stays typed until it is logged. */
+class ImportRpcFailed extends Schema.TaggedError<
+  ImportRpcFailed,
+  { readonly brand: unique symbol }
+>()("ImportRpcFailed", {
+  message: Schema.String,
+  cause: Schema.String,
+}) {}
 
-const upstream = (service: string, action: string, cause: unknown) =>
-  new UpstreamError({
-    service,
-    message: `${action}: ${cause instanceof Error ? cause.message : String(cause)}`,
-    status: null,
-  });
+/**
+ * Runs one RPC and turns a rejection into the declared 502.
+ *
+ * The cause goes to the Worker log; the response carries only the action.
+ * A Durable Object rejection can name internal ids or SQL, and a file import
+ * only needs to know which step failed.
+ */
+const attempt = <A>(
+  service: string,
+  action: string,
+  run: () => PromiseLike<A>,
+): Effect.Effect<A, UpstreamError> =>
+  Effect.tryPromise({
+    try: async () => run(),
+    catch: (cause) =>
+      new ImportRpcFailed({
+        message: action,
+        cause: cause instanceof Error ? cause.message : String(cause),
+      }),
+  }).pipe(
+    Effect.tapError((error) =>
+      Effect.logWarning(`${error.message}: ${error.cause}`),
+    ),
+    Effect.mapError(
+      (error) =>
+        new UpstreamError({
+          service,
+          message: error.message,
+          status: null,
+        }),
+    ),
+  );
 
 /** The job's stored params, or null for a row this build did not write. */
 const decodeParams = (json: string): CreateImport | null => {
@@ -76,15 +106,11 @@ const publishProgress = (
       label: `${checked.toLocaleString("en")} plays checked`,
     };
 
-    yield* Effect.tryPromise({
-      try: () => hubs.forJob(jobId).publish(event),
-      catch: (cause) => upstream("job-hub", "Could not publish the import progress", cause),
-    }).pipe(
-      Effect.catchTags({
-        UpstreamError: (error) =>
-          log(`Could not publish import progress for ${jobId}`, error),
-      }),
-    );
+    // Progress is best effort: the plays are already stored, and the next
+    // batch publishes again. `attempt` logs the cause before it is ignored.
+    yield* attempt("job-hub", "Could not publish the import progress", () =>
+      hubs.forJob(jobId).publish(event),
+    ).pipe(Effect.catchTag("UpstreamError", () => Effect.void));
   });
 
 export const ImportGroupLive = (
@@ -190,19 +216,15 @@ export const ImportGroupLive = (
             }
 
             const stores = yield* UserStores;
-            const result = yield* Effect.tryPromise({
-              try: () =>
+            const result = yield* attempt(
+              "user-store",
+              "Could not write the imported plays",
+              () =>
                 stores.forAccount(account.id).ingest({
                   source: importSources[importParams.kind],
                   plays: payload.plays,
                 }),
-              catch: (cause) =>
-                upstream(
-                  "user-store",
-                  "Could not write the imported plays",
-                  cause,
-                ),
-            });
+            );
 
             yield* publishProgress(job.id, payload, payload.plays.length);
 
@@ -253,11 +275,9 @@ export const ImportGroupLive = (
 
             const hubs = yield* JobHubs;
 
-            yield* Effect.tryPromise({
-              try: () => hubs.forJob(job.id).publish(event),
-              catch: (cause) =>
-                upstream("job-hub", "Could not finish the import job", cause),
-            });
+            yield* attempt("job-hub", "Could not finish the import job", () =>
+              hubs.forJob(job.id).publish(event),
+            );
 
             const finished = yield* jobs.detailFor(account.id, job.id);
 

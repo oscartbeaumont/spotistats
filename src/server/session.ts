@@ -1,6 +1,6 @@
 import { Context, Effect, Layer } from "effect";
 
-import type { UpstreamError } from "~/api";
+import { UpstreamError } from "~/api";
 
 import { randomToken, sha256Hex } from "./crypto";
 import { Accounts, type Account } from "./db/accounts";
@@ -40,6 +40,27 @@ export const sessionExpiryOptions = {
   secure: true,
   sameSite: "lax",
 } as const;
+
+/**
+ * Hashes a token with the session layer's declared outage.
+ *
+ * A WebCrypto fault is a platform failure, not a bad cookie; the cause goes to
+ * the log and the caller reports that the session could not be read.
+ */
+const digest = (value: string): Effect.Effect<string, UpstreamError> =>
+  sha256Hex(value).pipe(
+    Effect.tapError((error) =>
+      Effect.logWarning(`Could not hash a session token: ${error.message}`),
+    ),
+    Effect.mapError(
+      () =>
+        new UpstreamError({
+          service: "crypto",
+          message: "The session could not be prepared.",
+          status: null,
+        }),
+    ),
+  );
 
 /**
  * A token is exactly 32 random bytes as unpadded base64url. Checking the shape
@@ -143,7 +164,7 @@ const make = (now: () => number) =>
         const token = randomToken();
         const session = yield* sessions.create(
           {
-            id: yield* sha256Hex(token),
+            id: yield* digest(token),
             accountId,
             expiresAt: at + sessionLifetimeMs,
             userAgent,
@@ -161,7 +182,7 @@ const make = (now: () => number) =>
         if (token === null || !sessionTokenPattern.test(token)) return null;
 
         const at = now();
-        const session = yield* sessions.byId(yield* sha256Hex(token), at);
+        const session = yield* sessions.byId(yield* digest(token), at);
 
         if (session === null) return null;
 
@@ -194,7 +215,7 @@ const make = (now: () => number) =>
       Effect.gen(function* () {
         if (!sessionTokenPattern.test(token)) return false;
 
-        return yield* sessions.remove(yield* sha256Hex(token));
+        return yield* sessions.remove(yield* digest(token));
       });
 
     return { create, resolve, destroy } satisfies SessionService;

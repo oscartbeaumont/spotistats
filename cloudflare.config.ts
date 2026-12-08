@@ -182,6 +182,12 @@ export default defineConfig(({ isPreview, mode }) => ({
               process.env.FLAGS_OVERRIDE ??
                 JSON.stringify({ "feature-public-profiles": true }),
             ),
+            // The QA sign-in route (POST /__dev/session). Declared as a
+            // secret so a local `.dev.vars` supplies it: a text default is
+            // not overridden there, and this value must never reach a
+            // deployment. The handler still requires the exact value "on",
+            // so an ordinary dev run leaves the route absent.
+            DEV_SESSION: bindings.secret(),
           }
         : env,
   },

@@ -39,6 +39,13 @@ export const devSessionPath = "/__dev/session";
 export interface DevSessionSource {
   readonly DB: D1Database;
   readonly USER_STORE?: Env["USER_STORE"];
+  /**
+   * The explicit opt-in for this route. It is `"on"` only in a developer's
+   * `.dev.vars`, so a local run that merely sets `FLAGS_OVERRIDE` does not
+   * grow an account-creating endpoint. Anything else (including absent) is a
+   * 404, the same answer as a route this build does not ship.
+   */
+  readonly DEV_SESSION?: string;
 }
 
 interface DevSessionRequest {
@@ -204,6 +211,10 @@ export function createDevSessionHandler(source: DevSessionSource) {
   const Live = Session.layer.pipe(Layer.provideMerge(Data));
 
   return async (request: Request): Promise<Response | null> => {
+    // Checked before the path so a build without the opt-in has no route at
+    // all, rather than one that answers 405 to a probe.
+    if (source.DEV_SESSION !== "on") return null;
+
     const url = new URL(request.url, "http://localhost");
 
     if (url.pathname !== devSessionPath) return null;

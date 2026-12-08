@@ -50,16 +50,47 @@ import { IdentityTokens } from "../services/tokens";
 const notFound = () => new HttpApiError.NotFound({});
 const invalid = (message: string) => new TransferInvalid({ message });
 
-const upstream = (
+/** An internal wrapper so the RPC's cause stays typed until it is logged. */
+class TransferRpcFailed extends Schema.TaggedError<
+  TransferRpcFailed,
+  { readonly brand: unique symbol }
+>()("TransferRpcFailed", {
+  message: Schema.String,
+  cause: Schema.String,
+}) {}
+
+/**
+ * Runs one RPC and turns a rejection into the declared 502.
+ *
+ * The cause goes to the Worker log; the response carries only the action.
+ * A job hub or R2 rejection can name internal ids or keys, and the wizard
+ * only needs to know which step failed.
+ */
+const attempt = <A>(
   service: string,
   action: string,
-  cause: unknown,
-): UpstreamError =>
-  new UpstreamError({
-    service,
-    message: `${action}: ${cause instanceof Error ? cause.message : String(cause)}`,
-    status: null,
-  });
+  run: () => PromiseLike<A>,
+): Effect.Effect<A, UpstreamError> =>
+  Effect.tryPromise({
+    try: async () => run(),
+    catch: (cause) =>
+      new TransferRpcFailed({
+        message: action,
+        cause: cause instanceof Error ? cause.message : String(cause),
+      }),
+  }).pipe(
+    Effect.tapError((error) =>
+      Effect.logWarning(`${error.message}: ${error.cause}`),
+    ),
+    Effect.mapError(
+      (error) =>
+        new UpstreamError({
+          service,
+          message: error.message,
+          status: null,
+        }),
+    ),
+  );
 
 /** One category's read/write answer from `Capabilities.library`. */
 type Access = Capabilities["library"]["playlists"];
@@ -219,61 +250,64 @@ type TransferHttpError =
 
 /**
  * The service a failure names. The limiter's rate and quota errors carry no
- * service because one limiter instance serves one service; those cases use a
- * neutral name rather than guessing one.
+ * service because one limiter instance serves one service; those cases keep
+ * the service the call was for instead of guessing Spotify.
  */
-const serviceOf = (error: ServiceError): ServiceId =>
-  "service" in error && isServiceId(error.service) ? error.service : "spotify";
+const serviceOf = (error: ServiceError, fallback: ServiceId): ServiceId =>
+  "service" in error && isServiceId(error.service) ? error.service : fallback;
 
 /** Maps the service abstraction's failures onto the API's declared ones. */
-const toApiError = (error: ServiceError): TransferHttpError => {
-  switch (error._tag) {
-    case "ServiceDisabled":
-      return notFound();
-    case "ServiceNotSupported":
-      return new ApiServiceNotSupported({
-        service: serviceOf(error),
-        capability: error.capability,
-      });
-    case "ServiceScopeMissing":
-      return new ApiServiceScopeMissing({
-        service: serviceOf(error),
-        scopes: [...error.scopes],
-      });
-    case "ServiceUnauthorized":
-      return new HttpApiError.Unauthorized({});
-    case "ServiceRateLimited":
-      return new UpstreamError({
-        service: "upstream",
-        message: "The service asked us to slow down.",
-        status: 429,
-        retryAfterMs: error.retryAfterMs,
-      });
-    case "ServiceQuotaExhausted":
-      return new UpstreamError({
-        service: "upstream",
-        message: "The service's daily quota is exhausted.",
-        status: 429,
-      });
-    case "ServiceUpstreamError":
-      return new UpstreamError({
-        service: serviceOf(error),
-        message: error.message,
-        status: error.status,
-      });
-    case "UpstreamLimiterUnavailable":
-      return new UpstreamError({
-        service: error.service,
-        message: error.message,
-        status: null,
-      });
-  }
-};
+const toApiError =
+  (fallback: ServiceId) =>
+  (error: ServiceError): TransferHttpError => {
+    switch (error._tag) {
+      case "ServiceDisabled":
+        return notFound();
+      case "ServiceNotSupported":
+        return new ApiServiceNotSupported({
+          service: serviceOf(error, fallback),
+          capability: error.capability,
+        });
+      case "ServiceScopeMissing":
+        return new ApiServiceScopeMissing({
+          service: serviceOf(error, fallback),
+          scopes: [...error.scopes],
+        });
+      case "ServiceUnauthorized":
+        return new HttpApiError.Unauthorized({});
+      case "ServiceRateLimited":
+        return new UpstreamError({
+          service: "upstream",
+          message: "The service asked us to slow down.",
+          status: 429,
+          retryAfterMs: error.retryAfterMs,
+        });
+      case "ServiceQuotaExhausted":
+        return new UpstreamError({
+          service: "upstream",
+          message: "The service's daily quota is exhausted.",
+          status: 429,
+        });
+      case "ServiceUpstreamError":
+        return new UpstreamError({
+          service: serviceOf(error, fallback),
+          message: error.message,
+          status: error.status,
+        });
+      case "UpstreamLimiterUnavailable":
+        return new UpstreamError({
+          service: error.service,
+          message: error.message,
+          status: null,
+        });
+    }
+  };
 
 const serviceOr = <A, R>(
   effect: Effect.Effect<A, ServiceError, R>,
+  fallback: ServiceId,
 ): Effect.Effect<A, TransferHttpError, R> =>
-  effect.pipe(Effect.mapError(toApiError));
+  effect.pipe(Effect.mapError(toApiError(fallback)));
 
 const connectionFrom = (
   identity: {
@@ -441,6 +475,7 @@ export const TransferGroupLive = (env: Env) => {
               const music = yield* MusicServices;
               const targetService = yield* serviceOr(
                 music.get(payload.target),
+                payload.target,
               );
               const catalog = Option.getOrNull(targetService.catalog);
               const targetCapabilities = targetService.capabilities;
@@ -449,6 +484,7 @@ export const TransferGroupLive = (env: Env) => {
                 payload.retryOf === undefined
                   ? (yield* serviceOr(
                       music.get(payload.source.service),
+                      payload.source.service,
                     )).capabilities
                   : null;
 
@@ -502,6 +538,7 @@ export const TransferGroupLive = (env: Env) => {
 
                 const sourceService = yield* serviceOr(
                   music.get(payload.source.service),
+                  payload.source.service,
                 );
                 const requiredRead =
                   payload.source.service === "lastfm" ||
@@ -569,16 +606,11 @@ export const TransferGroupLive = (env: Env) => {
                 let cursor: number | null = null;
 
                 do {
-                  const page = yield* Effect.tryPromise({
-                    try: () =>
-                      hub.items({ status: "failed", cursor, limit: 500 }),
-                    catch: (cause) =>
-                      upstream(
-                        "job-hub",
-                        "Could not read the failed rows",
-                        cause,
-                      ),
-                  });
+                  const page = yield* attempt(
+                    "job-hub",
+                    "Could not read the failed rows",
+                    () => hub.items({ status: "failed", cursor, limit: 500 }),
+                  );
 
                   failedRows.push(...page.items);
                   cursor = page.nextCursor;
@@ -707,7 +739,10 @@ export const TransferGroupLive = (env: Env) => {
               if (identity === null) return yield* notFound();
 
               const music = yield* MusicServices;
-              const service = yield* serviceOr(music.get(query.service));
+              const service = yield* serviceOr(
+                music.get(query.service),
+                query.service,
+              );
               const reader: LibraryReader | null = Option.getOrNull(
                 service.libraryRead,
               );
@@ -720,13 +755,17 @@ export const TransferGroupLive = (env: Env) => {
               }
 
               const tokens = yield* IdentityTokens;
-              const token = yield* serviceOr(tokens.get(identity));
+              const token = yield* serviceOr(
+                tokens.get(identity),
+                query.service,
+              );
               const connection = connectionFrom(identity, token.accessToken);
 
               const playlists = yield* serviceOr(
                 Stream.runCollect(reader.playlists(connection)).pipe(
                   Effect.map((pages) => pages.flat()),
                 ),
+                query.service,
               );
               const library = service.capabilities.library;
               const [likedTracks, savedAlbums, followedArtists] =
@@ -748,6 +787,7 @@ export const TransferGroupLive = (env: Env) => {
                     ],
                     { concurrency: 3 },
                   ),
+                  query.service,
                 );
 
               return {
@@ -782,7 +822,10 @@ export const TransferGroupLive = (env: Env) => {
               if (identity === null) return yield* notFound();
 
               const music = yield* MusicServices;
-              const service = yield* serviceOr(music.get(query.service));
+              const service = yield* serviceOr(
+                music.get(query.service),
+                query.service,
+              );
               const catalog = Option.getOrNull(service.catalog);
 
               if (catalog === null) {
@@ -793,7 +836,10 @@ export const TransferGroupLive = (env: Env) => {
               }
 
               const tokens = yield* IdentityTokens;
-              const token = yield* serviceOr(tokens.get(identity));
+              const token = yield* serviceOr(
+                tokens.get(identity),
+                query.service,
+              );
               const connection = connectionFrom(identity, token.accessToken);
               const requested =
                 query.limit !== undefined && Number.isFinite(query.limit)
@@ -806,6 +852,7 @@ export const TransferGroupLive = (env: Env) => {
                     limit: requested,
                   }),
                 ),
+                query.service,
               );
               const tracks: TrackRef[] = pages
                 .flat()
@@ -856,16 +903,16 @@ export const TransferGroupLive = (env: Env) => {
               const answer: ReviewSubmission = payload;
 
               const pending = [
-                ...(yield* Effect.tryPromise({
-                  try: () => reviewItems(hub, "review"),
-                  catch: (cause) =>
-                    upstream("job-hub", "Could not read the review rows", cause),
-                })),
-                ...(yield* Effect.tryPromise({
-                  try: () => reviewItems(hub, "missing"),
-                  catch: (cause) =>
-                    upstream("job-hub", "Could not read the missing rows", cause),
-                })),
+                ...(yield* attempt(
+                  "job-hub",
+                  "Could not read the review rows",
+                  () => reviewItems(hub, "review"),
+                )),
+                ...(yield* attempt(
+                  "job-hub",
+                  "Could not read the missing rows",
+                  () => reviewItems(hub, "missing"),
+                )),
               ].flatMap((value) => {
                 const row = asRow(value);
 
@@ -936,16 +983,16 @@ export const TransferGroupLive = (env: Env) => {
                 });
               }
 
-              yield* Effect.tryPromise({
-                try: () => hub.putItemRows(updates),
-                catch: (cause) =>
-                  upstream("job-hub", "Could not store the review", cause),
-              });
+              yield* attempt("job-hub", "Could not store the review", () =>
+                hub.putItemRows(updates),
+              );
 
               const instanceId = job.workflowInstanceId ?? job.id;
 
-              yield* Effect.tryPromise({
-                try: () =>
+              yield* attempt(
+                "transfer-workflow",
+                "Could not release the review",
+                () =>
                   // SAFETY: `TRANSFER` is typed `Workflow<unknown>`; the
                   // instance's `sendEvent` payload is validated above.
                   env.TRANSFER.get(instanceId).then((instance) =>
@@ -956,13 +1003,7 @@ export const TransferGroupLive = (env: Env) => {
                       },
                     }),
                   ),
-                catch: (cause) =>
-                  upstream(
-                    "transfer-workflow",
-                    "Could not release the review",
-                    cause,
-                  ),
-              });
+              );
 
               const detail = yield* jobs.detailFor(account.id, job.id);
 
@@ -986,22 +1027,20 @@ export const TransferGroupLive = (env: Env) => {
               return yield* notFound();
             }
 
-            const object = yield* Effect.tryPromise({
-              try: () =>
-                env.FILES.get(
-                  `backups/${account.id}/${job.id}-report.csv`,
-                ),
-              catch: (cause) =>
-                upstream("files", "Could not read the transfer report", cause),
-            });
+            const object = yield* attempt(
+              "files",
+              "Could not read the transfer report",
+              () =>
+                env.FILES.get(`backups/${account.id}/${job.id}-report.csv`),
+            );
 
             if (object === null) return yield* notFound();
 
-            return yield* Effect.tryPromise({
-              try: () => object.text(),
-              catch: (cause) =>
-                upstream("files", "Could not read the transfer report", cause),
-            });
+            return yield* attempt(
+              "files",
+              "Could not read the transfer report",
+              () => object.text(),
+            );
           }),
         ),
       ),

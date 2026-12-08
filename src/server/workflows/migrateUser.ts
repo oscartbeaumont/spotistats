@@ -151,6 +151,13 @@ export class MigrateUserWorkflow extends WorkflowEntrypoint<Env> {
                   : yield* encryptToken(
                       env.TOKEN_ENCRYPTION_KEY,
                       user.refreshToken,
+                    ).pipe(
+                      Effect.mapError(
+                        (error) =>
+                          new MigrationFailure({
+                            message: `The legacy refresh token could not be sealed: ${error.message}`,
+                          }),
+                      ),
                     );
 
               return yield* importLegacyAccount(sql, user, sealed, Date.now());

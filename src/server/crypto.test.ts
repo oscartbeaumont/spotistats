@@ -1,10 +1,11 @@
 import { Effect } from "effect";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   constantTimeEqual,
   CryptoDecryptFailed,
   CryptoKeyInvalid,
+  CryptoOperationFailed,
   CryptoUnsupportedVersion,
   decryptToken,
   encryptToken,
@@ -20,6 +21,8 @@ const keyOf = (byte: number) =>
 
 const key = keyOf(7);
 const otherKey = keyOf(9);
+
+afterEach(() => vi.restoreAllMocks());
 
 const seal = (plaintext: string) => Effect.runPromise(encryptToken(key, plaintext));
 const open = (token: string) => Effect.runPromise(decryptToken(key, token));
@@ -232,5 +235,47 @@ describe("constantTimeEqual", () => {
   it("rejects different lengths", () => {
     expect(constantTimeEqual("abcdef", "abcde")).toBe(false);
     expect(constantTimeEqual("", "a")).toBe(false);
+  });
+});
+
+describe("platform failures", () => {
+  it("reports a digest rejection as a declared error", async () => {
+    vi.spyOn(crypto.subtle, "digest").mockImplementationOnce(() =>
+      Promise.reject(new Error("digest unavailable")),
+    );
+
+    const failure = await failureOf(sha256Hex("abc"));
+
+    expect(failure).toBeInstanceOf(CryptoOperationFailed);
+  });
+
+  it("reports an encryption rejection as a declared error", async () => {
+    vi.spyOn(crypto.subtle, "encrypt").mockImplementationOnce(() =>
+      Promise.reject(new Error("encrypt unavailable")),
+    );
+
+    const failure = await failureOf(encryptToken(key, "token"));
+
+    expect(failure).toBeInstanceOf(CryptoOperationFailed);
+  });
+
+  it("reports an HMAC key import rejection as a key error", async () => {
+    vi.spyOn(crypto.subtle, "importKey").mockImplementationOnce(() =>
+      Promise.reject(new Error("import unavailable")),
+    );
+
+    const failure = await failureOf(hmacSign("secret", "payload"));
+
+    expect(failure).toBeInstanceOf(CryptoKeyInvalid);
+  });
+
+  it("reports a signing rejection as a declared error", async () => {
+    vi.spyOn(crypto.subtle, "sign").mockImplementationOnce(() =>
+      Promise.reject(new Error("sign unavailable")),
+    );
+
+    const failure = await failureOf(hmacSign("secret", "payload"));
+
+    expect(failure).toBeInstanceOf(CryptoOperationFailed);
   });
 });

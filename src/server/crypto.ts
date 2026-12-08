@@ -85,6 +85,20 @@ export class CryptoKeyInvalid extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
+/**
+ * WebCrypto rejected an operation it should have supported.
+ *
+ * Distinct from `CryptoKeyInvalid`: the configured key is fine, so this is a
+ * platform fault rather than a misconfiguration. It is still a declared
+ * failure, so callers can report it instead of crashing the isolate.
+ */
+export class CryptoOperationFailed extends Schema.TaggedError<
+  CryptoOperationFailed,
+  { readonly brand: unique symbol }
+>()("CryptoOperationFailed", {
+  message: Schema.String,
+}) {}
+
 /** The value was sealed with a scheme this build does not know. */
 export class CryptoUnsupportedVersion extends Schema.TaggedError<
   CryptoUnsupportedVersion,
@@ -158,17 +172,20 @@ const importTokenKey = (
 export const encryptToken = (
   encodedKey: string,
   plaintext: string,
-): Effect.Effect<string, CryptoKeyInvalid> =>
+): Effect.Effect<string, CryptoKeyInvalid | CryptoOperationFailed> =>
   Effect.gen(function* () {
     const key = yield* importTokenKey(encodedKey);
     const iv = crypto.getRandomValues(new Uint8Array(tokenIvBytes));
-    const ciphertext = yield* Effect.promise(() =>
-      crypto.subtle.encrypt(
-        { name: "AES-GCM", iv },
-        key,
-        encoder.encode(plaintext),
-      ),
-    );
+    const ciphertext = yield* Effect.tryPromise({
+      try: () =>
+        crypto.subtle.encrypt(
+          { name: "AES-GCM", iv },
+          key,
+          encoder.encode(plaintext),
+        ),
+      catch: () =>
+        new CryptoOperationFailed({ message: "Could not seal the token." }),
+    });
 
     return `${tokenVersion}.${toBase64Url(iv)}.${toBase64Url(new Uint8Array(ciphertext))}`;
   });
@@ -233,9 +250,15 @@ export const decryptToken = (
   });
 
 /** SHA-256 as lowercase hex, the form session ids are stored in. */
-export const sha256Hex = (value: string): Effect.Effect<string> =>
+export const sha256Hex = (
+  value: string,
+): Effect.Effect<string, CryptoOperationFailed> =>
   Effect.map(
-    Effect.promise(() => crypto.subtle.digest("SHA-256", encoder.encode(value))),
+    Effect.tryPromise({
+      try: () => crypto.subtle.digest("SHA-256", encoder.encode(value)),
+      catch: () =>
+        new CryptoOperationFailed({ message: "Could not hash the value." }),
+    }),
     (digest) => toHex(new Uint8Array(digest)),
   );
 
@@ -244,9 +267,15 @@ export const randomToken = (bytes = 32): string =>
   toBase64Url(crypto.getRandomValues(new Uint8Array(bytes)));
 
 /** SHA-256 as unpadded base64url, the form PKCE's S256 challenge takes. */
-export const sha256Base64Url = (value: string): Effect.Effect<string> =>
+export const sha256Base64Url = (
+  value: string,
+): Effect.Effect<string, CryptoOperationFailed> =>
   Effect.map(
-    Effect.promise(() => crypto.subtle.digest("SHA-256", encoder.encode(value))),
+    Effect.tryPromise({
+      try: () => crypto.subtle.digest("SHA-256", encoder.encode(value)),
+      catch: () =>
+        new CryptoOperationFailed({ message: "Could not hash the value." }),
+    }),
     (digest) => toBase64Url(new Uint8Array(digest)),
   );
 
@@ -261,27 +290,34 @@ export const decodeBase64Url = (value: string): string | null => {
   return bytes === null ? null : decoder.decode(bytes);
 };
 
-const importHmacKey = (secret: string): Effect.Effect<CryptoKey> =>
-  Effect.promise(() =>
-    crypto.subtle.importKey(
-      "raw",
-      encoder.encode(secret),
-      { name: "HMAC", hash: "SHA-256" },
-      false,
-      ["sign"],
-    ),
-  );
+const importHmacKey = (
+  secret: string,
+): Effect.Effect<CryptoKey, CryptoKeyInvalid> =>
+  Effect.tryPromise({
+    try: () =>
+      crypto.subtle.importKey(
+        "raw",
+        encoder.encode(secret),
+        { name: "HMAC", hash: "SHA-256" },
+        false,
+        ["sign"],
+      ),
+    catch: () =>
+      new CryptoKeyInvalid({ message: "The HMAC key could not be imported." }),
+  });
 
 /** Signs a merge offer (or an OAuth state) with HMAC-SHA-256, base64url. */
 export const hmacSign = (
   secret: string,
   payload: string,
-): Effect.Effect<string> =>
+): Effect.Effect<string, CryptoKeyInvalid | CryptoOperationFailed> =>
   Effect.gen(function* () {
     const key = yield* importHmacKey(secret);
-    const signature = yield* Effect.promise(() =>
-      crypto.subtle.sign("HMAC", key, encoder.encode(payload)),
-    );
+    const signature = yield* Effect.tryPromise({
+      try: () => crypto.subtle.sign("HMAC", key, encoder.encode(payload)),
+      catch: () =>
+        new CryptoOperationFailed({ message: "Could not sign the payload." }),
+    });
 
     return toBase64Url(new Uint8Array(signature));
   });
@@ -291,7 +327,7 @@ export const hmacVerify = (
   secret: string,
   payload: string,
   signature: string,
-): Effect.Effect<boolean> =>
+): Effect.Effect<boolean, CryptoKeyInvalid | CryptoOperationFailed> =>
   Effect.map(hmacSign(secret, payload), (expected) =>
     constantTimeEqual(expected, signature),
   );
