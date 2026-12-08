@@ -2,6 +2,8 @@ import { Context, Duration, Effect, Layer, Predicate, Schedule, Schema } from "e
 
 import { UpstreamError } from "~/api";
 
+import { Profile as SpotifyProfileSchema } from "./services/spotify/schemas";
+
 /**
  * Typed wrapper around the Spotify Web API and accounts service.
  *
@@ -19,17 +21,9 @@ export const SpotifyToken = Schema.Struct({
 
 export type SpotifyToken = typeof SpotifyToken.Type;
 
-export const SpotifyProfile = Schema.Struct({
-  id: Schema.String,
-  display_name: Schema.NullOr(Schema.String),
-  // Spotify returns `null` for an account with no email, so this cannot be a
-  // plain optional string: `Schema.optional` only accepts absent or undefined.
-  email: Schema.optional(Schema.NullOr(Schema.String)),
-  uri: Schema.String,
-  external_urls: Schema.Struct({ spotify: Schema.String }),
-  followers: Schema.Struct({ total: Schema.Finite }),
-  images: Schema.optional(Schema.NullOr(Schema.Array(Schema.Struct({ url: Schema.String })))),
-});
+// The profile shape is owned by the new Spotify service (T12); the legacy
+// bearer-token routes keep using the same schema until they are replaced.
+export const SpotifyProfile = SpotifyProfileSchema;
 
 export type SpotifyProfile = typeof SpotifyProfile.Type;
 

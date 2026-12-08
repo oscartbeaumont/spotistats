@@ -32,10 +32,16 @@ import { musicServices } from "./services";
  * Building the handler is only assembling layers, so doing it per request keeps
  * module evaluation free of binding reads.
  */
+// The generated `Cloudflare.Env` forgets the class of a self-referencing
+// Durable Object binding (T01), so the hand-written `Env` is the accurate shape
+// at this boundary.
+// oxlint-disable-next-line quality/no-chained-type-assertions -- generated bindings lose the DO classes
+const workerEnv = env as unknown as Env;
+
 const authHandler = (request: Request) =>
   createAuthHandler({
     db: env.DB,
-    services: musicServices,
+    services: musicServices(workerEnv),
     flags: env,
     tokenKey: env.TOKEN_ENCRYPTION_KEY,
     publicOrigin: env.PUBLIC_ORIGIN,
