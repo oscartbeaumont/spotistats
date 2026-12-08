@@ -593,7 +593,10 @@ const callback = (
       }
     }
 
-    const code = params.get("code");
+    // Last.fm's web auth calls the exchanged value `token`; every other
+    // provider calls it `code`. One name for the provider's authorisation is
+    // all the rest of this handler needs.
+    const code = params.get("code") ?? params.get("token");
 
     if (code === null || code.length === 0) {
       return redirect(signinErrorLocation("missing_code"));

@@ -7,13 +7,15 @@ import {
   CreateImport,
   importSources,
   type ImportResult,
+  type LastfmBackfillJob,
 } from "~/api/imports";
 import type { JobEvent, JobJson } from "~/api/jobs";
 import { isTerminal } from "~/lib/jobs";
 
 import { withAccount } from "../api";
+import { Identities } from "../db/identities";
 import type { Env } from "../env";
-import { Flags } from "../flags";
+import { Flags, serviceFlagKey } from "../flags";
 import { toRecord } from "../jobs/api";
 import { JobHubs } from "../jobs/hub";
 import { Jobs } from "../jobs/jobs";
@@ -114,6 +116,48 @@ export const ImportGroupLive = (
             // them without losing a field.
             // oxlint-disable-next-line quality/no-chained-type-assertions -- the endpoint schema validated this payload and it is JSON-shaped
             const params = payload as unknown as JobJson;
+
+            return toRecord(
+              yield* jobs.create({
+                accountId: account.id,
+                kind: "import",
+                params,
+              }),
+            );
+          }).pipe(Effect.provide(Flags.layer(env, account.id))),
+        ),
+      )
+      .handle("lastfmBackfill", ({ request, payload }) =>
+        withAccount(request, ({ account }) =>
+          Effect.gen(function* () {
+            const flags = yield* Flags;
+
+            // A service whose flag is off is indistinguishable from one this
+            // build does not ship (ARCHITECTURE §9).
+            if (!(yield* flags.isEnabled(serviceFlagKey("lastfm")))) {
+              return yield* notFound();
+            }
+
+            const identities = yield* Identities;
+            const connections = (yield* identities.listByAccount(account.id))
+              .filter(
+                (identity) =>
+                  identity.service === "lastfm" && identity.status !== "revoked",
+              );
+            const identity =
+              payload.identityId === undefined
+                ? (connections[0] ?? null)
+                : (connections.find(
+                    (candidate) => candidate.id === payload.identityId,
+                  ) ?? null);
+
+            if (identity === null) return yield* notFound();
+
+            const jobs = yield* Jobs;
+            const params = {
+              kind: "lastfm-backfill",
+              identityId: identity.id,
+            } satisfies LastfmBackfillJob;
 
             return toRecord(
               yield* jobs.create({

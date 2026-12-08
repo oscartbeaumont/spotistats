@@ -97,6 +97,19 @@ const jobRow = (
     .run(id, accountId, kind, status, params, now, now);
 };
 
+/** Links a Last.fm connection without going through the OAuth routes. */
+const lastfmIdentity = (id: string, accountId: string) => {
+  const now = Date.now();
+
+  test.database
+    .prepare(
+      `INSERT INTO identities
+        (id, account_id, service, external_user_id, display_name, status, history_sync, next_sync_after, created_at, updated_at)
+       VALUES (?, ?, 'lastfm', 'ada', 'ada', 'active', 'off', 0, ?, ?)`,
+    )
+    .run(id, accountId, now, now);
+};
+
 const signedIn = (init: RequestInit = {}): RequestInit => ({
   ...init,
   headers: {
@@ -116,7 +129,7 @@ const post = (path: string, body: unknown, init: RequestInit = {}) =>
     }),
   );
 
-const build = async (featureFileImports: boolean) => {
+const build = async (featureFileImports: boolean, lastfmEnabled = true) => {
   const database = Layer.orDie(
     D1Client.layer({ db: new SqliteD1(test.database) }),
   );
@@ -163,6 +176,7 @@ const build = async (featureFileImports: boolean) => {
       ImportGroupLive({
         FLAGS_OVERRIDE: JSON.stringify({
           "feature-file-imports": featureFileImports,
+          "service-lastfm": lastfmEnabled,
         }),
       }),
     ),
@@ -171,7 +185,9 @@ const build = async (featureFileImports: boolean) => {
         Layer.mock(ProfileService, {}),
         Layer.mock(Spotify, {}),
         Layer.mock(Tracking, {}),
-        Layer.mock(Identities, {}),
+        // The Last.fm backfill route reads the account's connections, so the
+        // repository is real here rather than a mock.
+        Identities.layer.pipe(Layer.provide(database)),
         jobs,
         database,
         session,
@@ -264,6 +280,56 @@ describe("the file imports API", () => {
     });
     expect(started).toHaveLength(1);
     expect(started[0]).toMatchObject({ kind: "import" });
+  });
+
+  it("creates a Last.fm backfill job for the account's connection", async () => {
+    lastfmIdentity("identity-lastfm", "account-1");
+
+    const response = await post("/api/imports/lastfm/backfill", {});
+    const body: unknown = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({
+      kind: "import",
+      status: "queued",
+      params: { kind: "lastfm-backfill", identityId: "identity-lastfm" },
+    });
+    expect(started).toHaveLength(1);
+    expect(started[0]).toMatchObject({ kind: "import" });
+  });
+
+  it("hides the Last.fm backfill when the service is off", async () => {
+    lastfmIdentity("identity-lastfm", "account-1");
+
+    const disabled = await build(true, false);
+    const response = await disabled.request(
+      "/api/imports/lastfm/backfill",
+      signedIn({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      }),
+    );
+
+    await disabled.dispose();
+
+    expect(response.status).toBe(404);
+  });
+
+  it("answers 404 when the account has no Last.fm connection", async () => {
+    const response = await post("/api/imports/lastfm/backfill", {});
+
+    expect(response.status).toBe(404);
+  });
+
+  it("answers another account's connection as 404", async () => {
+    lastfmIdentity("identity-other", "account-2");
+
+    const response = await post("/api/imports/lastfm/backfill", {
+      identityId: "identity-other",
+    });
+
+    expect(response.status).toBe(404);
   });
 
   it("rejects a CSV without a column mapping", async () => {

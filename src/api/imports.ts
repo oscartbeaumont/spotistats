@@ -165,6 +165,31 @@ const importErrors = [
   HttpApiSchema.status(502)(UpstreamError),
 ] as const;
 
+/**
+ * `POST /api/imports/lastfm/backfill`: start a full scrobble import.
+ *
+ * The identity is optional because most accounts have one Last.fm connection;
+ * naming it lets a client backfill a second linked account explicitly.
+ */
+export const LastfmBackfillRequest = Schema.Struct({
+  identityId: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
+});
+
+export type LastfmBackfillRequest = typeof LastfmBackfillRequest.Type;
+
+/**
+ * The job params a Last.fm backfill stores.
+ *
+ * The job is an `import` (so Library and the job page need no new branch) and
+ * this payload says which importer it is and which connection to read.
+ */
+export const LastfmBackfillJob = Schema.Struct({
+  kind: Schema.Literal("lastfm-backfill"),
+  identityId: Schema.String,
+});
+
+export type LastfmBackfillJob = typeof LastfmBackfillJob.Type;
+
 const JobId = Schema.String.check(Schema.isMinLength(1));
 
 export const ImportGroup = HttpApiGroup.make("imports").add(
@@ -182,6 +207,11 @@ export const ImportGroup = HttpApiGroup.make("imports").add(
   HttpApiEndpoint.post("complete", "/api/imports/:jobId/complete", {
     params: { jobId: JobId },
     payload: ImportComplete,
+    success: JobRecord,
+    error: importErrors,
+  }),
+  HttpApiEndpoint.post("lastfmBackfill", "/api/imports/lastfm/backfill", {
+    payload: LastfmBackfillRequest,
     success: JobRecord,
     error: importErrors,
   }),

@@ -535,6 +535,17 @@ describe("signin callback", () => {
     ).toEqual({ count: 0 });
   });
 
+  it("accepts a provider that returns its code as token", async () => {
+    // Last.fm's web auth hands the exchange value back as `token` rather than
+    // the OAuth-standard `code`.
+    const state = await begin();
+
+    const response = await callback(`?token=lastfm-token&state=${state}`);
+
+    expect(response.status).toBe(302);
+    expect(recorded.exchange).toMatchObject({ code: "lastfm-token" });
+  });
+
   it("signs an existing identity into its own account", async () => {
     insertAccount("account-existing");
     insertIdentity("identity-existing", "account-existing", {

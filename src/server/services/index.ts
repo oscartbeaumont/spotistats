@@ -1,4 +1,5 @@
-import type { LimiterNamespace } from "../limiter/client";
+import { Upstream, type LimiterNamespace } from "../limiter/client";
+import { lastfmService } from "./lastfm";
 import type { MusicService } from "./MusicService";
 import { createSpotifyService } from "./spotify";
 
@@ -13,13 +14,24 @@ import { createSpotifyService } from "./spotify";
  * The list is built from the Worker bindings rather than exported as a
  * constant because each service needs its own credentials and the limiter
  * binding; T14 to T17 extend `MusicServiceBindings` and append their factory.
+ * Building it per request assembles layers only; no binding is read at module
+ * evaluation.
  */
 export interface MusicServiceBindings {
   readonly SPOTIFY_CLIENT_ID: string;
   readonly SPOTIFY_CLIENT_SECRET: string;
+  readonly LASTFM_API_KEY: string;
+  readonly LASTFM_SHARED_SECRET: string;
   readonly UPSTREAM_LIMITER: LimiterNamespace;
 }
 
 export const musicServices = (
   bindings: MusicServiceBindings,
-): readonly MusicService[] => [createSpotifyService(bindings)];
+): readonly MusicService[] => [
+  createSpotifyService(bindings),
+  lastfmService({
+    apiKey: bindings.LASTFM_API_KEY,
+    sharedSecret: bindings.LASTFM_SHARED_SECRET,
+    upstream: Upstream.make({ UPSTREAM_LIMITER: bindings.UPSTREAM_LIMITER }),
+  }),
+];

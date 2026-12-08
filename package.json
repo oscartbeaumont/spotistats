@@ -23,6 +23,7 @@
   "dependencies": {
     "@cf-wasm/og": "^0.5.0",
     "@effect/sql-d1": "^4.2.0",
+    "@noble/hashes": "^2.5.0",
     "@solidjs/meta": "2.0.0",
     "@solidjs/router": "2.0.1",
     "@solidjs/web": "2.0.4",

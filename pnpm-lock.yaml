@@ -197,6 +197,9 @@ importers:
       '@effect/sql-d1':
         specifier: ^4.2.0
         version: 4.2.0(effect@4.2.0)
+      '@noble/hashes':
+        specifier: ^2.5.0
+        version: 2.5.0
       '@solidjs/meta':
         specifier: 2.0.0
         version: 2.0.0(@solidjs/web@2.0.4(solid-js@2.0.4))(solid-js@2.0.4)
@@ -632,6 +635,10 @@ packages:
         optional: true
       vite-plus:
         optional: true
+
+  '@noble/hashes@2.5.0':
+    resolution: {integrity: sha512-SJV8dKyHXdSX3YveupF9LGoP5fzCZVsB0uC9m30zc0b3/K6yElQq4VKAaCnw06yr2/sznoE7FrBBFRVtiUi7nA==}
+    engines: {node: '>= 20.19.0'}
 
   '@oxc-project/types@0.160.0':
     resolution: {integrity: sha512-gw4k9syEmnckbOgw2A2FU1TBDdX9hfwV9jEn/uio65pguPzwWiXQS3OIJDMEhv9m06tj9XiEe6RoD0YA+LgreA==}
@@ -2197,6 +2204,8 @@ snapshots:
       oxlint: 1.96.0(oxlint-tsgolint@7.0.2009)
     transitivePeerDependencies:
       - eslint
+
+  '@noble/hashes@2.5.0': {}
 
   '@oxc-project/types@0.160.0': {}
 
