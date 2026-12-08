@@ -1,6 +1,10 @@
 import { Effect, Option, Stream } from "effect";
 import type { Schema } from "effect";
 
+import {
+  isAuthorizationRejection,
+  isClientCredentialFailure,
+} from "~/lib/authorization";
 import { normalise } from "~/lib/matching";
 
 import type { Priority } from "../../limiter/bucket";
@@ -15,7 +19,7 @@ import {
   ServiceUpstreamError,
   type ServiceError,
 } from "../errors";
-import { serviceFetch, serviceRequest } from "../http";
+import { nextPathFor, serviceFetch, serviceRequest } from "../http";
 import type {
   Catalog,
   CatalogQuery,
@@ -67,8 +71,17 @@ import {
 const service = "soundcloud" as const;
 
 const apiBase = "https://api.soundcloud.com";
+const apiOrigin = new URL(apiBase).origin;
 const authorizeEndpoint = "https://secure.soundcloud.com/authorize";
 const tokenEndpoint = "https://secure.soundcloud.com/oauth/token";
+
+/**
+ * SoundCloud does not document granular scopes: its authorize endpoint takes
+ * a blank `scope` and the token grants the application's full user access.
+ * The empty sets keep the shared incremental-consent flow from asking for a
+ * scope SoundCloud would reject.
+ */
+const scopes = { read: [], write: [] } as const;
 
 /** SoundCloud returns 50 by default and accepts at most 200. */
 const defaultPageSize = 50;
@@ -221,9 +234,14 @@ const artistRef = (user: User): ArtistRef | null => {
   };
 };
 
+/**
+ * Resolves a path against SoundCloud's API. An absolute link is only accepted
+ * on SoundCloud's origin: every request carries the user's token, so a link
+ * to another host is never followed.
+ */
 const apiUrl = (path: string): string =>
   path.startsWith("http://") || path.startsWith("https://")
-    ? path
+    ? (nextPathFor(path, apiOrigin) ?? `${apiOrigin}/`)
     : `${apiBase}${path}`;
 
 /** A collection URL with linked partitioning, the only paging SoundCloud keeps. */
@@ -349,7 +367,7 @@ export const createSoundCloudService = (
       serviceFetch(service, authorizedRequest(accessToken, path), {
         cost: 1,
         priority: call.priority,
-        scopes: call.scopes,
+        scopes: call.scopes ?? scopes.read,
         schema,
       }),
     );
@@ -368,7 +386,7 @@ export const createSoundCloudService = (
         {
           cost: 1,
           priority: call.priority,
-          scopes: call.scopes,
+          scopes: call.scopes ?? scopes.write,
           schema,
         },
       ),
@@ -388,15 +406,18 @@ export const createSoundCloudService = (
         {
           cost: 1,
           priority: call.priority,
-          scopes: call.scopes,
+          scopes: call.scopes ?? scopes.write,
         },
       ),
     ).pipe(Effect.asVoid);
 
   /**
-   * A token-endpoint call. A 400 is `invalid_grant` (or `invalid_client`),
-   * which means the user has to sign in again rather than that Spotistats sent
-   * a malformed request, so it becomes `ServiceUnauthorized`.
+   * A token-endpoint call. Only `invalid_grant` (or OpenID's `invalid_token`)
+   * means the user's authorization is gone, so only that becomes
+   * `ServiceUnauthorized`. `invalid_client` and `unauthorized_client` are the
+   * application's own credentials being rejected, which a reconnect cannot
+   * fix; they (and an unrecognised body) stay upstream failures so one bad
+   * secret does not mark every connection for re-auth.
    */
   const tokenRequest = (
     body: URLSearchParams,
@@ -412,7 +433,12 @@ export const createSoundCloudService = (
           },
           body,
         }),
-        { cost: 1, priority: "interactive", schema: TokenResponse },
+        {
+          cost: 1,
+          priority: "interactive",
+          tokenEndpoint: true,
+          schema: TokenResponse,
+        },
       ),
     ).pipe(
       Effect.map(
@@ -430,7 +456,9 @@ export const createSoundCloudService = (
       ),
       Effect.catchTags({
         ServiceUpstreamError: (error) =>
-          error.status === 400 || error.status === 403
+          (error.status === 400 || error.status === 401 || error.status === 403) &&
+          !isClientCredentialFailure(error.message) &&
+          isAuthorizationRejection(error.message)
             ? Effect.fail(
                 new ServiceUnauthorized({
                   service,
@@ -451,14 +479,9 @@ export const createSoundCloudService = (
   const auth: OAuthProvider = {
     // OAuth 2.1 and PKCE are both mandatory for SoundCloud user tokens.
     supportsPkce: true,
-    /*
-     * SoundCloud does not document granular scopes: its authorize endpoint
-     * takes a blank `scope` by default and the token grants the application's
-     * full user access. Empty sets keep the shared incremental-consent flow
-     * from asking for a scope SoundCloud would reject; the write upgrade still
-     * re-runs the flow so the token is fresh before a transfer.
-     */
-    scopes: { read: [], write: [] },
+    // The empty sets are the point: see the comment on `scopes`. The write
+    // upgrade still re-runs the flow so the token is fresh before a transfer.
+    scopes,
     authorizeUrl: ({ state, redirectUri, codeChallenge, scopes: requested }) => {
       const url = new URL(authorizeEndpoint);
 
@@ -539,7 +562,10 @@ export const createSoundCloudService = (
           if (mapped !== null) items.push(mapped);
         }
 
-        const next = nonEmpty(page.next_href);
+        // A linked-partitioning cursor is only followed on SoundCloud's own
+        // origin; anything else ends the read rather than carrying the token
+        // to another host.
+        const next = nextPathFor(page.next_href, apiOrigin);
 
         return [
           [items],

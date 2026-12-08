@@ -303,6 +303,38 @@ describe("match", () => {
     expect(cacheRow()?.targetId).toBe("1440857781");
   });
 
+  it("does not cache an ISRC answer for a different recording", async () => {
+    // Same title, artist and duration, but the catalog answered with another
+    // ISRC. That is a different recording however similar it looks, so it is
+    // not the source ISRC's exact answer and must not be cached as one.
+    const double = fakeCatalog({
+      byIsrc: () =>
+        Option.some(
+          appleTrack({
+            id: "different-recording",
+            isrc: "GB55B1100099",
+          }),
+        ),
+      search: () => [],
+    });
+
+    const result = await withMatcher(
+      [serviceWith("apple-music", double.catalog)],
+      (matcher) =>
+        matcher.match(spotifyTrack(), {
+          service: "apple-music",
+          connection,
+        }),
+    );
+
+    // The exact shortcut is skipped, so the lookup falls through to the
+    // search path; the answer is still offered but is not cached as the
+    // source ISRC exact answer.
+    expect(double.searches).toHaveLength(1);
+    expect(result.best?.id).toBe("different-recording");
+    expect(cacheRow()).toBeUndefined();
+  });
+
   it("searches when the ISRC lookup finds nothing", async () => {
     const double = fakeCatalog({ search: () => [appleTrack()] });
 

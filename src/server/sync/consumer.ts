@@ -260,7 +260,10 @@ const make = (
 
                   // A page with no cursor means "no newer position"; keeping
                   // the previous cursor stops the next run from re-reading
-                  // history it already merged.
+                  // history it already merged. A paged source whose pages run
+                  // newest to oldest reports its running maximum on every page,
+                  // so the cursor written at the end is the newest play of the
+                  // whole read, not the last (oldest) page's.
                   if (page.nextCursor !== null) cursor = page.nextCursor;
                 }),
               ),

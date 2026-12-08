@@ -18,6 +18,11 @@ import {
   ServiceUpstreamError,
   type ServiceError,
 } from "../errors";
+import {
+  isAuthorizationRejection,
+  isClientCredentialFailure,
+} from "~/lib/authorization";
+
 import { serviceFetch, serviceRequest } from "../http";
 import type {
   Catalog,
@@ -459,7 +464,8 @@ export const createYouTubeMusicService = (
         {
           cost: call.cost,
           priority: call.priority,
-          scopes: call.scopes,
+          scopes:
+            call.scopes ?? (method === "GET" ? scopes.read : scopes.write),
           schema,
         },
       ),
@@ -491,7 +497,7 @@ export const createYouTubeMusicService = (
         {
           cost: call.cost,
           priority: call.priority,
-          scopes: call.scopes,
+          scopes: call.scopes ?? scopes.write,
         },
       ),
     ).pipe(
@@ -502,9 +508,13 @@ export const createYouTubeMusicService = (
     );
 
   /**
-   * A token-endpoint call. A 400 is `invalid_grant` (the user must sign in
-   * again) rather than a malformed request, so it becomes
-   * `ServiceUnauthorized`; the limiter's 429 handling still applies.
+   * A token-endpoint call. Only `invalid_grant` (or OpenID's `invalid_token`)
+   * means the user's authorization is gone, so only that becomes
+   * `ServiceUnauthorized`. `invalid_client` and `unauthorized_client` are the
+   * application's own credentials being rejected, which a reconnect cannot
+   * fix; Google reports one as a 401, which is why the call reads its body
+   * instead of the HTTP layer short-circuiting it. The limiter's 429 handling
+   * still applies.
    *
    * Google's OAuth endpoints spend no YouTube Data API units; the limiter has
    * no zero cost (a non-positive one fails closed as a whole day), so they are
@@ -522,7 +532,7 @@ export const createYouTubeMusicService = (
             headers: { "content-type": "application/x-www-form-urlencoded" },
             body,
           }),
-          { cost: 1, priority: "interactive" },
+          { cost: 1, priority: "interactive", tokenEndpoint: true },
         ),
       );
       const json = yield* readJson(response);
@@ -549,7 +559,9 @@ export const createYouTubeMusicService = (
     }).pipe(
       Effect.catchTags({
         ServiceUpstreamError: (error) =>
-          error.status === 400 || error.status === 401 || error.status === 403
+          (error.status === 400 || error.status === 401 || error.status === 403) &&
+          !isClientCredentialFailure(error.message) &&
+          isAuthorizationRejection(error.message)
             ? Effect.fail(
                 new ServiceUnauthorized({
                   service: "youtube-music",

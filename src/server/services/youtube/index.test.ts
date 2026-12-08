@@ -522,6 +522,31 @@ describe("auth", () => {
     ).toMatchObject({ _tag: "ServiceUnauthorized", service: "youtube-music" });
   });
 
+  it("keeps a 401 invalid_client as a server failure", async () => {
+    // Google reports the application's own credentials as a 401. Reading the
+    // body is what separates that from an expired user grant; treating it as
+    // the latter would ask every connected account to sign in again.
+    stubFetch([
+      {
+        method: "POST",
+        path: "/token",
+        handler: () =>
+          json({ error: "invalid_client", error_description: "Unauthorized" }, 401),
+      },
+    ]);
+
+    expect(
+      await failure(
+        run(
+          service().auth.refresh({
+            refreshToken: "refresh-token",
+            externalUserId: "google-user-1",
+          }),
+        ),
+      ),
+    ).toMatchObject({ _tag: "ServiceUpstreamError", status: 401 });
+  });
+
   it("maps the OIDC userinfo to a service identity", async () => {
     stubFetch([
       {

@@ -249,6 +249,43 @@ describe("rate limits", () => {
     expect(sleeps).toEqual([10, 10]);
   });
 
+  it("shares one attempt budget between bucket waits and 429 retries", async () => {
+    // Two waits for an empty bucket leave one attempt for the operation. A
+    // 429 after that must fail rather than grant another round of waits: the
+    // old code budgeted each kind of retry separately.
+    let acquires = 0;
+    const acquire = vi.fn(async (): Promise<AcquireResult> => {
+      acquires += 1;
+
+      return acquires <= 2
+        ? { kind: "retry", retryAfterMs: 10 }
+        : { kind: "granted", grantedAtMs: 20 };
+    });
+    const report429 = vi.fn(
+      async (): Promise<ReportReply> => ({ kind: "reported" }),
+    );
+    const sleeps: number[] = [];
+    const operation = vi.fn(() =>
+      Effect.fail(new ServiceRateLimited({ retryAfterMs: 20 })),
+    );
+
+    await expect(
+      call(limiter({ acquire, report429 }), Effect.suspend(operation), {
+        ...fast,
+        maxAttempts: 3,
+        sleep: (ms) => {
+          sleeps.push(ms);
+          return Effect.void;
+        },
+      }),
+    ).rejects.toMatchObject({ _tag: "ServiceRateLimited", retryAfterMs: 20 });
+
+    expect(acquire).toHaveBeenCalledTimes(3);
+    expect(operation).toHaveBeenCalledTimes(1);
+    expect(sleeps).toEqual([10, 10]);
+    expect(report429).toHaveBeenCalledTimes(1);
+  });
+
   it("does not sleep past maxWaitMs even when the upstream asks", async () => {
     const report429 = vi.fn(
       async (): Promise<ReportReply> => ({ kind: "reported" }),

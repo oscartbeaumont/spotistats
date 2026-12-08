@@ -6,7 +6,10 @@ import {
   type LimiterSource,
   type UpstreamOptions,
 } from "../../limiter/client";
-import { isClientCredentialFailure } from "~/lib/authorization";
+import {
+  isAuthorizationRejection,
+  isClientCredentialFailure,
+} from "~/lib/authorization";
 
 import { defineMusicService } from "../capabilities";
 import {
@@ -14,7 +17,7 @@ import {
   ServiceUpstreamError,
   type ServiceError,
 } from "../errors";
-import { serviceFetch, serviceRequest } from "../http";
+import { nextPathFor, serviceFetch, serviceRequest } from "../http";
 import type {
   Catalog,
   CatalogQuery,
@@ -29,6 +32,7 @@ import type {
   ServiceConnection,
   ServiceIdentity,
   TopItem,
+  TopPage,
   TopQuery,
   TopSource,
 } from "../MusicService";
@@ -79,10 +83,13 @@ import { normalise } from "~/lib/matching";
  * `PUT /me/following` route are gone, and playlist items moved from
  * `/tracks` to `/items`. Playlist contents are only returned for playlists
  * the user owns or collaborates on; that is now a Spotify rule, not a route
- * choice.
+ * choice. A followed playlist is therefore left out of the library read
+ * entirely: offering it as a transfer source would fail on its first item,
+ * halfway through a job.
  */
 
 const apiBase = "https://api.spotify.com/v1";
+const apiOrigin = new URL(apiBase).origin;
 const authorizeEndpoint = "https://accounts.spotify.com/authorize";
 const tokenEndpoint = "https://accounts.spotify.com/api/token";
 
@@ -312,8 +319,11 @@ const batch = <A>(items: readonly A[], size: number): ReadonlyArray<ReadonlyArra
 
 /** The next URL of an offset-paged response, including when `next` is omitted. */
 const nextPageUrl = (current: string, page: Paged<unknown>): string | null => {
-  if (typeof page.next === "string" && page.next !== "") return page.next;
-  if (page.next === null) return null;
+  // A link Spotify supplies is only followed on Spotify's own origin. Anything
+  // else ends the read rather than handing the access token to another host.
+  if (page.next !== undefined && page.next !== null) {
+    return nextPathFor(page.next, apiOrigin);
+  }
 
   // Some list responses omit `next` but still carry the envelope. Deriving the
   // next page keeps pagination working for a fixture or a future response
@@ -331,7 +341,7 @@ const nextPageUrl = (current: string, page: Paged<unknown>): string | null => {
 
   if (nextOffset >= page.total) return null;
 
-  const url = new URL(current, "https://api.spotify.com");
+  const url = new URL(current, apiOrigin);
   url.searchParams.set("offset", String(nextOffset));
 
   return url.toString();
@@ -370,9 +380,17 @@ const currentlyPlaying = (
   });
 };
 
+/**
+ * Resolves a path against Spotify's API.
+ *
+ * Relative paths are the ones this service builds. An absolute link (a
+ * paginated response's `next`) is only accepted on Spotify's origin; an
+ * off-origin one falls back to the origin root so the bearer token is never
+ * sent elsewhere.
+ */
 const apiUrl = (path: string): string =>
   path.startsWith("http://") || path.startsWith("https://")
-    ? path
+    ? (nextPathFor(path, apiOrigin) ?? `${apiOrigin}/`)
     : `${apiBase}${path}`;
 
 const authorizedRequest = (
@@ -525,7 +543,7 @@ export const createSpotifyService = (
       serviceFetch("spotify", authorizedRequest(accessToken, path), {
         cost: 1,
         priority: call.priority,
-        scopes: call.scopes,
+        scopes: call.scopes ?? scopes.read,
         schema,
       }),
     );
@@ -544,7 +562,7 @@ export const createSpotifyService = (
         {
           cost: 1,
           priority: call.priority,
-          scopes: call.scopes,
+          scopes: call.scopes ?? scopes.write,
           schema,
         },
       ),
@@ -564,18 +582,19 @@ export const createSpotifyService = (
         {
           cost: 1,
           priority: call.priority,
-          scopes: call.scopes,
+          scopes: call.scopes ?? scopes.write,
         },
       ),
     ).pipe(Effect.asVoid);
 
   /**
    * A token-endpoint call. Its failures are different from an API call's: a
-   * 400 is `invalid_grant` (the user must sign in again), not a malformed
-   * request, so it becomes `ServiceUnauthorized` rather than an upstream
-   * failure. `invalid_client` is the exception: that is the application's own
-   * secret being rejected, which a user's reconnect cannot fix, so it stays a
-   * transient upstream failure. The limiter's 429 retry still applies.
+   * rejected grant is the user's authorization ending, not a malformed
+   * request, so it becomes `ServiceUnauthorized`. Only the two grant codes
+   * count as that. `invalid_client` and `unauthorized_client` are the
+   * application's own credentials being rejected, which a user's reconnect
+   * cannot fix, so they (and an unrecognised body) stay upstream failures. The
+   * limiter's 429 retry still applies.
    */
   const tokenRequest = (
     body: URLSearchParams,
@@ -592,7 +611,7 @@ export const createSpotifyService = (
             },
             body,
           }),
-          { cost: 1, priority: "interactive" },
+          { cost: 1, priority: "interactive", tokenEndpoint: true },
         ),
       );
       const json = yield* readJson(response);
@@ -610,8 +629,9 @@ export const createSpotifyService = (
     }).pipe(
       Effect.catchTags({
         ServiceUpstreamError: (error) =>
-          (error.status === 400 || error.status === 403) &&
-          !isClientCredentialFailure(error.message)
+          (error.status === 400 || error.status === 401 || error.status === 403) &&
+          !isClientCredentialFailure(error.message) &&
+          isAuthorizationRejection(error.message)
             ? Effect.fail(
                 new ServiceUnauthorized({
                   service: "spotify",
@@ -683,6 +703,12 @@ export const createSpotifyService = (
    * plays and no older pages are followed: full history is a file import, and
    * paging backwards here would re-read the same window on every boot. With a
    * cursor the response's forward `next` pages are followed.
+   *
+   * Spotify returns the newest play first and pages towards older ones, so
+   * every page reports the newest timestamp seen so far rather than its own
+   * page's newest. The consumer stores the cursor from each page it reads, and
+   * the last page is the oldest: without the running maximum a multi-page sync
+   * would save a cursor that goes backwards and re-read the same window.
    */
   const fetchSince: HistorySource["fetchSince"] = (connection, cursor) => {
     const first = new URL(`${apiBase}/me/player/recently-played`);
@@ -697,57 +723,56 @@ export const createSpotifyService = (
 
     if (incremental) first.searchParams.set("after", String(after));
 
-    return Stream.paginate(first.toString(), (path) =>
-      Effect.gen(function* () {
-        const page = yield* getJson(
-          connection.accessToken,
-          path,
-          RecentlyPlayed,
-          {
-            priority: "sync",
-            scopes: ["user-read-recently-played"],
-          },
-        );
-        const plays: HistoryPlay[] = [];
-        const endedAt: number[] = [];
+    return Stream.paginate(
+      { path: first.toString(), newest: incremental ? after : null },
+      (state) =>
+        Effect.gen(function* () {
+          const page = yield* getJson(
+            connection.accessToken,
+            state.path,
+            RecentlyPlayed,
+            {
+              priority: "sync",
+              scopes: ["user-read-recently-played"],
+            },
+          );
+          const plays: HistoryPlay[] = [];
+          const endedAt: number[] = [];
 
-        for (const item of page.items) {
-          const track = item.track ?? null;
-          const ref = track === null ? null : trackRef(track);
-          const ended = Date.parse(item.played_at);
+          for (const item of page.items) {
+            const track = item.track ?? null;
+            const ref = track === null ? null : trackRef(track);
+            const ended = Date.parse(item.played_at);
 
-          if (ref === null || !Number.isFinite(ended)) continue;
+            if (ref === null || !Number.isFinite(ended)) continue;
 
-          const duration = track?.duration_ms ?? null;
+            const duration = track?.duration_ms ?? null;
 
-          endedAt.push(ended);
-          plays.push({
-            track: ref,
-            // Spotify's timestamp is when the track finished; the UserStore
-            // dedupes on start times, so subtract the duration when known.
-            playedAtMs: duration === null ? ended : ended - duration,
-            precision: "exact",
-            sourcePlayId: `${ref.id}:${ended}`,
-          });
-        }
+            endedAt.push(ended);
+            plays.push({
+              track: ref,
+              // Spotify's timestamp is when the track finished; the UserStore
+              // dedupes on start times, so subtract the duration when known.
+              playedAtMs: duration === null ? ended : ended - duration,
+              precision: "exact",
+              sourcePlayId: `${ref.id}:${ended}`,
+            });
+          }
 
-        const maxPlayedAt =
-          endedAt.length === 0 ? null : Math.max(...endedAt);
-        const nextCursor =
-          maxPlayedAt === null
-            ? incremental
-              ? cursor
-              : null
-            : String(maxPlayedAt);
-        const next = incremental ? (page.next ?? null) : null;
+          const newest = endedAt.reduce<number | null>(
+            (max, ended) => (max === null || ended > max ? ended : max),
+            state.newest,
+          );
+          const nextCursor = newest === null ? null : String(newest);
+          const next = incremental ? nextPathFor(page.next, apiOrigin) : null;
 
-        return [
-          [{ plays, nextCursor }],
-          next === null || next === path
-            ? Option.none()
-            : Option.some(next),
-        ] as const;
-      }),
+          return [
+            [{ plays, nextCursor }],
+            next === null || next === state.path
+              ? Option.none()
+              : Option.some({ path: next, newest }),
+          ] as const;
+        }),
     );
   };
 
@@ -783,24 +808,25 @@ export const createSpotifyService = (
   const top: TopSource["top"] = (connection, query) => {
     if (query.limit <= 0) return Stream.empty;
 
-    return Stream.paginate(
-      { offset: query.offset ?? 0, remaining: query.limit },
-      (state) =>
-        Effect.gen(function* () {
-          if (state.remaining <= 0) {
-            return [[], Option.none()] as const;
-          }
+    // `limit` is a page size, not a total: one request is made and its
+    // `nextOffset` tells the caller where a following page would start.
+    // Spotify's own `total` and a short page are the only evidence that the
+    // ranking is exhausted; without them the caller keeps asking.
+    const offset = query.offset ?? 0;
+    const limit = Math.min(maxPageSize, query.limit);
 
-          const limit = Math.min(maxPageSize, state.remaining);
-          // Spotify has no top-albums endpoint, so albums are the distinct
-          // albums of the top tracks in the same window.
-          const source = query.kind === "artists" ? "artists" : "tracks";
-          const page = yield* getJson(
-            connection.accessToken,
-            topPath(source, query, limit, state.offset),
-            query.kind === "artists" ? TopArtists : TopTracks,
-            { priority: "interactive", scopes: ["user-top-read"] },
-          );
+    // Spotify has no top-albums endpoint, so albums are the distinct albums of
+    // the top tracks in the same window.
+    const source = query.kind === "artists" ? "artists" : "tracks";
+
+    return Stream.fromEffect(
+      getJson(
+        connection.accessToken,
+        topPath(source, query, limit, offset),
+        query.kind === "artists" ? TopArtists : TopTracks,
+        { priority: "interactive", scopes: ["user-top-read"] },
+      ).pipe(
+        Effect.map((page) => {
           const items: TopItem[] = [];
 
           if (query.kind === "artists") {
@@ -832,21 +858,17 @@ export const createSpotifyService = (
           }
 
           const fetched = page.items.length;
-          const nextOffset = state.offset + fetched;
-          const remaining = state.remaining - fetched;
+          const nextOffset = offset + fetched;
           const exhausted =
-            fetched === 0 ||
             fetched < limit ||
-            remaining <= 0 ||
             (page.total !== undefined && nextOffset >= page.total);
 
-          return [
-            [{ items, nextOffset: exhausted ? null : nextOffset }],
-            exhausted
-              ? Option.none()
-              : Option.some({ offset: nextOffset, remaining }),
-          ] as const;
+          return {
+            items,
+            nextOffset: exhausted ? null : nextOffset,
+          } satisfies TopPage;
         }),
+      ),
     );
   };
 
@@ -891,14 +913,20 @@ export const createSpotifyService = (
         connection,
         "/me/playlists?limit=50",
         Playlists,
-        (playlist) => playlistRef(playlist, connection.externalUserId),
+        (playlist) => {
+          const ref = playlistRef(playlist, connection.externalUserId);
+
+          // Spotify only returns playlist contents to its owner or a
+          // collaborator. A followed playlist is kept out of the library
+          // entirely rather than offered as a source whose items would fail.
+          return ref.ownedByUser || ref.collaborative === true ? ref : null;
+        },
         {
           priority: "sync",
           scopes: ["playlist-read-private", "playlist-read-collaborative"],
         },
       ),
-    // Spotify only returns playlist contents to the owner or a collaborator;
-    // following a playlist no longer grants read access on any route.
+    // Following a playlist does not grant read access on any route.
     playlistItems: (connection, playlistId) =>
       pagedRead(
         connection,
@@ -952,11 +980,13 @@ export const createSpotifyService = (
             }
 
             const cursor = page.artists.cursors?.after ?? null;
+            const supplied = page.artists.next ?? null;
             const next =
-              page.artists.next ??
-              (cursor === null || page.artists.items.length < maxPageSize
-                ? null
-                : `/me/following?type=artist&limit=50&after=${encodeURIComponent(cursor)}`);
+              supplied !== null
+                ? nextPathFor(supplied, apiOrigin)
+                : cursor === null || page.artists.items.length < maxPageSize
+                  ? null
+                  : `/me/following?type=artist&limit=50&after=${encodeURIComponent(cursor)}`;
 
             return [
               [artists],

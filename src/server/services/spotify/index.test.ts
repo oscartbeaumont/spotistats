@@ -171,7 +171,9 @@ const collect = <A, E>(
   stream: Stream.Stream<A, E, never>,
 ): Promise<ReadonlyArray<A>> => Effect.runPromise(Stream.runCollect(stream));
 
-const failure = async (promise: Promise<unknown>): Promise<{ _tag: string }> => {
+const failure = async (
+  promise: Promise<unknown>,
+): Promise<{ _tag: string; scopes?: readonly string[] }> => {
   const error = await promise.then(
     () => {
       throw new Error("Expected the effect to fail");
@@ -179,7 +181,7 @@ const failure = async (promise: Promise<unknown>): Promise<{ _tag: string }> => 
     (reason: unknown) => reason,
   );
 
-  return error as { _tag: string };
+  return error as { _tag: string; scopes?: readonly string[] };
 };
 
 const json = (body: unknown, status = 200): Response =>
@@ -449,6 +451,48 @@ describe("auth", () => {
     expect(error._tag).toBe("ServiceUpstreamError");
   });
 
+  it("reads a 401 token rejection before blaming the user", async () => {
+    stubFetch([
+      {
+        method: "POST",
+        path: "/api/token",
+        handler: () => json({ error: "invalid_client" }, 401),
+      },
+    ]);
+
+    const error = await failure(
+      run(
+        service().auth.refresh({
+          refreshToken: "old-refresh",
+          externalUserId: "cdp-demo",
+        }),
+      ),
+    );
+
+    expect(error._tag).toBe("ServiceUpstreamError");
+  });
+
+  it("treats invalid_token as a dead authorization too", async () => {
+    stubFetch([
+      {
+        method: "POST",
+        path: "/api/token",
+        handler: () => json({ error: "invalid_token" }, 400),
+      },
+    ]);
+
+    expect(
+      await failure(
+        run(
+          service().auth.refresh({
+            refreshToken: "expired",
+            externalUserId: "cdp-demo",
+          }),
+        ),
+      ),
+    ).toMatchObject({ _tag: "ServiceUnauthorized" });
+  });
+
   it("treats a rejected grant as a dead authorization", async () => {
     stubFetch([
       {
@@ -604,6 +648,66 @@ describe("history", () => {
     expect(pages[0]?.plays).toHaveLength(1);
     expect(pages[1]?.plays).toHaveLength(1);
     expect(pages[1]?.nextCursor).toBe("1767323400000");
+  });
+
+  it("reports the newest play as the cursor on every page", async () => {
+    // Spotify pages newest to oldest, so the last page holds the oldest plays.
+    // A cursor taken from that page would move backwards and the next sync
+    // would re-read the whole window.
+    stubFetch([
+      {
+        path: "/v1/me/player/recently-played",
+        handler: (url) =>
+          url.searchParams.get("offset") === "1"
+            ? json({
+                items: [play("2026-01-02T03:00:00.000Z", 1)],
+                next: null,
+              })
+            : json({
+                items: [play("2026-01-02T03:10:00.000Z", 0)],
+                next: "https://api.spotify.com/v1/me/player/recently-played?limit=50&after=1767307450000&offset=1",
+              }),
+      },
+    ]);
+
+    const pages = await collect(
+      service().history.pipe(
+        Option.map((history) =>
+          history.fetchSince(connection(), "1767307450000"),
+        ),
+        Option.getOrThrow,
+      ),
+    );
+
+    const newest = String(Date.parse("2026-01-02T03:10:00.000Z"));
+
+    expect(pages).toHaveLength(2);
+    expect(pages.map((page) => page.nextCursor)).toEqual([newest, newest]);
+  });
+
+  it("does not follow a page link to another host", async () => {
+    const calls = stubFetch([
+      {
+        path: "/v1/me/player/recently-played",
+        handler: () =>
+          json({
+            items: [play("2026-01-02T03:10:00.000Z", 0)],
+            next: "https://evil.test/v1/me/player/recently-played?offset=1",
+          }),
+      },
+    ]);
+
+    const pages = await collect(
+      service().history.pipe(
+        Option.map((history) =>
+          history.fetchSince(connection(), "1767307450000"),
+        ),
+        Option.getOrThrow,
+      ),
+    );
+
+    expect(pages).toHaveLength(1);
+    expect(calls).toHaveLength(1);
   });
 
   it("does not page backwards without a cursor", async () => {
@@ -818,23 +922,23 @@ describe("top lists", () => {
     });
   });
 
-  it("pages until the requested limit", async () => {
-    const offsets: string[] = [];
+  it("requests one page of at most 50 and reports where the next one starts", async () => {
+    const requests: string[] = [];
     stubFetch([
       {
         path: "/v1/me/top/tracks",
         handler: (url) => {
+          const limit = Number(url.searchParams.get("limit"));
           const offset = Number(url.searchParams.get("offset") ?? 0);
 
-          offsets.push(String(offset));
+          requests.push(`${offset}:${limit}`);
 
           return json({
-            items: Array.from(
-              { length: offset === 0 ? 50 : 10 },
-              (_, index) => track(offset + index),
+            items: Array.from({ length: limit }, (_, index) =>
+              track(offset + index),
             ),
             total: 60,
-            limit: Number(url.searchParams.get("limit")),
+            limit,
             offset,
           });
         },
@@ -845,11 +949,41 @@ describe("top lists", () => {
       top()(connection(), { kind: "tracks", range: "alltime", limit: 60 }),
     );
 
-    expect(offsets).toEqual(["0", "50"]);
-    expect(pages).toHaveLength(2);
+    // `limit` is the page size: 60 does not fetch 60 rows in one request, and
+    // it does not mean the ranking is over after 50 either.
+    expect(requests).toEqual(["0:50"]);
+    expect(pages).toHaveLength(1);
+    expect(pages[0]?.items).toHaveLength(50);
     expect(pages[0]?.nextOffset).toBe(50);
-    expect(pages[1]?.nextOffset).toBeNull();
-    expect(pages.flatMap((page) => page.items)).toHaveLength(60);
+  });
+
+  it("reports more pages when the ranking total exceeds the page", async () => {
+    stubFetch([
+      {
+        path: "/v1/me/top/tracks",
+        handler: (url) => {
+          const limit = Number(url.searchParams.get("limit"));
+          const offset = Number(url.searchParams.get("offset") ?? 0);
+
+          return json({
+            items: Array.from({ length: limit }, (_, index) =>
+              track(offset + index),
+            ),
+            total: 100,
+            limit,
+            offset,
+          });
+        },
+      },
+    ]);
+
+    const pages = await collect(
+      top()(connection(), { kind: "tracks", range: "4weeks", limit: 12 }),
+    );
+
+    expect(pages).toHaveLength(1);
+    expect(pages[0]?.items).toHaveLength(12);
+    expect(pages[0]?.nextOffset).toBe(12);
   });
 
   it("maps top artists", async () => {
@@ -945,15 +1079,27 @@ describe("library reads", () => {
                     id: "playlist-2",
                     name: "Demo Playlist 2",
                     owner: { id: "someone-else" },
+                    collaborative: false,
                     tracks: { total: 3 },
                     images: [],
                     external_urls: {
                       spotify: "https://open.spotify.com/playlist/playlist-2",
                     },
                   },
+                  {
+                    id: "playlist-3",
+                    name: "Demo Playlist 3",
+                    owner: { id: "someone-else" },
+                    collaborative: true,
+                    tracks: { total: 4 },
+                    images: [],
+                    external_urls: {
+                      spotify: "https://open.spotify.com/playlist/playlist-3",
+                    },
+                  },
                 ],
                 next: null,
-                total: 2,
+                total: 3,
                 limit: 50,
                 offset: 1,
               });
@@ -965,6 +1111,9 @@ describe("library reads", () => {
     const playlists = pages.flatMap((page) => page);
 
     expect(calls).toHaveLength(2);
+    // A followed playlist drops out: Spotify no longer returns its contents,
+    // so offering it as a transfer source would fail on its first item. A
+    // collaborative one stays because its items are readable.
     expect(playlists).toHaveLength(2);
     expect(playlists[0]).toMatchObject({
       id: "playlist-1",
@@ -973,12 +1122,42 @@ describe("library reads", () => {
       description: "Mine",
     });
     expect(playlists[1]).toMatchObject({
-      id: "playlist-2",
+      id: "playlist-3",
       ownedByUser: false,
-      description: null,
+      collaborative: true,
       // The old `tracks.total` shape still maps until Spotify drops it.
-      trackCount: 3,
+      trackCount: 4,
     });
+  });
+
+  it("does not follow a playlist page link to another host", async () => {
+    const calls = stubFetch([
+      {
+        path: "/v1/me/playlists",
+        handler: () =>
+          json({
+            items: [
+              {
+                id: "playlist-1",
+                name: "Demo Playlist 1",
+                owner: { id: "cdp-demo" },
+                collaborative: false,
+                items: { total: 12 },
+                images: [],
+              },
+            ],
+            next: "https://evil.test/v1/me/playlists?offset=1",
+            total: 2,
+            limit: 50,
+            offset: 0,
+          }),
+      },
+    ]);
+
+    const pages = await collect(library().playlists(connection()));
+
+    expect(pages.flat()).toHaveLength(1);
+    expect(calls).toHaveLength(1);
   });
 
   it("reads playlist items through /items and skips non-tracks", async () => {
@@ -1095,6 +1274,28 @@ describe("library reads", () => {
     expect(calls).toHaveLength(2);
     expect(calls[1]?.url.searchParams.get("after")).toBe("artist-0");
     expect(pages.flatMap((page) => page)).toHaveLength(2);
+  });
+
+  it("does not follow a followed-artists link to another host", async () => {
+    const calls = stubFetch([
+      {
+        path: "/v1/me/following",
+        handler: () =>
+          json({
+            artists: {
+              items: [artist(0)],
+              next: "https://evil.test/v1/me/following?after=artist-0",
+              cursors: { after: "artist-0" },
+              total: 2,
+            },
+          }),
+      },
+    ]);
+
+    const pages = await collect(library().followedArtists(connection()));
+
+    expect(pages.flat()).toHaveLength(1);
+    expect(calls).toHaveLength(1);
   });
 });
 
@@ -1253,6 +1454,29 @@ describe("catalog", () => {
       id: "track-0",
       isrc: "USRC17607830",
     });
+  });
+
+  it("defaults a read's scope failure to the service's read scopes", async () => {
+    stubFetch([
+      {
+        path: "/v1/search",
+        handler: () =>
+          new Response("Insufficient client scope: user-top-read", {
+            status: 403,
+          }),
+      },
+    ]);
+
+    const error = await failure(
+      run(Stream.runCollect(catalog().search(connection(), { text: "demo" }))),
+    );
+
+    // A call that does not name its own scopes (a catalog search) must not
+    // send the user through an incremental consent with an empty list.
+    expect(error._tag).toBe("ServiceScopeMissing");
+    expect(error.scopes).toEqual(
+      expect.arrayContaining(["user-top-read", "user-library-read"]),
+    );
   });
 
   it("returns nothing for an empty ISRC without a request", async () => {

@@ -352,6 +352,28 @@ describe("sign-in", () => {
     expect(failure.service).toBe("soundcloud");
   });
 
+  it("keeps a rejected application credential as a server failure", async () => {
+    responses([
+      new Response(JSON.stringify({ error: "invalid_client" }), {
+        status: 401,
+        headers: { "content-type": "application/json" },
+      }),
+    ]);
+
+    const failure = await failureOf(
+      Effect.runPromise(
+        service().auth.refresh({
+          refreshToken: "refresh-token",
+          externalUserId: "soundcloud:users:1",
+        }),
+      ),
+    );
+
+    // One bad secret must not mark every connected account for re-auth.
+    expect(failure._tag).toBe("ServiceUpstreamError");
+    expect(failure.status).toBe(401);
+  });
+
   it("reads the identity from /me with SoundCloud's OAuth header", async () => {
     const { calls } = responses([
       Response.json({
@@ -444,6 +466,22 @@ describe("library read", () => {
       imageUrl: "https://img.test/ada.jpg",
     });
     expect(pages[1]?.[0]?.trackCount).toBeNull();
+  });
+
+  it("does not follow a playlist page link to another host", async () => {
+    const { calls } = responses([
+      Response.json(
+        page(
+          [playlist()],
+          "https://evil.test/me/playlists?cursor=2&linked_partitioning=true",
+        ),
+      ),
+    ]);
+
+    const pages = await collect(reader().playlists(connection));
+
+    expect(pages.flat()).toHaveLength(1);
+    expect(calls).toHaveLength(1);
   });
 
   it("reads playlist tracks in order without inventing an added date", async () => {

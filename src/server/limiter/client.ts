@@ -135,14 +135,26 @@ const make = (
     });
 
   /**
+   * One call's remaining attempts, shared by bucket waits and 429 retries.
+   *
+   * A fresh budget per `call` is what makes `maxAttempts` bound the whole
+   * call rather than each kind of retry separately; without it a full bucket
+   * followed by a 429 could run twice the configured attempts.
+   */
+  interface AttemptBudget {
+    left: number;
+  }
+
+  /**
    * Waits for a grant, re-acquiring after each refusal. A wait longer than
    * this client will sleep through is reported to the caller instead of
-   * parking a request for minutes.
+   * parking a request for minutes. Every wait spends one attempt from the
+   * call's shared budget.
    */
   const waitForGrant = (
     service: ServiceId,
     request: UpstreamRequest,
-    waitsLeft: number,
+    budget: AttemptBudget,
   ): Effect.Effect<
     void,
     ServiceRateLimited | ServiceQuotaExhausted | UpstreamLimiterUnavailable
@@ -160,15 +172,16 @@ const make = (
             resetsAtMs: result.quotaResetsAtMs,
           });
         case "retry":
-          if (waitsLeft <= 0 || result.retryAfterMs > maxWaitMs) {
+          if (budget.left <= 1 || result.retryAfterMs > maxWaitMs) {
             return yield* new ServiceRateLimited({
               retryAfterMs: result.retryAfterMs,
             });
           }
 
+          budget.left -= 1;
           yield* sleep(result.retryAfterMs);
 
-          return yield* waitForGrant(service, request, waitsLeft - 1);
+          return yield* waitForGrant(service, request, budget);
       }
     });
 
@@ -186,14 +199,15 @@ const make = (
     service: ServiceId,
     request: UpstreamRequest,
     operation: Effect.Effect<A, E>,
-    attemptsLeft: number,
+    budget: AttemptBudget,
   ): Effect.Effect<
     A,
     E | ServiceRateLimited | ServiceQuotaExhausted | UpstreamLimiterUnavailable
   > =>
     Effect.gen(function* () {
-      // The first acquire is not a wait; `maxAttempts` bounds the whole call.
-      yield* waitForGrant(service, request, maxAttempts - 1);
+      // The first acquire is not a retry. `maxAttempts` bounds every attempt in
+      // one call, whether it waited for the bucket or is retrying a 429.
+      yield* waitForGrant(service, request, budget);
 
       // `catchCause` rather than a typed catch: the operation's error type is
       // the caller's, so the rate limit is recognised from the cause and every
@@ -208,26 +222,27 @@ const make = (
         const waitMs =
           error.retryAfterMs > 0
             ? error.retryAfterMs
-            : backoffMs(maxAttempts - attemptsLeft + 1);
+            : backoffMs(maxAttempts - budget.left + 1);
 
         return Effect.gen(function* () {
           // Every caller backs off together, including the ones that did not
           // see this 429 themselves.
           yield* reportRateLimit(service, waitMs);
 
-          if (attemptsLeft <= 1 || waitMs > maxWaitMs) {
+          if (budget.left <= 1 || waitMs > maxWaitMs) {
             return yield* new ServiceRateLimited({ retryAfterMs: waitMs });
           }
 
+          budget.left -= 1;
           yield* sleep(waitMs);
 
-          return yield* attempt(service, request, operation, attemptsLeft - 1);
+          return yield* attempt(service, request, operation, budget);
         });
       });
     });
 
   const call: UpstreamService["call"] = (service, request, operation) =>
-    attempt(service, request, operation, maxAttempts);
+    attempt(service, request, operation, { left: maxAttempts });
 
   return { call };
 };

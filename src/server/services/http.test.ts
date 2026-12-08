@@ -9,7 +9,7 @@ import {
   type UpstreamOptions,
 } from "../limiter/client";
 import type { ReportReply } from "../limiter/protocol";
-import { serviceFetch } from "./http";
+import { nextPathFor, serviceFetch } from "./http";
 
 /** The platform's opaque id, stood in for by its name. */
 const idOf = (name: string): DurableObjectId => ({
@@ -144,6 +144,33 @@ describe("successful calls", () => {
   });
 });
 
+describe("pagination links", () => {
+  const origin = "https://api.spotify.com";
+
+  it("resolves a relative link against the API origin", () => {
+    expect(nextPathFor("/v1/me/playlists?offset=50", origin)).toBe(
+      "https://api.spotify.com/v1/me/playlists?offset=50",
+    );
+  });
+
+  it("keeps an absolute link on the same origin", () => {
+    expect(
+      nextPathFor("https://api.spotify.com/v1/me/tracks?offset=50", origin),
+    ).toBe("https://api.spotify.com/v1/me/tracks?offset=50");
+  });
+
+  it("refuses a link to another host", () => {
+    expect(nextPathFor("https://evil.test/steal?offset=50", origin)).toBeNull();
+    expect(nextPathFor("//evil.test/steal", origin)).toBeNull();
+  });
+
+  it("treats a missing link as the end of pagination", () => {
+    expect(nextPathFor(null, origin)).toBeNull();
+    expect(nextPathFor(undefined, origin)).toBeNull();
+    expect(nextPathFor("", origin)).toBeNull();
+  });
+});
+
 describe("auth and scopes", () => {
   it("maps a 401 to ServiceUnauthorized", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("denied", { status: 401 })));
@@ -204,6 +231,59 @@ describe("auth and scopes", () => {
     expect(error).toMatchObject({ _tag: "ServiceScopeMissing", scopes: [] });
   });
 
+  it("does not read a bare mention of scope as a missing scope", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response("This playlist is out of scope for your account", {
+            status: 403,
+          }),
+      ),
+    );
+
+    expect(await failureOf(decodeList(limiter()))).toMatchObject({
+      _tag: "ServiceUpstreamError",
+      status: 403,
+    });
+  });
+
+  it("reads a token-endpoint 401 body instead of calling it a rejected token", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: "invalid_client" }), {
+            status: 401,
+          }),
+      ),
+    );
+
+    const error = await failureOf(
+      Effect.runPromise(
+        serviceFetch(
+          "youtube-music",
+          new Request("https://oauth2.googleapis.com/token", {
+            method: "POST",
+            body: "grant_type=refresh_token",
+          }),
+          {
+            cost: 1,
+            priority: "interactive",
+            tokenEndpoint: true,
+            schema: Schema.Struct({ access_token: Schema.String }),
+          },
+        ).pipe(Effect.provide(layerWith(limiter()))),
+      ),
+    );
+
+    expect(error).toMatchObject({
+      _tag: "ServiceUpstreamError",
+      status: 401,
+      message: expect.stringContaining("invalid_client"),
+    });
+  });
+
   it("leaves an ordinary 403 as an upstream error", async () => {
     vi.stubGlobal(
       "fetch",
@@ -236,6 +316,23 @@ describe("auth and scopes", () => {
       _tag: "ServiceUpstreamError",
       status: 403,
       message: expect.stringContaining("permission"),
+    });
+  });
+
+  it("recognises Google's insufficient authentication scopes wording", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            "Request had insufficient authentication scopes.",
+            { status: 403 },
+          ),
+      ),
+    );
+
+    expect(await failureOf(decodeList(limiter(), {}, "youtube-music"))).toMatchObject({
+      _tag: "ServiceScopeMissing",
     });
   });
 

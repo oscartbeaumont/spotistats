@@ -767,6 +767,22 @@ describe("auth", () => {
     expect(calls[0]?.body).toContain("grant_type=authorization_code");
   });
 
+  it("keeps a rejected client as a server failure", async () => {
+    // The client secret is a JWT this server signs; Apple rejecting it is our
+    // key or client id, not the person's authorization, so it must not mark
+    // every Apple connection for re-auth.
+    stubFetch(() => json({ error: "invalid_client" }, 400));
+
+    await expect(
+      Effect.runPromise(
+        service().auth.exchangeCode({
+          code: "code-1",
+          redirectUri: "https://spotistats.test/callback",
+        }),
+      ),
+    ).rejects.toMatchObject({ _tag: "ServiceUpstreamError" });
+  });
+
   it("verifies an id_token against Apple's published keys", async () => {
     const pair = await crypto.subtle.generateKey(
       {

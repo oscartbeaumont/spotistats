@@ -1,5 +1,5 @@
 import { Effect, Layer, Option, Stream } from "effect";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Identity } from "./db/identities";
 import { Identities } from "./db/identities";
@@ -7,6 +7,7 @@ import { RankingUnavailable, Rankings } from "./rankings";
 import { capabilitiesOf, defineMusicService } from "./services/capabilities";
 import type { MusicService, OAuthProvider, TopSource } from "./services/MusicService";
 import { MusicServices } from "./services/registry";
+import { createSpotifyService } from "./services/spotify";
 import { IdentityTokens } from "./services/tokens";
 
 const identity: Identity = {
@@ -61,6 +62,54 @@ const serviceWith = (top: Option.Option<TopSource>): MusicService =>
     libraryWrite: Option.none(),
     catalog: Option.none(),
   });
+
+/** The platform's opaque id, stood in for by its name. */
+const idOf = (name: string): DurableObjectId => ({
+  name,
+  toString: () => name,
+  equals: (other) => other.name === name,
+});
+
+/**
+ * A real Spotify ranking source. The top list is the part that used to stop
+ * after one page, so the connection between its `nextOffset` and the API's
+ * `hasMore` is tested through the actual implementation rather than a double.
+ */
+const spotifyTop = (): TopSource => {
+  const spotify = createSpotifyService(
+    {
+      SPOTIFY_CLIENT_ID: "client-id",
+      SPOTIFY_CLIENT_SECRET: "client-secret",
+      UPSTREAM_LIMITER: {
+        idFromName: idOf,
+        get: () => ({
+          acquire: async () => ({ kind: "granted" as const, grantedAtMs: 0 }),
+          report429: async () => ({ kind: "reported" as const }),
+        }),
+      },
+    },
+    { upstream: { maxAttempts: 1, sleep: () => Effect.void, random: () => 0 } },
+  );
+
+  return Option.getOrThrow(spotify.top);
+};
+
+const spotifyTrackPage = (total: number, count: number) => ({
+  items: Array.from({ length: count }, (_value, index) => ({
+    id: `track-${index}`,
+    name: `Track ${index}`,
+    duration_ms: 180_000,
+    external_urls: {
+      spotify: `https://open.spotify.com/track/track-${index}`,
+    },
+    external_ids: { isrc: null },
+    album: null,
+    artists: [{ id: "artist-1", name: "Low Season" }],
+  })),
+  total,
+  limit: count,
+  offset: 0,
+});
 
 const topPage: TopSource = {
   scope: "full",
@@ -139,6 +188,8 @@ const run = (
   );
 };
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe("native rankings", () => {
   it("maps a service page into the history row shape without play counts", async () => {
     const result = await run();
@@ -186,6 +237,23 @@ describe("native rankings", () => {
         tracks: null,
       },
     ]);
+  });
+
+  it("reports more pages when the ranking total exceeds one page", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json(spotifyTrackPage(100, 10))),
+    );
+
+    const result = await run({ top: Option.some(spotifyTop()) });
+
+    expect(result._tag).toBe("Success");
+
+    if (result._tag !== "Success") return;
+
+    expect(result.success.rows).toHaveLength(10);
+    expect(result.success.nextOffset).toBe(10);
+    expect(result.success.hasMore).toBe(true);
   });
 
   it("reports a service with no connection as not connected", async () => {

@@ -12,7 +12,12 @@ import {
   ServiceUpstreamError,
   type ServiceError,
 } from "../errors";
-import { serviceFetch, serviceRequest } from "../http";
+import {
+  isAuthorizationRejection,
+  isClientCredentialFailure,
+} from "~/lib/authorization";
+
+import { nextPathFor, serviceFetch, serviceRequest } from "../http";
 import type {
   Catalog,
   CatalogQuery,
@@ -209,18 +214,8 @@ const libraryTrack = (song: Song): LibraryTrack | null => {
  * Token, so an absolute link is only followed when it stays on Apple's host;
  * a paginated response cannot redirect those credentials somewhere else.
  */
-const nextPath = (next: string | null | undefined): string | null => {
-  if (next === undefined || next === null || next === "") return null;
-  if (next.startsWith("/")) return `${apiBase}${next}`;
-
-  try {
-    const url = new URL(next);
-
-    return url.origin === apiBase ? url.toString() : null;
-  } catch {
-    return null;
-  }
-};
+const nextPath = (next: string | null | undefined): string | null =>
+  nextPathFor(next, apiBase);
 
 const absolutePath = (path: string): string =>
   path.startsWith("http") ? path : `${apiBase}${path}`;
@@ -410,22 +405,36 @@ const tokenConfig = (bindings: AppleBindings): AppleDeveloperTokenConfig => ({
 /**
  * Apple answers 403 for a Music User Token it will not accept, so both 401 and
  * 403 mean "ask the person to reconnect" (T15's capability notes).
+ *
+ * Apple Music has no incremental OAuth scopes: writes are authorised by the
+ * Music User Token, not by a scope, so a named-scope failure cannot be fixed by
+ * asking for another consent. It is converted here rather than reaching the
+ * client as an empty scope list.
  */
 const mapAuthFailures = <A>(
   effect: Effect.Effect<A, ServiceError>,
 ): Effect.Effect<A, ServiceError> =>
-  Effect.catchTag(
-    effect,
-    "ServiceUpstreamError",
-    (error): Effect.Effect<never, ServiceError> =>
-      error.status === 403
-        ? Effect.fail(
-            new ServiceUnauthorized({
-              service: "apple-music",
-              message: error.message,
-            }),
-          )
-        : Effect.fail(error),
+  effect.pipe(
+    Effect.catchTag(
+      "ServiceUpstreamError",
+      (error): Effect.Effect<never, ServiceError> =>
+        error.status === 403
+          ? Effect.fail(
+              new ServiceUnauthorized({
+                service: "apple-music",
+                message: error.message,
+              }),
+            )
+          : Effect.fail(error),
+    ),
+    Effect.catchTag("ServiceScopeMissing", (error) =>
+      Effect.fail(
+        new ServiceUnauthorized({
+          service: "apple-music",
+          message: `Apple refused the call for its granted scopes: ${error.scopes.join(", ")}`,
+        }),
+      ),
+    ),
   );
 
 /**
@@ -952,9 +961,11 @@ export const createAppleMusicService = (
   };
 
   /**
-   * A Sign in with Apple token request. A 400 here is `invalid_grant` (a
-   * replayed or expired code), not a malformed request, so it becomes
-   * `ServiceUnauthorized` the way Spotify's token endpoint does.
+   * A Sign in with Apple token request. A rejected grant (`invalid_grant` or
+   * `invalid_token`) means the person must sign in again, so it becomes
+   * `ServiceUnauthorized` the way Spotify's token endpoint does. A rejected
+   * client (`invalid_client`, `unauthorized_client`) is our key or client id,
+   * not the user's authorization, so it stays an upstream failure.
    */
   const tokenRequest = (
     body: URLSearchParams,
@@ -967,7 +978,12 @@ export const createAppleMusicService = (
           headers: { "content-type": "application/x-www-form-urlencoded" },
           body,
         }),
-        { cost: 1, priority: "interactive", schema: AppleTokenResponse },
+        {
+          cost: 1,
+          priority: "interactive",
+          tokenEndpoint: true,
+          schema: AppleTokenResponse,
+        },
       ),
     ).pipe(
       Effect.map(
@@ -984,7 +1000,11 @@ export const createAppleMusicService = (
       Effect.catchTag(
         "ServiceUpstreamError",
         (error): Effect.Effect<never, ServiceError> =>
-          error.status === 400 || error.status === 403
+          (error.status === 400 ||
+            error.status === 401 ||
+            error.status === 403) &&
+          !isClientCredentialFailure(error.message) &&
+          isAuthorizationRejection(error.message)
             ? Effect.fail(
                 new ServiceUnauthorized({
                   service: "apple-music",

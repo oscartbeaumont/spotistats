@@ -30,6 +30,13 @@ export interface ServiceCallOptions {
    * scope error, so the client can request exactly what is missing.
    */
   readonly scopes?: readonly string[];
+  /**
+   * The request is an OAuth token call. A 401 there is about the client's own
+   * credentials, not the access token, so its body is read and classified by
+   * the service instead of becoming a rejected-token failure that would ask
+   * every connected user to sign in again.
+   */
+  readonly tokenEndpoint?: boolean;
 }
 
 export interface ServiceFetchOptions<
@@ -52,18 +59,50 @@ const detail = (body: string): string => {
 };
 
 /**
- * Whether a 403 is about missing scopes rather than a resource the user may
- * not touch. Only scope-specific wording counts: "permission" alone is an
- * ordinary refusal (Google uses "The caller does not have permission"), and
- * sending the user through incremental consent cannot fix it. The signals are
- * Spotify's "Insufficient client scope", Google's "insufficient authentication
- * scopes" and `insufficientPermissions`, and a
+ * The exact wording providers use when a call needs a scope the token lacks.
+ *
+ * A bare "scope" is not enough: a refusal can mention a playlist's scope or a
+ * request being out of scope, and turning that into incremental consent would
+ * send the user through a flow that cannot fix it. These are Spotify's
+ * "Insufficient client scope", Google's "insufficient authentication scopes"
+ * and `insufficientPermissions`, and an OAuth
  * `WWW-Authenticate: Bearer error="insufficient_scope"` header.
  */
+const scopeDenialSignals = [
+  "insufficient_scope",
+  "insufficient client scope",
+  "insufficient authentication scopes",
+  "insufficientpermissions",
+] as const;
+
 const isScopeDenial = (response: Response, body: string): boolean => {
   const text = `${response.headers.get("www-authenticate") ?? ""} ${body}`.toLowerCase();
 
-  return text.includes("scope") || text.includes("insufficientpermissions");
+  return scopeDenialSignals.some((signal) => text.includes(signal));
+};
+
+/**
+ * A paginated response's `next` link, resolved against the service's API
+ * origin.
+ *
+ * Every request carries the user's access token, so a link to another host is
+ * never followed: a compromised or misconfigured upstream cannot redirect a
+ * token elsewhere. A missing or off-origin link returns `null`, which ends the
+ * pagination.
+ */
+export const nextPathFor = (
+  next: string | null | undefined,
+  origin: string,
+): string | null => {
+  if (next === undefined || next === null || next === "") return null;
+
+  try {
+    const url = new URL(next, origin);
+
+    return url.origin === origin ? url.toString() : null;
+  } catch {
+    return null;
+  }
 };
 
 /**
@@ -96,6 +135,7 @@ const upstreamFailure = (
 const perform = (
   service: ServiceId,
   request: Request,
+  tokenEndpoint: boolean,
 ): Effect.Effect<
   Response,
   | ServiceUnauthorized
@@ -118,6 +158,20 @@ const perform = (
           `${service} request failed: ${String(cause)}`,
         ),
     });
+
+    // A token-endpoint 401 is about the application's credentials, not the
+    // user's access token. Read its body so the caller can tell
+    // `invalid_client` (server misconfiguration) from `invalid_grant` (a dead
+    // authorization) instead of marking every user for re-auth.
+    if (response.status === 401 && tokenEndpoint) {
+      const body = yield* readText(response);
+
+      return yield* upstreamFailure(
+        service,
+        401,
+        `${service} rejected the token request: ${detail(body)}`,
+      );
+    }
 
     if (response.status === 401) {
       return yield* new ServiceUnauthorized({
@@ -179,7 +233,7 @@ export const serviceRequest = (
     return yield* upstream.call(
       service,
       { cost: options.cost, priority: options.priority },
-      perform(service, request),
+      perform(service, request, options.tokenEndpoint === true),
     );
   }).pipe(
     // The limiter does not know about scopes; add the ones the caller named

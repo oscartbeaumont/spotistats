@@ -153,6 +153,21 @@ const flatten = (
   pages: ReadonlyArray<ReadonlyArray<TrackRef>>,
 ): TrackRef[] => pages.flatMap((page) => page);
 
+/**
+ * Whether a candidate names a different recording than the source.
+ *
+ * An ISRC identifies the recording itself, so when both sides have one and
+ * they differ no amount of title or artist similarity makes the candidate the
+ * same track. Such an answer is never treated as exact or cached: the mapping
+ * would send every future track with the source ISRC to the wrong recording.
+ */
+const isrcConflict = (source: TrackRef, candidate: TrackRef): boolean => {
+  const from = normaliseIsrc(source.isrc);
+  const to = normaliseIsrc(candidate.isrc);
+
+  return from !== null && to !== null && from !== to;
+};
+
 /** Drops duplicates a two-query search or an ISRC lookup already returned. */
 const dedupe = (candidates: readonly TrackRef[]): TrackRef[] => {
   const seen = new Set<string>();
@@ -262,31 +277,37 @@ const make = (
           const lookup = yield* catalog.byIsrc(target.connection, isrc);
 
           if (Option.isSome(lookup)) {
-            // The lookup named the recording, so trust it even if the result
-            // omitted the ISRC field: that is the whole point of asking.
-            const exact: TrackRef = {
-              ...lookup.value,
-              isrc: lookup.value.isrc ?? isrc,
-            };
-            const confidence = score(track, exact);
+            // The lookup named the recording, so trust an answer that omitted
+            // its ISRC field: that is the whole point of asking. An answer
+            // carrying a *different* ISRC is a different recording, though, so
+            // it is only evidence for the search. It is pushed unchanged and
+            // never cached under the source ISRC: caching it as exact would
+            // send every track with this ISRC to the wrong recording.
+            const returned = normaliseIsrc(lookup.value.isrc);
 
-            if (bucket(confidence) === "confident") {
-              yield* remember(sourceKey, target.service, exact, confidence);
+            if (returned === null || returned === isrc) {
+              const exact: TrackRef = {
+                ...lookup.value,
+                isrc: lookup.value.isrc ?? isrc,
+              };
+              const confidence = score(track, exact);
 
-              return result(
-                sourceKey,
-                confidence,
-                exact,
-                [{ candidate: exact, score: confidence }],
-                false,
-              );
+              if (bucket(confidence) === "confident") {
+                yield* remember(sourceKey, target.service, exact, confidence);
+
+                return result(
+                  sourceKey,
+                  confidence,
+                  exact,
+                  [{ candidate: exact, score: confidence }],
+                  false,
+                );
+              }
+
+              found.push(exact);
+            } else {
+              found.push(lookup.value);
             }
-
-            // Defensive: `exact.isrc` is the queried ISRC when the result
-            // omitted one, so this normally scores 1.0. A catalog that answers
-            // with a recording carrying a different ISRC is treated as
-            // evidence for the search rather than something to cache.
-            found.push(exact);
           }
         }
 
@@ -309,7 +330,13 @@ const make = (
           return result(sourceKey, 0, null, [], false);
         }
 
-        if (bucket(best.score) === "confident") {
+        // A confident candidate that carries a different ISRC is still the
+        // wrong recording; it may be offered for review but must not become
+        // the source ISRC's permanent answer.
+        if (
+          bucket(best.score) === "confident" &&
+          !isrcConflict(track, best.candidate)
+        ) {
           yield* remember(sourceKey, target.service, best.candidate, best.score);
         }
 
