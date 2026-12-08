@@ -20,20 +20,31 @@ const namespace: LimiterNamespace = {
   get: () => limiter,
 };
 
+/** Every binding the full service list needs; each test reads one service. */
+const bindings = {
+  SPOTIFY_CLIENT_ID: "client-id",
+  SPOTIFY_CLIENT_SECRET: "client-secret",
+  LASTFM_API_KEY: "lastfm-key",
+  LASTFM_SHARED_SECRET: "lastfm-secret",
+  GOOGLE_CLIENT_ID: "google-client-id",
+  GOOGLE_CLIENT_SECRET: "google-client-secret",
+  UPSTREAM_LIMITER: namespace,
+};
+
 describe("musicServices", () => {
-  it("registers Spotify with the capabilities from the table", () => {
-    const services = musicServices({
-      SPOTIFY_CLIENT_ID: "client-id",
-      SPOTIFY_CLIENT_SECRET: "client-secret",
-      LASTFM_API_KEY: "lastfm-key",
-      LASTFM_SHARED_SECRET: "lastfm-secret",
-      UPSTREAM_LIMITER: namespace,
-    });
+  it("registers every implemented service in contract order", () => {
+    const services = musicServices(bindings);
 
     expect(services.map((service) => service.id)).toEqual([
       "spotify",
       "lastfm",
+      "youtube-music",
     ]);
+  });
+
+  it("registers Spotify with the capabilities from the table", () => {
+    const services = musicServices(bindings);
+
     expect(services[0]?.capabilities).toMatchObject({
       signIn: true,
       history: { api: "exact", backfill: false, fileImport: true },
@@ -51,13 +62,7 @@ describe("musicServices", () => {
   });
 
   it("registers Last.fm with the capabilities from the table", () => {
-    const services = musicServices({
-      SPOTIFY_CLIENT_ID: "client-id",
-      SPOTIFY_CLIENT_SECRET: "client-secret",
-      LASTFM_API_KEY: "lastfm-key",
-      LASTFM_SHARED_SECRET: "lastfm-secret",
-      UPSTREAM_LIMITER: namespace,
-    });
+    const services = musicServices(bindings);
     const lastfm = services.find((service) => service.id === "lastfm");
 
     expect(lastfm?.capabilities).toMatchObject({
@@ -72,6 +77,26 @@ describe("musicServices", () => {
         followedArtists: "none",
       },
       catalog: { isrc: false, search: false },
+      writeBatch: "single",
+    });
+  });
+
+  it("registers YouTube Music with the capabilities from the table", () => {
+    const services = musicServices(bindings);
+    const youtube = services.find((service) => service.id === "youtube-music");
+
+    expect(youtube?.capabilities).toEqual({
+      signIn: true,
+      history: { api: "none", backfill: false, fileImport: true },
+      nowPlaying: false,
+      topLists: "none",
+      library: {
+        playlists: "readwrite",
+        likedTracks: "readwrite",
+        savedAlbums: "none",
+        followedArtists: "readwrite",
+      },
+      catalog: { isrc: false, search: true },
       writeBatch: "single",
     });
   });

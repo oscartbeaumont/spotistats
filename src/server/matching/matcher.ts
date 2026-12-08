@@ -240,7 +240,11 @@ const make = (
         }
 
         const sourceKey = matchCacheKey(track);
-        const cached = yield* cache.get(sourceKey, target.service);
+        // The reader's clock is this matcher's clock, so the 30-day limit on
+        // stored YouTube answers is measured the same way in tests.
+        const cached = yield* cache.get(sourceKey, target.service, {
+          now: now(),
+        });
 
         if (cached !== null) {
           const best = cachedTrack(track, target.service, cached.targetId);

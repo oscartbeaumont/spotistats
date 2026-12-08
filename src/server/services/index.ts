@@ -2,6 +2,7 @@ import { Upstream, type LimiterNamespace } from "../limiter/client";
 import { lastfmService } from "./lastfm";
 import type { MusicService } from "./MusicService";
 import { createSpotifyService } from "./spotify";
+import { createYouTubeMusicService } from "./youtube";
 
 /**
  * Every music service this build ships.
@@ -22,6 +23,8 @@ export interface MusicServiceBindings {
   readonly SPOTIFY_CLIENT_SECRET: string;
   readonly LASTFM_API_KEY: string;
   readonly LASTFM_SHARED_SECRET: string;
+  readonly GOOGLE_CLIENT_ID: string;
+  readonly GOOGLE_CLIENT_SECRET: string;
   readonly UPSTREAM_LIMITER: LimiterNamespace;
 }
 
@@ -34,4 +37,5 @@ export const musicServices = (
     sharedSecret: bindings.LASTFM_SHARED_SECRET,
     upstream: Upstream.make({ UPSTREAM_LIMITER: bindings.UPSTREAM_LIMITER }),
   }),
+  createYouTubeMusicService(bindings),
 ];

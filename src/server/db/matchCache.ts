@@ -20,10 +20,36 @@ export interface MatchCacheEntry {
   readonly updatedAt: number;
 }
 
+/**
+ * How long an answer may be reused, where the upstream sets a limit.
+ *
+ * YouTube's API terms (issue #120) allow stored API data for 30 days, so a
+ * video id older than that is not a fact any more: the upload may have been
+ * removed or replaced, and keeping it longer is not permitted. A stale row
+ * reads as a miss, which makes the matcher look the track up again and
+ * overwrite it with a fresh answer.
+ */
+export const youtubeMatchCacheMaxAgeMs = 30 * 24 * 60 * 60 * 1000;
+
+const maxAgeMs = (targetService: string): number | null =>
+  targetService === "youtube-music" ? youtubeMatchCacheMaxAgeMs : null;
+
+export interface MatchCacheReadOptions {
+  /**
+   * The reader's clock. The matcher passes its own so a test with an injected
+   * clock sees the same age the matcher would in production.
+   */
+  readonly now?: number;
+}
+
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient;
 
-  const get = (sourceKey: string, targetService: string) =>
+  const get = (
+    sourceKey: string,
+    targetService: string,
+    options: MatchCacheReadOptions = {},
+  ) =>
     sql<MatchCacheEntry>`
       SELECT
         source_key AS sourceKey,
@@ -36,7 +62,29 @@ const make = Effect.gen(function* () {
       LIMIT 1
     `.pipe(
       Effect.mapError(databaseError("Failed to read the match cache")),
-      Effect.map((rows): MatchCacheEntry | null => rows[0] ?? null),
+      Effect.flatMap((rows): Effect.Effect<MatchCacheEntry | null, UpstreamError> => {
+        const entry = rows[0] ?? null;
+        const maxAge = maxAgeMs(targetService);
+
+        if (entry === null || maxAge === null) return Effect.succeed(entry);
+
+        const nowMs = options.now ?? Date.now();
+
+        if (entry.updatedAt > nowMs - maxAge) return Effect.succeed(entry);
+
+        // A stale answer is deleted, not merely ignored: the retention limit
+        // is on storing the data, so leaving the row in place would break it
+        // for an account that never matches the same track again.
+        return sql`
+          DELETE FROM match_cache
+          WHERE source_key = ${sourceKey} AND target_service = ${targetService}
+        `.pipe(
+          Effect.mapError(
+            databaseError("Failed to expire the match cache entry"),
+          ),
+          Effect.as(null),
+        );
+      }),
     );
 
   const put = (entry: MatchCacheEntry) =>
@@ -67,6 +115,7 @@ export interface MatchCacheService {
   readonly get: (
     sourceKey: string,
     targetService: string,
+    options?: MatchCacheReadOptions,
   ) => Effect.Effect<MatchCacheEntry | null, UpstreamError>;
   readonly put: (
     entry: MatchCacheEntry,
