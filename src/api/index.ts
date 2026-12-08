@@ -130,6 +130,27 @@ export interface InsightsQuery {
 }
 
 /**
+ * The equal-length period before the requested one, for the overview's deltas
+ * (T29). Only totals and the streak are reported: the page compares numbers,
+ * not lists.
+ */
+export const PreviousInsights = Schema.Struct({
+  fromMs: Schema.Finite,
+  toMs: Schema.Finite,
+  listens: Schema.Finite,
+  tracks: Schema.Finite,
+  artists: Schema.Finite,
+  listeningMs: Schema.Finite,
+  activeDays: Schema.Finite,
+  streak: Schema.Struct({
+    current: Schema.Finite,
+    longest: Schema.Finite,
+  }),
+});
+
+export type PreviousInsights = typeof PreviousInsights.Type;
+
+/**
  * Aggregates derived from the listens Spotistats collected itself. Spotify
  * only exposes a short recently-played window, so these are the numbers that
  * can only come from keeping history server-side.
@@ -173,6 +194,8 @@ export const ListeningInsights = Schema.Struct({
   busiestDay: Schema.NullOr(
     Schema.Struct({ date: Schema.String, listens: Schema.Finite }),
   ),
+  /** Absent for all-time reads and for the legacy Spotify-only endpoint. */
+  previous: Schema.optional(PreviousInsights),
 });
 
 export type ListeningInsights = typeof ListeningInsights.Type;
@@ -440,9 +463,208 @@ export const SessionGroup = HttpApiGroup.make("session").add(
   }),
 );
 
+/** The ranges the overview and top pages offer (ARCHITECTURE §12). */
+export const StatsRange = Schema.Literals([
+  "7d",
+  "30d",
+  "6m",
+  "1y",
+  "all",
+  "custom",
+]);
+
+export type StatsRange = typeof StatsRange.Type;
+
+/** The period a public profile summarises (ARCHITECTURE §11). */
+export const PublicSummaryPeriod = Schema.Literals(["30d", "6m", "1y", "all"]);
+
+export type PublicSummaryPeriod = typeof PublicSummaryPeriod.Type;
+
+/** An ISO calendar day, so date inputs need no timezone arithmetic. */
+const Day = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/));
+
+export const TopKind = Schema.Literals(["tracks", "artists", "albums"]);
+
+export type TopKind = typeof TopKind.Type;
+
+const TopTrackRow = Schema.Struct({
+  type: Schema.Literal("track"),
+  /** Null for a track no service mapping survived: it still counts. */
+  service: Schema.NullOr(ServiceId),
+  trackId: Schema.String,
+  name: Schema.String,
+  artistNames: Schema.NullOr(Schema.String),
+  album: Schema.NullOr(Schema.String),
+  imageUrl: Schema.NullOr(Schema.String),
+  externalUrl: Schema.NullOr(Schema.String),
+  listens: Schema.Finite,
+});
+
+const TopArtistRow = Schema.Struct({
+  type: Schema.Literal("artist"),
+  name: Schema.String,
+  listens: Schema.Finite,
+  tracks: Schema.Finite,
+});
+
+const TopAlbumRow = Schema.Struct({
+  type: Schema.Literal("album"),
+  name: Schema.String,
+  artistNames: Schema.NullOr(Schema.String),
+  imageUrl: Schema.NullOr(Schema.String),
+  listens: Schema.Finite,
+  tracks: Schema.Finite,
+});
+
+/** One page of a history-derived top list, newest numbers first. */
+export const TopPage = Schema.Struct({
+  kind: TopKind,
+  rows: Schema.Array(Schema.Union([TopTrackRow, TopArtistRow, TopAlbumRow])),
+  hasMore: Schema.Boolean,
+  /** The offset to request next, or null on the last page. */
+  nextOffset: Schema.NullOr(Schema.Finite),
+});
+
+export type TopPage = typeof TopPage.Type;
+
+/**
+ * A public profile's summary (ARCHITECTURE §11): high-level totals and top
+ * lists only, never a timestamp, a recent play or a per-day breakdown.
+ */
+export const PublicSummary = Schema.Struct({
+  period: PublicSummaryPeriod,
+  listens: Schema.Finite,
+  listeningMs: Schema.Finite,
+  artists: Schema.Finite,
+  streak: Schema.Struct({
+    current: Schema.Finite,
+    longest: Schema.Finite,
+  }),
+  topArtists: Schema.Array(
+    Schema.Struct({ name: Schema.String, listens: Schema.Finite }),
+  ),
+  topTracks: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      artistNames: Schema.NullOr(Schema.String),
+    }),
+  ),
+});
+
+export type PublicSummary = typeof PublicSummary.Type;
+
+/** The newest canonical plays, for the overview's recent list. */
+export const RecentPlay = Schema.Struct({
+  playedAtMs: Schema.Finite,
+  source: Schema.String,
+  precision: Schema.Literals(["exact", "approx"]),
+  title: Schema.String,
+  artists: Schema.Array(Schema.String),
+  album: Schema.NullOr(Schema.String),
+  durationMs: Schema.NullOr(Schema.Finite),
+  imageUrl: Schema.NullOr(Schema.String),
+  url: Schema.NullOr(Schema.String),
+});
+
+export type RecentPlay = typeof RecentPlay.Type;
+
+const ExportedTrack = Schema.Struct({
+  service: ServiceId,
+  id: Schema.String,
+  title: Schema.String,
+  artists: Schema.Array(Schema.String),
+  album: Schema.NullOr(Schema.String),
+  durationMs: Schema.NullOr(Schema.Finite),
+  isrc: Schema.NullOr(Schema.String),
+  imageUrl: Schema.NullOr(Schema.String),
+  url: Schema.NullOr(Schema.String),
+});
+
+const ExportedPlay = Schema.Struct({
+  track: ExportedTrack,
+  source: Schema.String,
+  sourcePlayId: Schema.String,
+  playedAtMs: Schema.Finite,
+  msPlayed: Schema.NullOr(Schema.Finite),
+  precision: Schema.Literals(["exact", "approx"]),
+});
+
+/** Every canonical play, in the service-agnostic shape the store holds. */
+export const HistoryExport = Schema.Struct({
+  exportedAt: Schema.Finite,
+  playCount: Schema.Finite,
+  plays: Schema.Array(ExportedPlay),
+});
+
+export type HistoryExport = typeof HistoryExport.Type;
+
+const statsErrors = [
+  HttpApiError.Unauthorized,
+  HttpApiError.BadRequest,
+  HttpApiSchema.status(502)(UpstreamError),
+] as const;
+
+/**
+ * The stats reads (ARCHITECTURE §12). Everything here comes from the account's
+ * UserStore, already merged and deduped across sources.
+ */
+export const StatsGroup = HttpApiGroup.make("stats").add(
+  HttpApiEndpoint.get("insights", "/api/stats/insights", {
+    query: {
+      range: Schema.optional(StatsRange),
+      from: Schema.optional(Day),
+      to: Schema.optional(Day),
+    },
+    success: ListeningInsights,
+    error: statsErrors,
+  }),
+  HttpApiEndpoint.get("weeks", "/api/stats/weeks", {
+    query: {
+      /** The oldest week already shown; the page starts with older ones. */
+      cursor: Schema.optional(WeekStart),
+      limit: Schema.optional(Schema.FiniteFromString),
+    },
+    success: WeeklyHistory,
+    error: statsErrors,
+  }),
+  HttpApiEndpoint.get("week", "/api/stats/weeks/:weekStart", {
+    params: { weekStart: WeekStart },
+    success: WeeklyInsights,
+    error: statsErrors,
+  }),
+  HttpApiEndpoint.get("top", "/api/stats/top/:kind", {
+    params: { kind: TopKind },
+    query: {
+      range: Schema.optional(StatsRange),
+      from: Schema.optional(Day),
+      to: Schema.optional(Day),
+      limit: Schema.optional(Schema.FiniteFromString),
+      offset: Schema.optional(Schema.FiniteFromString),
+      /** Native service rankings arrive with T12 and T14. */
+      source: Schema.optional(Schema.Literal("history")),
+    },
+    success: TopPage,
+    error: statsErrors,
+  }),
+  HttpApiEndpoint.get("recent", "/api/stats/recent", {
+    query: { limit: Schema.optional(Schema.FiniteFromString) },
+    success: Schema.Array(RecentPlay),
+    error: statsErrors,
+  }),
+  HttpApiEndpoint.get("exportJson", "/api/stats/export.json", {
+    success: HistoryExport,
+    error: statsErrors,
+  }),
+  HttpApiEndpoint.get("exportCsv", "/api/stats/export.csv", {
+    success: Csv,
+    error: statsErrors,
+  }),
+);
+
 export const Api = HttpApi.make("spotistats")
   .add(AccountGroup)
   .add(ConfigGroup)
-  .add(SessionGroup);
+  .add(SessionGroup)
+  .add(StatsGroup);
 
 export type Api = typeof Api;

@@ -14,10 +14,10 @@ P0.2 to P0.4 and T40 (production cutover) are Oscar's; T41 runs 14 days after cu
 | T03 | D1 global schema and repositories | merged | rd/t03-d1-schema | ses_dab79c846ffeiq9rCnJ0SvSP4Q | Open questions: One active username per account is still an application invariant, not a schema constraint (a partial unique index on `usernames(account_id) where status='active'` would enforce it). Left out to keep the DDL verbatim; T23 or T41 could propose it in its own migration.; `updateTokens`  |
 | T05 | Sessions and auth middleware | merged | rd/t05-sessions | ses_dab4a4ba4ffegrSIvpxP0sn7wC | Open questions: ARCHITECTURE §5 makes the session cookie always `Secure`, but local dev is served over http://localhost. Chrome/Firefox accept Secure cookies for localhost, Safari may not. T11 (sign-in) should decide whether development drops Secure for localhost origins; T05 follows the architectur |
 | T06 | UserStore Durable Object | merged | rd/t06-userstore | ses_dab79c892ffeMiZs58gvydBCSr | Open questions: ARCHITECTURE §4 should be updated to list `idx_plays_duplicate`; docs/redesign is off-limits for this task.; Anyone with pre-existing local `.cloudflare/state` from this branch should delete it: v1 changed in place, so an already-migrated local store keeps schema_version 1 without th |
-| T07 | Port stats queries to UserStore | in progress | rd/t07-stats-port | ses_dab40b255ffeP7Ic2t7dkwyWb2 |  |
+| T07 | Port stats queries to UserStore | merged | rd/t07-stats-port | ses_dab40b255ffeP7Ic2t7dkwyWb2 | merged with unresolved review items: `readTopAlbumPage` groups only by `t.album`, so different albums that share a title merge into one row. Common examples are "Greatest Hits", "Live", "Unplugged" and "Deluxe Edition". Their listens and track counts get summed, and `min(t.artists)` / `max(t.image_u |
 | T08 | UpstreamLimiter Durable Object | merged | rd/t08-limiter | ses_dab53ce16ffe6S4s51p2USEEHG | Open questions: Whether a provider-issued pause longer than 15 minutes should be persisted for its full duration is still a policy call; current behaviour clamps and re-pauses on the next 429.; No product/privacy choices were needed for this task. Not done: Live Durable Object run under miniflare (S |
-| T09 | Jobs API and JobHub live progress | in progress | rd/t09-jobs | ses_dab40006affedp2q78zTPiQMz0 |  |
-| T10 | Music service abstraction | in progress | rd/t10-service-abstraction | ses_dab3711e3ffeLi3N8VMwIvAYDt |  |
+| T09 | Jobs API and JobHub live progress | review | rd/t09-jobs | ses_dab40006affedp2q78zTPiQMz0 |  |
+| T10 | Music service abstraction | review | rd/t10-service-abstraction | ses_dab3711e3ffeLi3N8VMwIvAYDt |  |
 | T11 | OAuth framework and identity linking | todo | rd/t11-oauth |  |  |
 | T12 | Spotify service | todo | rd/t12-spotify |  |  |
 | T13 | Sync engine | todo | rd/t13-sync-engine |  |  |
@@ -32,7 +32,7 @@ P0.2 to P0.4 and T40 (production cutover) are Oscar's; T41 runs 14 days after cu
 | T22 | Account merge | todo | rd/t22-account-merge |  |  |
 | T23 | Profiles and usernames | todo | rd/t23-profiles-usernames |  |  |
 | T24 | OG and share card images | todo | rd/t24-og-images |  |  |
-| T25 | Design system, tokens and motion primitives | todo | rd/t25-design-system |  |  |
+| T25 | Design system, tokens and motion primitives | in progress | rd/t25-design-system | ses_dab3444abffeSEfnJvqd2pcvYj |  |
 | T26 | App shell, routing and navigation transitions | todo | rd/t26-app-shell |  |  |
 | T27 | Landing page | todo | rd/t27-landing |  |  |
 | T28 | Sign-in, connect and merge screens | todo | rd/t28-signin-connect |  |  |

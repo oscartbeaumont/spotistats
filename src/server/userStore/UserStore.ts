@@ -1,5 +1,14 @@
 import { DurableObject } from "cloudflare:workers";
 
+import type {
+  ListeningInsights,
+  PublicSummary,
+  PublicSummaryPeriod,
+  TopPage,
+  WeeklyHistory,
+  WeeklyInsights,
+} from "~/api";
+
 import type { Env } from "../env";
 import type { PlaySource } from "../services/model";
 import {
@@ -20,6 +29,16 @@ import {
 } from "./query";
 import { migrate } from "./schema";
 import { sqlStorage, type Sql } from "./sql";
+import {
+  insights,
+  publicSummary,
+  top,
+  weeklyHistory,
+  weeklyInsights,
+  type StatsQuery,
+  type TopQuery,
+  type WeeklyHistoryQuery,
+} from "./stats";
 
 /**
  * One account's listening history, in its own SQLite database.
@@ -94,5 +113,35 @@ export class UserStore extends DurableObject<Env> {
 
   setTimezone(timezone: string): void {
     setTimezone(this.sql, timezone);
+  }
+
+  /*
+   * Stats reads (ARCHITECTURE §4 → RPC surface). The zone comes from `meta`,
+   * so a caller never passes a UTC offset and every read agrees on local time.
+   */
+
+  insights(query: StatsQuery): ListeningInsights {
+    return insights(this.sql, this.zone(), query);
+  }
+
+  weeklyHistory(query: WeeklyHistoryQuery): WeeklyHistory {
+    return weeklyHistory(this.sql, this.zone(), query);
+  }
+
+  weeklyInsights(weekStart: string): WeeklyInsights | null {
+    return weeklyInsights(this.sql, this.zone(), weekStart);
+  }
+
+  top(query: TopQuery): TopPage {
+    return top(this.sql, this.zone(), query);
+  }
+
+  publicSummary(period: PublicSummaryPeriod): PublicSummary {
+    return publicSummary(this.sql, this.zone(), period);
+  }
+
+  /** Falls back to UTC until sign-in records the browser's zone. */
+  private zone(): string {
+    return this.timezone() ?? "UTC";
   }
 }

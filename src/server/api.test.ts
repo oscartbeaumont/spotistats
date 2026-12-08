@@ -6,11 +6,12 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Api, type WeeklyAccess } from "~/api";
 
-import { AccountGroupLive, SessionGroupLive } from "./api";
+import { AccountGroupLive, SessionGroupLive, withAccount } from "./api";
 import type { Account } from "./db/accounts";
 import { Identities, type Identity } from "./db/identities";
 import type { Session as SessionRow } from "./db/sessions";
 import { ConfigGroupLive } from "./handlers/config";
+import { StatsGroupLive } from "./handlers/stats";
 import {
   Session,
   type SessionRequest,
@@ -18,6 +19,13 @@ import {
 } from "./session";
 import { Spotify, type SpotifyProfile } from "./spotify";
 import { Tracking } from "./tracking";
+import { UserStores } from "./userStore/client";
+import type { UserStore } from "./userStore/UserStore";
+
+/** These tests never call stats; the stub exists only to complete the layer. */
+const userStores = Layer.succeed(UserStores, {
+  forAccount: () => ({}) as DurableObjectStub<UserStore>,
+});
 
 const profile: SpotifyProfile = {
   id: "owner",
@@ -121,6 +129,14 @@ const ApiLayer = HttpApiBuilder.layer(Api).pipe(
   // falls back to its default because no Flagship binding is provided.
   Layer.provide(ConfigGroupLive({})),
   Layer.provide(SessionGroupLive({})),
+  // These tests exercise the session and legacy Spotify routes; the stats
+  // handlers still need their group completed, so they take the same session
+  // resolver the worker uses and a store stub they never call.
+  Layer.provide(
+    StatsGroupLive((request) =>
+      withAccount(request, ({ account }) => Effect.succeed(account.id)),
+    ).pipe(Layer.provide(userStores)),
+  ),
   Layer.provide(
     Layer.mergeAll(
       Layer.mock(Spotify, spotify),

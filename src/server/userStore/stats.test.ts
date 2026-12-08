@@ -1,0 +1,712 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import type { PlaySource, ServiceId } from "../services/model";
+import {
+  insights,
+  localDayKey,
+  publicSummary,
+  startOfLocalDay,
+  top,
+  weeklyHistory,
+  weeklyInsights,
+  zoneSegments,
+} from "./stats";
+import type { Sql, SqlValue } from "./sql";
+import { openStore, type TestStore } from "./testSql";
+
+let store: TestStore;
+
+beforeEach(() => {
+  store = openStore();
+});
+
+afterEach(() => store.close());
+
+const start = Date.UTC(2026, 9, 1, 0, 0);
+const end = Date.UTC(2026, 9, 31, 23, 59, 59);
+const hour = 3_600_000;
+/** A fixed "now" after the October range, so custom reads are deterministic. */
+const later = Date.UTC(2026, 10, 5, 12, 0);
+
+let sequence = 0;
+
+const addTrack = (options: {
+  readonly id: string;
+  readonly title: string;
+  readonly artists: readonly string[];
+  readonly durationMs: number | null;
+  readonly album?: string | null;
+  readonly service?: ServiceId;
+  readonly url?: string | null;
+}): number => {
+  sequence += 1;
+  store.sql.exec(
+    "insert into tracks (norm_key, title, artists, album, duration_ms) values (?, ?, ?, ?, ?)",
+    `key-${sequence}`,
+    options.title,
+    JSON.stringify(options.artists),
+    options.album ?? null,
+    options.durationMs,
+  );
+  const trackId =
+    store.sql.exec<{ id: number }>("select last_insert_rowid() as id")[0]?.id ?? 0;
+
+  options.artists.forEach((name, position) => {
+    store.sql.exec(
+      "insert into track_artists (track_id, position, name) values (?, ?, ?)",
+      trackId,
+      position,
+      name,
+    );
+  });
+  store.sql.exec(
+    "insert into track_sources (track_id, service, external_id, url) values (?, ?, ?, ?)",
+    trackId,
+    options.service ?? "spotify",
+    options.id,
+    options.url ?? null,
+  );
+
+  return trackId;
+};
+
+const addPlay = (
+  trackId: number,
+  playedAtMs: number,
+  source: PlaySource = "spotify",
+): number => {
+  store.sql.exec(
+    "insert into plays (track_id, played_at_ms, source, source_play_id, precision) values (?, ?, ?, ?, 'exact')",
+    trackId,
+    playedAtMs,
+    source,
+    `${source}:${trackId}:${playedAtMs}`,
+  );
+
+  return store.sql.exec<{ id: number }>("select last_insert_rowid() as id")[0]?.id ?? 0;
+};
+
+const october = (zone = "UTC", now = later) =>
+  insights(
+    store.sql,
+    zone,
+    {
+      range: "custom",
+      fromDay: "2026-10-01",
+      toDay: "2026-10-31",
+    },
+    now,
+  );
+
+const seedTwoTracks = () => {
+  const one = addTrack({
+    id: "t1",
+    title: "One",
+    artists: ["Artist A"],
+    durationMs: 180_000,
+  });
+  const two = addTrack({
+    id: "t2",
+    title: "Two",
+    artists: ["Artist B"],
+    durationMs: 240_000,
+  });
+
+  return { one, two };
+};
+
+describe("insights", () => {
+  it("aggregates listens, hours, weekdays and streaks in the user's timezone", () => {
+    const { one, two } = seedTwoTracks();
+
+    addPlay(one, start + 10 * hour);
+    addPlay(one, start + 23 * hour);
+    addPlay(two, start + 25 * hour); // 02 Oct 01:00
+    addPlay(two, start + 47 * hour + 30 * 60_000); // 02 Oct 23:30
+    addPlay(one, start + 84 * hour); // 04 Oct 12:00
+
+    const data = october();
+
+    expect(data.totals).toMatchObject({
+      listens: 5,
+      tracks: 2,
+      artists: 2,
+      listeningMs: 3 * 180_000 + 2 * 240_000,
+      activeDays: 3,
+    });
+    expect(data.hours[10]).toBe(1);
+    expect(data.hours[23]).toBe(2);
+    expect(data.hours[1]).toBe(1);
+    expect(data.hours[12]).toBe(1);
+    expect(data.weekdays).toEqual([0, 0, 0, 2, 2, 0, 1]);
+    expect(data.lateNightListens).toBe(3);
+    expect(data.topTracks.map((track) => [track.trackId, track.listens])).toEqual([
+      ["t1", 3],
+      ["t2", 2],
+    ]);
+    expect(data.topTracks[0]?.artistNames).toBe("Artist A");
+    expect(data.topArtists.map((artist) => [artist.name, artist.listens])).toEqual([
+      ["Artist A", 3],
+      ["Artist B", 2],
+    ]);
+    expect(data.onePlayTracks).toBe(0);
+    expect(data.streak).toEqual({
+      current: 0,
+      longest: 2,
+      longestEndedOn: "2026-10-02",
+    });
+    expect(data.busiestDay).toEqual({ date: "2026-10-01", listens: 2 });
+    expect(data.trendUnit).toBe("day");
+    expect(data.trend).toHaveLength(31);
+    expect(
+      data.trend.find((bucket) => bucket.bucket === "2026-10-01"),
+    ).toMatchObject({ listens: 2, listeningMs: 2 * 180_000 });
+  });
+
+  it("produces the same numbers in a non-UTC zone", () => {
+    const { one, two } = seedTwoTracks();
+
+    // The same local times as the UTC case, one hour earlier in UTC because
+    // London is on BST in October.
+    addPlay(one, start + 9 * hour);
+    addPlay(one, start + 22 * hour);
+    addPlay(two, start + 24 * hour); // 02 Oct 01:00 local
+    addPlay(two, start + 46 * hour + 30 * 60_000); // 02 Oct 23:30 local
+    addPlay(one, start + 83 * hour); // 04 Oct 12:00 local
+
+    const data = october("Europe/London");
+
+    expect(data.totals).toMatchObject({
+      listens: 5,
+      tracks: 2,
+      artists: 2,
+      activeDays: 3,
+    });
+    expect(data.hours[10]).toBe(1);
+    expect(data.hours[23]).toBe(2);
+    expect(data.hours[1]).toBe(1);
+    expect(data.hours[12]).toBe(1);
+    expect(data.weekdays).toEqual([0, 0, 0, 2, 2, 0, 1]);
+    expect(data.busiestDay).toEqual({ date: "2026-10-01", listens: 2 });
+    expect(data.streak.longestEndedOn).toBe("2026-10-02");
+  });
+
+  it("scopes the aggregate to the range and ignores duplicate reports", () => {
+    const { one } = seedTwoTracks();
+
+    addPlay(one, start + 10 * hour);
+    addPlay(one, end + 24 * hour);
+    addPlay(one, start + 12 * hour, "lastfm");
+    store.sql.exec(
+      "update plays set duplicate_of = (select min(id) from plays) where source = 'lastfm'",
+    );
+
+    const data = october();
+
+    expect(data.totals.listens).toBe(1);
+    expect(data.totals.firstPlayedAtMs).toBe(start + 10 * hour);
+    expect(data.topTracks.map((track) => [track.trackId, track.listens])).toEqual([
+      ["t1", 1],
+    ]);
+    expect(data.onePlayTracks).toBe(1);
+  });
+
+  it("reports the previous equal period for the overview deltas", () => {
+    const { one } = seedTwoTracks();
+    const now = Date.UTC(2026, 9, 20, 12);
+
+    addPlay(one, now - 2 * 24 * hour);
+    addPlay(one, now - 10 * 24 * hour);
+    addPlay(one, now - 12 * 24 * hour);
+
+    const data = insights(
+      store.sql,
+      "UTC",
+      { range: "7d", fromDay: null, toDay: null },
+      now,
+    );
+
+    expect(data.totals.listens).toBe(1);
+    expect(data.previous?.listens).toBe(2);
+    expect(data.previous?.activeDays).toBe(2);
+  });
+
+  it("omits the previous period for all time", () => {
+    const { one } = seedTwoTracks();
+    addPlay(one, start + 10 * hour);
+
+    const data = insights(
+      store.sql,
+      "UTC",
+      { range: "all", fromDay: null, toDay: null },
+      later,
+    );
+
+    expect(data.previous).toBeUndefined();
+  });
+
+  it("buckets local hours and days across both sides of a DST change", () => {
+    const { one } = seedTwoTracks();
+
+    // Europe/London leaves BST at 01:00 UTC on 25 Oct 2026. Both plays are at
+    // 01:30 local, in the same local day, but an hour apart in UTC.
+    addPlay(one, Date.UTC(2026, 9, 25, 0, 30));
+    addPlay(one, Date.UTC(2026, 9, 25, 1, 30));
+
+    const data = insights(
+      store.sql,
+      "Europe/London",
+      { range: "custom", fromDay: "2026-10-25", toDay: "2026-10-25" },
+      later,
+    );
+
+    expect(data.hours[1]).toBe(2);
+    expect(data.weekdays).toEqual([0, 0, 0, 0, 0, 0, 2]);
+    expect(data.totals.activeDays).toBe(1);
+    expect(data.trend).toEqual([
+      expect.objectContaining({ bucket: "2026-10-25", listens: 2 }),
+    ]);
+  });
+
+  it("straddles the New York DST change without splitting the local hour", () => {
+    const { one } = seedTwoTracks();
+
+    // America/New_York returns to EST at 06:00 UTC on 1 Nov 2026; both plays
+    // are 01:30 local.
+    addPlay(one, Date.UTC(2026, 10, 1, 5, 30));
+    addPlay(one, Date.UTC(2026, 10, 1, 6, 30));
+
+    const data = insights(
+      store.sql,
+      "America/New_York",
+      { range: "custom", fromDay: "2026-11-01", toDay: "2026-11-01" },
+      later,
+    );
+
+    expect(data.hours[1]).toBe(2);
+    expect(data.trend).toEqual([
+      expect.objectContaining({ bucket: "2026-11-01", listens: 2 }),
+    ]);
+  });
+
+  it("handles half-hour zones on the local day boundary", () => {
+    const { one } = seedTwoTracks();
+
+    // 18:30 UTC is midnight in India, so the play belongs to the next day.
+    addPlay(one, Date.UTC(2026, 9, 1, 18, 30));
+
+    const data = insights(
+      store.sql,
+      "Asia/Kolkata",
+      { range: "custom", fromDay: "2026-10-01", toDay: "2026-10-02" },
+      later,
+    );
+
+    expect(data.hours[0]).toBe(1);
+    expect(data.totals.activeDays).toBe(1);
+    expect(data.trend.map((bucket) => bucket.bucket)).toEqual([
+      "2026-10-01",
+      "2026-10-02",
+    ]);
+    expect(data.trend[1]).toMatchObject({ listens: 1 });
+  });
+
+  it("falls back to UTC for an unknown zone", () => {
+    const { one } = seedTwoTracks();
+    addPlay(one, start + 10 * hour);
+
+    const data = insights(
+      store.sql,
+      "Not/AZone",
+      { range: "custom", fromDay: "2026-10-01", toDay: "2026-10-01" },
+      later,
+    );
+
+    expect(data.hours[10]).toBe(1);
+  });
+});
+
+describe("timezone helpers", () => {
+  it("starts a local day at the right instant on either side of DST", () => {
+    // Midnight BST is 23:00 UTC the day before; midnight GMT is 00:00 UTC.
+    expect(
+      startOfLocalDay("Europe/London", Date.UTC(2026, 9, 24, 12)),
+    ).toBe(Date.UTC(2026, 9, 23, 23));
+    // The day the clocks go back starts at midnight BST, 23:00 UTC before.
+    expect(
+      startOfLocalDay("Europe/London", Date.UTC(2026, 9, 25, 12)),
+    ).toBe(Date.UTC(2026, 9, 24, 23));
+  });
+
+  it("reports the local day for a UTC timestamp", () => {
+    expect(localDayKey("America/New_York", Date.UTC(2026, 9, 2, 2, 0))).toBe(
+      "2026-10-01",
+    );
+  });
+
+  it("splits a range into one segment per constant offset", () => {
+    const segments = zoneSegments(
+      "Europe/London",
+      Date.UTC(2026, 9, 24),
+      Date.UTC(2026, 9, 26),
+    );
+
+    expect(segments.map((segment) => segment.offsetMinutes)).toEqual([60, 0]);
+    expect(segments[1]?.startMs).toBe(Date.UTC(2026, 9, 25, 1));
+  });
+});
+
+describe("weekly listening reads", () => {
+  it("groups observed listens into Monday weeks and pages older history", () => {
+    const { one, two } = seedTwoTracks();
+
+    addPlay(one, Date.UTC(2026, 8, 27, 23, 30));
+    addPlay(one, Date.UTC(2026, 9, 4, 23, 30));
+    addPlay(two, Date.UTC(2026, 9, 5, 0, 30));
+
+    const history = weeklyHistory(store.sql, "UTC", {
+      cursor: null,
+      limit: 12,
+    });
+
+    expect(history).toEqual({
+      weeks: [
+        {
+          weekStart: "2026-10-05",
+          listens: 1,
+          tracks: 1,
+          listeningMs: 240_000,
+          activeDays: 1,
+        },
+        {
+          weekStart: "2026-09-28",
+          listens: 1,
+          tracks: 1,
+          listeningMs: 180_000,
+          activeDays: 1,
+        },
+        {
+          weekStart: "2026-09-21",
+          listens: 1,
+          tracks: 1,
+          listeningMs: 180_000,
+          activeDays: 1,
+        },
+      ],
+      hasMore: false,
+    });
+
+    const older = weeklyHistory(store.sql, "UTC", {
+      cursor: "2026-09-28",
+      limit: 2,
+    });
+    expect(older.weeks.map((week) => week.weekStart)).toEqual(["2026-09-21"]);
+    expect(older.hasMore).toBe(false);
+
+    const firstPage = weeklyHistory(store.sql, "UTC", {
+      cursor: null,
+      limit: 2,
+    });
+    expect(firstPage.weeks.map((week) => week.weekStart)).toEqual([
+      "2026-10-05",
+      "2026-09-28",
+    ]);
+    expect(firstPage.hasMore).toBe(true);
+  });
+
+  it("uses the local offset at week boundaries", () => {
+    const { one } = seedTwoTracks();
+    addPlay(one, Date.UTC(2026, 9, 5, 4, 30));
+
+    const history = weeklyHistory(store.sql, "America/Chicago", {
+      cursor: null,
+      limit: 12,
+    });
+
+    expect(history.weeks[0]?.weekStart).toBe("2026-09-28");
+  });
+
+  it("keeps a Sunday-only week when reading west of UTC", () => {
+    const { one } = seedTwoTracks();
+    addPlay(one, Date.UTC(2026, 9, 12, 4, 30));
+
+    const history = weeklyHistory(store.sql, "America/Chicago", {
+      cursor: null,
+      limit: 12,
+    });
+
+    expect(history.weeks).toEqual([
+      {
+        weekStart: "2026-10-05",
+        listens: 1,
+        tracks: 1,
+        listeningMs: 180_000,
+        activeDays: 1,
+      },
+    ]);
+  });
+
+  it("returns the complete insights payload for a historical week", () => {
+    const { one } = seedTwoTracks();
+    addPlay(one, Date.UTC(2026, 9, 5, 10));
+    addPlay(one, Date.UTC(2026, 9, 12, 10));
+    const now = Date.UTC(2026, 9, 20);
+
+    const week = weeklyInsights(store.sql, "UTC", "2026-10-05", now);
+
+    expect(week).not.toBeNull();
+    expect(week?.weekStart).toBe("2026-10-05");
+    expect(week?.weekEnd).toBe("2026-10-11");
+    expect(week?.isPartial).toBe(false);
+    expect(week?.insights.totals.listens).toBe(1);
+    expect(week?.insights.totals.firstPlayedAtMs).toBe(Date.UTC(2026, 9, 5, 10));
+    expect(week?.insights.trend).toHaveLength(7);
+  });
+
+  it("marks the current week partial and clamps it to now", () => {
+    const { one } = seedTwoTracks();
+    addPlay(one, Date.UTC(2026, 9, 5, 10));
+    const now = Date.UTC(2026, 9, 7, 12);
+
+    const week = weeklyInsights(store.sql, "UTC", "2026-10-05", now);
+
+    expect(week?.isPartial).toBe(true);
+    expect(week?.insights.trend.at(-1)?.bucket).toBe("2026-10-07");
+  });
+
+  it("rejects a day that is not a Monday", () => {
+    expect(weeklyInsights(store.sql, "UTC", "2026-10-07", later)).toBeNull();
+  });
+
+  it("rejects a week that has not started yet", () => {
+    const now = Date.UTC(2026, 9, 7, 12);
+
+    expect(weeklyInsights(store.sql, "UTC", "2026-10-12", now)).toBeNull();
+  });
+});
+
+const seedTop = () => {
+  const one = addTrack({
+    id: "t1",
+    title: "One",
+    artists: ["Artist A", "Guest"],
+    album: "Album 1",
+    durationMs: 180_000,
+    url: "https://open.spotify.com/track/t1",
+  });
+  const two = addTrack({
+    id: "t2",
+    title: "Two",
+    artists: ["Artist B"],
+    album: "Album 2",
+    durationMs: 240_000,
+  });
+
+  addPlay(one, start + hour);
+  addPlay(one, start + 2 * hour);
+  addPlay(one, start + 3 * hour);
+  addPlay(two, start + 4 * hour);
+  addPlay(two, start + 5 * hour);
+};
+
+const allTime = { range: "all" as const, fromDay: null, toDay: null };
+
+describe("top", () => {
+  it("ranks tracks with a service link and pages with an offset", () => {
+    seedTop();
+
+    const first = top(store.sql, "UTC", {
+      ...allTime,
+      kind: "tracks",
+      limit: 1,
+      offset: 0,
+    });
+
+    expect(first.kind).toBe("tracks");
+    expect(first.hasMore).toBe(true);
+    expect(first.nextOffset).toBe(1);
+    expect(first.rows).toEqual([
+      {
+        type: "track",
+        service: "spotify",
+        trackId: "t1",
+        name: "One",
+        artistNames: "Artist A, Guest",
+        album: "Album 1",
+        imageUrl: null,
+        externalUrl: "https://open.spotify.com/track/t1",
+        listens: 3,
+      },
+    ]);
+
+    const second = top(store.sql, "UTC", {
+      ...allTime,
+      kind: "tracks",
+      limit: 1,
+      offset: 1,
+    });
+
+    expect(second.rows.map((row) => row.name)).toEqual(["Two"]);
+    expect(second.hasMore).toBe(false);
+    expect(second.nextOffset).toBeNull();
+  });
+
+  it("counts featured artists and ranks albums", () => {
+    seedTop();
+
+    const artists = top(store.sql, "UTC", {
+      ...allTime,
+      kind: "artists",
+      limit: 10,
+      offset: 0,
+    });
+
+    expect(artists.rows).toEqual([
+      { type: "artist", name: "Artist A", listens: 3, tracks: 1 },
+      { type: "artist", name: "Guest", listens: 3, tracks: 1 },
+      { type: "artist", name: "Artist B", listens: 2, tracks: 1 },
+    ]);
+
+    const albums = top(store.sql, "UTC", {
+      ...allTime,
+      kind: "albums",
+      limit: 10,
+      offset: 0,
+    });
+
+    expect(albums.rows).toEqual([
+      {
+        type: "album",
+        name: "Album 1",
+        artistNames: "Artist A, Guest",
+        imageUrl: null,
+        listens: 3,
+        tracks: 1,
+      },
+      {
+        type: "album",
+        name: "Album 2",
+        artistNames: "Artist B",
+        imageUrl: null,
+        listens: 2,
+        tracks: 1,
+      },
+    ]);
+  });
+
+  it("leaves duplicate reports out of the ranking", () => {
+    seedTop();
+    addPlay(
+      store.sql.exec<{ id: number }>("select min(id) as id from plays")[0]?.id ?? 0,
+      start + 30 * hour,
+      "lastfm",
+    );
+    store.sql.exec(
+      "update plays set duplicate_of = (select min(id) from plays) where source = 'lastfm'",
+    );
+
+    const tracks = top(store.sql, "UTC", {
+      ...allTime,
+      kind: "tracks",
+      limit: 10,
+      offset: 0,
+    });
+
+    expect(tracks.rows[0]).toMatchObject({ listens: 3 });
+  });
+});
+
+describe("publicSummary", () => {
+  it("returns high-level totals and top lists only", () => {
+    const { one, two } = seedTwoTracks();
+    addPlay(one, start + 10 * hour);
+    addPlay(one, start + 11 * hour);
+    addPlay(two, start + 12 * hour);
+
+    const summary = publicSummary(store.sql, "UTC", "all", later);
+
+    expect(summary).toEqual({
+      period: "all",
+      listens: 3,
+      listeningMs: 2 * 180_000 + 240_000,
+      artists: 2,
+      // "Now" is weeks after the last play, so the run is not current.
+      streak: { current: 0, longest: 1 },
+      topArtists: [
+        { name: "Artist A", listens: 2 },
+        { name: "Artist B", listens: 1 },
+      ],
+      topTracks: [
+        { name: "One", artistNames: "Artist A" },
+        { name: "Two", artistNames: "Artist B" },
+      ],
+    });
+    // No timestamps, per-day data, recent plays or per-track counts may leave
+    // the store (§11: top tracks are title and artist only).
+    expect(summary).not.toHaveProperty("trend");
+    expect(summary).not.toHaveProperty("recent");
+    expect(summary.topTracks[0]).not.toHaveProperty("listens");
+  });
+});
+
+/** Fails any statement that would exceed a Durable Object's parameter cap. */
+const guardParameters = (sql: Sql) => {
+  let maximum = 0;
+  const guarded: Sql = {
+    exec: <Row extends Record<string, SqlValue>>(
+      query: string,
+      ...params: readonly SqlValue[]
+    ) => {
+      if (params.length > 100) {
+        throw new Error(`Statement bound ${params.length} parameters`);
+      }
+
+      maximum = Math.max(maximum, params.length);
+
+      return sql.exec<Row>(query, ...params);
+    },
+    transaction: <A>(run: () => A) => sql.transaction(run),
+  };
+
+  return { sql: guarded, maximum: () => maximum };
+};
+
+describe("bound parameters", () => {
+  it("stays inside the cap with more segments than an all-time read allows", () => {
+    const { one } = seedTwoTracks();
+
+    // Two plays a year from 2004 to 2026. America/New_York moves its clocks
+    // twice a year, so the grouping needs well over 34 constant-offset
+    // segments; binding three values each would blow the 100-parameter cap.
+    for (let year = 2004; year <= 2026; year += 1) {
+      addPlay(one, Date.UTC(year, 0, 15, 12));
+      addPlay(one, Date.UTC(year, 6, 15, 12));
+    }
+
+    expect(
+      zoneSegments(
+        "America/New_York",
+        Date.UTC(2004, 0, 15),
+        Date.UTC(2026, 6, 15),
+      ).length,
+    ).toBeGreaterThan(34);
+
+    const guarded = guardParameters(store.sql);
+
+    const all = insights(
+      guarded.sql,
+      "America/New_York",
+      { range: "all", fromDay: null, toDay: null },
+      later,
+    );
+    expect(all.totals.listens).toBe(46);
+
+    const weeks = weeklyHistory(guarded.sql, "America/New_York", {
+      cursor: null,
+      limit: 52,
+    });
+    expect(weeks.weeks).toHaveLength(46);
+
+    expect(guarded.maximum()).toBeLessThanOrEqual(100);
+  });
+});

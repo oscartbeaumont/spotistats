@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Api, FeatureKey, ServiceId } from "~/api";
 
-import { AccountGroupLive, SessionGroupLive } from "./api";
+import { AccountGroupLive, SessionGroupLive, withAccount } from "./api";
 import { Identities } from "./db/identities";
 import {
   FLAG_DEFAULTS,
@@ -18,9 +18,17 @@ import {
   serviceFlagKey,
 } from "./flags";
 import { ConfigGroupLive } from "./handlers/config";
+import { StatsGroupLive } from "./handlers/stats";
 import { Session } from "./session";
 import { Spotify } from "./spotify";
 import { Tracking } from "./tracking";
+import { UserStores } from "./userStore/client";
+import type { UserStore } from "./userStore/UserStore";
+
+/** These tests never call stats; the stub exists only to complete the layer. */
+const userStores = Layer.succeed(UserStores, {
+  forAccount: () => ({}) as DurableObjectStub<UserStore>,
+});
 
 type BooleanEvaluator = NonNullable<FlagsSource["FLAGS"]>;
 
@@ -265,6 +273,12 @@ const handlerFor = (source: FlagsSource) => {
     Layer.provide(AccountGroupLive),
     Layer.provide(ConfigGroupLive(source)),
     Layer.provide(SessionGroupLive(source)),
+    // Config does not touch stats; this only completes the Api layer.
+    Layer.provide(
+      StatsGroupLive((request) =>
+        withAccount(request, ({ account }) => Effect.succeed(account.id)),
+      ).pipe(Layer.provide(userStores)),
+    ),
     Layer.provide(
       Layer.mergeAll(
         Layer.mock(Spotify, {}),

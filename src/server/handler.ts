@@ -1,19 +1,22 @@
 import { env } from "cloudflare:workers";
-import { Layer } from "effect";
+import { Effect, Layer } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 
 import { Api } from "~/api";
 
-import { AccountGroupLive, SessionGroupLive } from "./api";
+import { AccountGroupLive, SessionGroupLive, withAccount } from "./api";
 import { DatabaseLive } from "./db";
 import { Accounts } from "./db/accounts";
 import { Identities } from "./db/identities";
 import { Sessions } from "./db/sessions";
+import { CloudflareEnvLive, type Env } from "./env";
 import { ConfigGroupLive } from "./handlers/config";
+import { StatsGroupLive } from "./handlers/stats";
 import { Session } from "./session";
 import { SpotifyLive } from "./spotify";
 import { TrackingLive } from "./tracking";
+import { UserStoresLive } from "./userStore/client";
 
 /**
  * The Effect runtime for the worker.
@@ -56,11 +59,26 @@ export const ServicesLive = Layer.mergeAll(
   TrackingLive(env.SPOTISTATS_QUEUE).pipe(Layer.provide(PlatformLive)),
 );
 
+/**
+ * The stats reads run for the account behind the request's session cookie, so
+ * one response is always one account's view. `withAccount` turns a missing or
+ * expired session into the declared 401 the client signs out on.
+ */
+const statsAccount = (request: Parameters<typeof withAccount>[0]) =>
+  withAccount(request, ({ account }) => Effect.succeed(account.id));
+
 const AppLive = HttpApiBuilder.layer(Api).pipe(
   Layer.provideMerge(AccountGroupLive),
   Layer.provideMerge(ConfigGroupLive(env)),
   Layer.provideMerge(SessionGroupLive(env)),
+  Layer.provideMerge(StatsGroupLive(statsAccount)),
   Layer.provideMerge(ServicesLive),
+  // T01 declares the Durable Objects by worker name, so the generated
+  // `Cloudflare.Env` forgets their classes; `env.ts` carries the hand-written
+  // shape the rest of the server compiles against.
+  Layer.provideMerge(UserStoresLive),
+  // oxlint-disable-next-line quality/no-chained-type-assertions -- generated bindings lose the DO classes
+  Layer.provideMerge(CloudflareEnvLive(env as unknown as Env)),
   Layer.provideMerge(HttpServer.layerServices),
 );
 
