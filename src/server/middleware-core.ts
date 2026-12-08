@@ -32,6 +32,12 @@ export interface MiddlewareRoutes {
   /** `/api/auth/*`: the generic OAuth start and callback routes (T11). */
   authHandler(request: Request): Promise<Response>;
   apiHandler(request: Request): Promise<Response>;
+  /**
+   * The share cards (`/og.png`, `/@name/og.png`, `/api/me/card.png`). They
+   * are owned here rather than by the page render or the `HttpApi`, because
+   * they answer with a PNG and their own long-lived cache headers.
+   */
+  handleImage(request: Request): Promise<Response | null>;
   isPostHogPath(path: string): boolean;
   proxyPostHog(request: Request): Promise<Response>;
   /** The canonical origin: OAuth redirects and the CSRF check both use it. */
@@ -195,6 +201,13 @@ export function createMiddleware(
 
       return withSecurityHeaders(response);
     }
+
+    // The share cards come before the CSRF and API branches: one of them is
+    // under `/api/`, and all three answer GET/HEAD with their own cache
+    // headers. A path this handler does not own falls through untouched.
+    const image = await routes.handleImage(request);
+
+    if (image !== null) return withSecurityHeaders(image);
 
     // CSRF: `SameSite=Lax` already keeps the cookie off cross-site POSTs, and
     // this makes the rule explicit for every mutating API call. Checking the

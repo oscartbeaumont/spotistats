@@ -13,6 +13,8 @@ const apiHandler = vi.fn(async () => new Response("{}", { status: 200 }));
 
 const handleJobLive = vi.fn(async (): Promise<Response | null> => null);
 
+const handleImage = vi.fn(async (): Promise<Response | null> => null);
+
 const proxyPostHog = vi.fn(async () => new Response("posthog"));
 
 const productionOrigin = "https://spotistats.otbeaumont.me";
@@ -26,6 +28,7 @@ const makeMiddleware = (
     statsCallback,
     handleJobLive,
     authHandler,
+    handleImage,
     apiHandler,
     isPostHogPath: () => false,
     proxyPostHog,
@@ -45,6 +48,7 @@ const withMaintenance = (mode: string) =>
       statsCallback,
       handleJobLive,
       authHandler,
+      handleImage,
       apiHandler,
       isPostHogPath: () => false,
       proxyPostHog,
@@ -62,6 +66,7 @@ const withAnnouncement = (announcement: string | undefined) =>
       statsCallback,
       handleJobLive,
       authHandler,
+      handleImage,
       apiHandler,
       isPostHogPath: () => false,
       proxyPostHog,
@@ -298,6 +303,34 @@ describe("static asset paths", () => {
     expect(response.headers.get("content-type")).toMatch(/^text\/plain/);
     expect(await response.text()).toBe("Not Found");
     expect(next).not.toHaveBeenCalled();
+  });
+});
+
+describe("share card images", () => {
+  it("answers /og.png before the page render", async () => {
+    handleImage.mockResolvedValueOnce(
+      new Response("png", {
+        status: 200,
+        headers: { "content-type": "image/png" },
+      }),
+    );
+
+    const { response, next } = await call("/og.png?v=abc");
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("image/png");
+    expect(handleImage).toHaveBeenCalledOnce();
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it("answers the signed-in card before the API sees it", async () => {
+    handleImage.mockResolvedValueOnce(new Response("png", { status: 200 }));
+
+    const { response } = await call("/api/me/card.png");
+
+    expect(response.status).toBe(200);
+    expect(handleImage).toHaveBeenCalledOnce();
+    expect(apiHandler).not.toHaveBeenCalled();
   });
 });
 

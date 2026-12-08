@@ -12,10 +12,62 @@ export const siteTitle =
 export const siteDescription =
   "Spotistats is a free Spotify stats app that keeps your listening history, shows your top artists and streaks, and lets you export your playlists and play data.";
 
-export const siteImage = `${siteUrl}/assets/og.png`;
+/**
+ * Bump when the card's layout changes without its copy changing.
+ *
+ * The site card is served `immutable` for a year, so its URL has to change
+ * whenever the drawing does. The copy is hashed below, and this constant
+ * covers everything a hash of the text cannot see: spacing, sizes, colours.
+ */
+const ogCardTemplateVersion = 1;
+
+const ogCardCopy = [
+  "Your listening,",
+  "kept and explained.",
+  "Every play you have ever made, in one place you own. Weekly numbers, a story every month, and a transfer that moves your playlists between services.",
+  "1,734",
+  "listens",
+  "83.9h",
+  "hours",
+  "96",
+  "artists",
+  "12 days",
+  "streak",
+].join("|");
+
+/** A stable, non-cryptographic 32-bit hash; a cache key, not a signature. */
+const hashText = (input: string): string => {
+  let hash = 0x811c9dc5;
+
+  for (const byte of new TextEncoder().encode(input)) {
+    hash ^= byte;
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+
+  return hash.toString(16).padStart(8, "0");
+};
+
+/** The `v` on the site card's URL; a new one busts every cached copy. */
+export const ogCardVersion = hashText(`${ogCardTemplateVersion}|${ogCardCopy}`);
+
+export const siteImage = `${siteUrl}/og.png?v=${ogCardVersion}`;
 
 export const siteImageAlt =
   "Spotistats — your Spotify listening stats, history and backup, decoded.";
+
+/** One listener's card, versioned by their profile's `summary_version`. */
+export const profileImagePath = (
+  username: string,
+  summaryVersion: string,
+): string => `/@${encodeURIComponent(username)}/og.png?v=${encodeURIComponent(summaryVersion)}`;
+
+export const profileImage = (
+  username: string,
+  summaryVersion: string,
+): string => `${siteUrl}${profileImagePath(username, summaryVersion)}`;
+
+export const profileImageAlt = (displayName: string): string =>
+  `${displayName}'s Spotistats listening card: totals and top artists.`;
 
 export interface SiteFaq {
   readonly question: string;

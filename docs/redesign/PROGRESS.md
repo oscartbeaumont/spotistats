@@ -19,9 +19,9 @@ P0.2 to P0.4 and T40 (production cutover) are Oscar's; T41 runs 14 days after cu
 | T09 | Jobs API and JobHub live progress | merged | rd/t09-jobs | ses_dab40006affedp2q78zTPiQMz0 | Open questions: T05's `withAccount` should replace `src/server/jobs/session.ts`; until then the jobs routes do not roll session expiry or `accounts.last_seen_at`.; JobHub storage and `job_items` are not deleted when the nightly jobs cleanup removes the D1 row; this needs a retention decision and a c |
 | T10 | Music service abstraction | merged | rd/t10-service-abstraction | ses_dab3711e3ffeLi3N8VMwIvAYDt | Open questions: `IdentityTokens.get` still does not check `identity.status`, and a successful refresh does not reset `reauth_required` to `active`. T11/T33 should decide whether reconnect or a successful refresh clears the status.; A 401 from `serviceFetch` does not itself mark the identity `reauth_ |
 | T11 | OAuth framework and identity linking | merged | rd/t11-oauth | ses_daafa0255ffe8KyWACBTno0XJo | Open questions: Orphaned-account cleanup from a lost create-account race still only logs with console.warn. Failing the sign-in for a cleanup hiccup is worse, but the rule against swallowed errors suggests a job or alert path; recommend a small follow-up (e.g. delete via the nightly job).; T05's log |
-| T12 | Spotify service | in progress | rd/t12-spotify | ses_daaed0119ffez8cgI7PeqOM9G3 |  |
+| T12 | Spotify service | review | rd/t12-spotify | ses_daaed0119ffez8cgI7PeqOM9G3 |  |
 | T13 | Sync engine | todo | rd/t13-sync-engine |  |  |
-| T14 | Last.fm service and backfill | todo | rd/t14-lastfm |  |  |
+| T14 | Last.fm service and backfill | in progress | rd/t14-lastfm | ses_daade49d4ffeTdLlyfCzyJrdzz |  |
 | T15 | Apple Music service | todo | rd/t15-apple-music |  |  |
 | T16 | YouTube Music service | todo | rd/t16-youtube-music |  |  |
 | T17 | SoundCloud service | todo | rd/t17-soundcloud |  |  |
@@ -31,8 +31,8 @@ P0.2 to P0.4 and T40 (production cutover) are Oscar's; T41 runs 14 days after cu
 | T21 | Backups and restore | todo | rd/t21-backups-restore |  |  |
 | T22 | Account merge | todo | rd/t22-account-merge |  |  |
 | T23 | Profiles and usernames | merged | rd/t23-profiles-usernames | ses_daafa0243ffe0KIeYgpzcesILe | Open questions: Should the username availability limiter move to the Workers rate-limit binding when P0.4 adds it? Today it is per-isolate (20/min per cf-connecting-ip), which stops one colo but not a distributed spray.; Should GET /@:username itself check feature-public-profiles, and with which tar |
-| T24 | OG and share card images | in progress | rd/t24-og-images | ses_daaf13471ffe1eQjrSFJVuQAbH |  |
-| T25 | Design system, tokens and motion primitives | in progress | rd/t25-design-system | ses_daaeeff58ffe38Sx81hC8V8nGw |  |
+| T24 | OG and share card images | merged | rd/t24-og-images | ses_daaf13471ffe1eQjrSFJVuQAbH | Open questions: Should a public profile with zero listens render a card at all? The route currently renders zeros (and no artists card); that is a product call for T34's public page rather than an image-route behaviour.; If Spotistats moves to the spotistats.app domain, the site card footer should s |
+| T25 | Design system, tokens and motion primitives | review | rd/t25-design-system | ses_daaeeff58ffe38Sx81hC8V8nGw |  |
 | T26 | App shell, routing and navigation transitions | todo | rd/t26-app-shell |  |  |
 | T27 | Landing page | todo | rd/t27-landing |  |  |
 | T28 | Sign-in, connect and merge screens | todo | rd/t28-signin-connect |  |  |

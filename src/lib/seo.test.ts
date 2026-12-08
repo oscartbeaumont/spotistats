@@ -6,6 +6,12 @@ import {
   isContentPath,
   isNotFoundPath,
   isPublicPath,
+  ogCardVersion,
+  profileImage,
+  profileImageAlt,
+  profileImagePath,
+  siteImage,
+  siteUrl,
   titleForPath,
 } from "./seo";
 
@@ -68,6 +74,30 @@ describe("public route helpers", () => {
     expect(titleForPath("/privacy")).toContain("Privacy");
     expect(titleForPath("/security")).toContain("Security");
     expect(titleForPath("/")).toBe(titleForPath("/login"));
+  });
+});
+
+describe("share card images", () => {
+  it("versions the site card so a year-long cache can be busted", () => {
+    expect(ogCardVersion).toMatch(/^[0-9a-f]{8}$/);
+    expect(siteImage).toBe(`${siteUrl}/og.png?v=${ogCardVersion}`);
+  });
+
+  it("builds a profile card URL from the summary version", () => {
+    expect(profileImagePath("danalopez", "abc123.1x")).toBe(
+      "/@danalopez/og.png?v=abc123.1x",
+    );
+    expect(profileImage("danalopez", "abc123.1x")).toBe(
+      `${siteUrl}/@danalopez/og.png?v=abc123.1x`,
+    );
+  });
+
+  it("encodes a name so the path stays one segment", () => {
+    expect(profileImagePath("a b", "v")).toBe("/@a%20b/og.png?v=v");
+  });
+
+  it("describes the card for someone who cannot see it", () => {
+    expect(profileImageAlt("Dana Lopez")).toContain("Dana Lopez");
   });
 });
 

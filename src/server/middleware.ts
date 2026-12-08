@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { Effect } from "effect";
 
 import { createAuthHandler } from "./auth/routes";
+import type { Env } from "./env";
 import {
   ServicesLive,
   apiHandler,
@@ -10,6 +11,7 @@ import {
 } from "./handler";
 import { createMiddleware } from "./middleware-core";
 import { statsCallback, statsLogin } from "./oauth";
+import { createOgHandler } from "./og/handler";
 import { isPostHogPath, proxyPostHog } from "./posthog";
 import { musicServices } from "./services";
 
@@ -51,6 +53,10 @@ export default createMiddleware(
       ),
     handleJobLive,
     authHandler,
+    // The generated bindings lose the self-referencing Durable Object classes
+    // (T01); `env.ts` carries the accurate shape.
+    // oxlint-disable-next-line quality/no-chained-type-assertions -- generated bindings lose the DO classes
+    handleImage: createOgHandler(env as unknown as Env),
     apiHandler,
     isPostHogPath,
     proxyPostHog,
