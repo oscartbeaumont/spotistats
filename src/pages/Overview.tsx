@@ -135,7 +135,7 @@ const EmptyRange = (props: { onAllTime: () => void }) => (
 );
 
 const EmptyTiles = () => (
-  <div class="grid grid-cols-2 gap-gap xl:grid-cols-4">
+  <div class="tile-grid">
     <Tile tone="cobalt" label="Listens" value="—" sub="No plays yet" />
     <Tile tone="coral" label="Listening time" value="—" sub="No plays yet" />
     <Tile tone="lilac" label="Artists" value="—" sub="No plays yet" />
@@ -447,7 +447,7 @@ export default function OverviewPage() {
   const busy = () => state().status === "loading" || refreshing();
 
   return (
-    <main class="mx-auto w-full max-w-[1440px] px-page pb-10 pt-3 md:pt-5">
+    <main class="page-enter mx-auto w-full max-w-[1440px] px-page pb-10 pt-3 md:pt-5">
       <div class="sticky top-14 z-30 -mx-page border-b border-line/70 bg-paper/95 px-page py-2 backdrop-blur-sm md:static md:mx-0 md:border-b-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
           <div class="flex flex-wrap items-center gap-2">
             <Segmented
@@ -599,7 +599,11 @@ export default function OverviewPage() {
               </>
             }
           >
-            <HeadlineSentence text={headline()} />
+            {/* Replaces the headline skeleton, so it fades in rather than
+                appearing all at once (DESIGN.md → Motion → Skeletons). */}
+            <div class="fade-in">
+              <HeadlineSentence text={headline()} />
+            </div>
             <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-small text-mute">
               <p class="hidden md:block">{meta()}</p>
               <p class="md:hidden">{mobileMeta()}</p>
@@ -678,7 +682,7 @@ export default function OverviewPage() {
           <Show when={insights()}>
             {(data) => (
               <>
-                <div class="mt-gap grid gap-gap xl:grid-cols-4">
+                <div class="fade-in mt-gap grid gap-gap xl:grid-cols-4">
                   <DailyChart
                     insights={data()}
                     empty={false}
@@ -690,7 +694,7 @@ export default function OverviewPage() {
                     class="xl:col-span-1"
                   />
                 </div>
-                <div class="mt-gap grid gap-gap xl:grid-cols-4">
+                <div class="fade-in mt-gap grid gap-gap xl:grid-cols-4">
                   <TopTracksTable insights={data()} class="xl:col-span-3" />
                   <TopArtistsList insights={data()} class="xl:col-span-1" />
                 </div>

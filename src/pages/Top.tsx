@@ -462,7 +462,7 @@ export default function TopMusicPage() {
     }));
 
   return (
-    <main class="mx-auto w-full max-w-[1440px] px-page pb-10 pt-6 md:pt-8">
+    <main class="page-enter mx-auto w-full max-w-[1440px] px-page pb-10 pt-6 md:pt-8">
       <div class="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div class="min-w-0">
           <h1 class="text-h2 text-ink">Top music</h1>

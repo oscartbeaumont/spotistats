@@ -55,7 +55,12 @@ export default {
           diagnostics.push(`pageerror: ${String(error.message).slice(0, 200)}`),
         );
         await signIn(page);
-        await page.getByRole("heading", { name: new RegExp(`Welcome back, ${demoDisplayName}`) }).waitFor();
+        // The signed-in overview leads with the generated sentence and names
+        // the account in the avatar menu; there is no greeting heading.
+        await page.locator("main h1").waitFor();
+        await page
+          .getByRole("button", { name: `Account menu for ${demoDisplayName}` })
+          .waitFor();
       },
     },
     {
@@ -80,7 +85,7 @@ export default {
       run: async (page: any) => {
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.goto("/");
-        await page.getByRole("heading", { name: /Welcome back/ }).waitFor();
+        await page.locator("main h1").waitFor();
         await recordTransitions(page);
 
         const chrome = page.locator("header.app-chrome-desktop");
@@ -140,12 +145,12 @@ export default {
       run: async (page: any) => {
         await page.emulateMedia({ reducedMotion: "reduce" });
         await page.goto("/");
-        await page.getByRole("heading", { name: /Welcome back/ }).waitFor();
+        await page.locator("main h1").waitFor();
         await recordTransitions(page);
 
         await page.getByRole("link", { name: "Library", exact: true }).click();
         await page.waitForURL((url: URL) => url.pathname === "/library");
-        await page.getByRole("heading", { name: /Keep it, move it/ }).waitFor();
+        await page.getByRole("heading", { name: /^Library$/ }).waitFor();
 
         assert.deepEqual(await transitions(page), []);
         await page.evaluate(() => (window as unknown as { __restoreViewTransition?: () => void }).__restoreViewTransition?.());
@@ -162,7 +167,7 @@ export default {
         await page.getByRole("menuitem", { name: "Sign out" }).waitFor();
         await page.getByRole("menuitem", { name: "Settings" }).click();
         await page.waitForURL((url: URL) => url.pathname === "/settings");
-        await page.getByRole("heading", { name: "Your account." }).waitFor();
+        await page.getByRole("heading", { name: /^Settings$/ }).waitFor();
       },
     },
     {
@@ -170,7 +175,7 @@ export default {
       run: async (page: any) => {
         const response = await page.goto("/no-such-route");
         assert.equal(response?.status(), 404);
-        await page.getByRole("heading", { name: "Not found" }).waitFor();
+        await page.getByRole("heading", { name: /left no trace/ }).waitFor();
         await page.locator("header.app-chrome-desktop").waitFor();
         await page.locator("nav.app-tabbar").waitFor({ state: "attached" });
         assert.equal(await page.locator("nav.app-tabbar").isVisible(), false);
@@ -181,7 +186,7 @@ export default {
       run: async (page: any) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await page.goto("/");
-        await page.getByRole("heading", { name: /Welcome back/ }).waitFor();
+        await page.locator("main h1").waitFor();
         await page.waitForTimeout(100);
 
         assert.equal(await page.locator("header.app-chrome-desktop").isVisible(), false);
@@ -199,12 +204,12 @@ export default {
       run: async (page: any) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await page.goto("/");
-        await page.getByRole("heading", { name: /Welcome back/ }).waitFor();
+        await page.locator("main h1").waitFor();
         await recordTransitions(page);
 
         await page.locator("nav.app-tabbar").getByRole("link", { name: "Library" }).click();
         await page.waitForURL((url: URL) => url.pathname === "/library");
-        await page.getByRole("heading", { name: /Keep it, move it/ }).waitFor();
+        await page.getByRole("heading", { name: /^Library$/ }).waitFor();
 
         assert.deepEqual(await transitions(page), [["page-forward"]]);
         await page.evaluate(() => (window as unknown as { __restoreViewTransition?: () => void }).__restoreViewTransition?.());
@@ -220,13 +225,15 @@ export default {
       run: async (page: any) => {
         await page.setViewportSize({ width: 320, height: 800 });
         for (const [path, heading] of [
-          ["/", /Welcome back/],
+          // The overview's heading is the generated sentence, which depends on
+          // whether the throwaway account has any plays yet.
+          ["/", /Turn on history|listening history starts here|hours of music|plays /],
           ["/top/tracks", /^Top music$/],
-          ["/library", /Keep it, move it/],
-          ["/settings", "Your account."],
+          ["/library", /^Library$/],
+          ["/settings", /^Settings$/],
         ] as const) {
           await page.goto(path);
-          await page.getByRole("heading", { name: heading }).waitFor();
+          await page.getByRole("heading", { name: heading }).first().waitFor();
           await setFontScale(page, 200);
           await assertNoHorizontalOverflow(page, `${path} 320 200%`);
           await setFontScale(page, 100);
@@ -238,7 +245,7 @@ export default {
       run: async (page: any) => {
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.goto("/");
-        await page.getByRole("heading", { name: /Welcome back/ }).waitFor();
+        await page.locator("main h1").waitFor();
 
         const overview = page.getByRole("link", { name: "Overview", exact: true });
         await overview.focus();
@@ -259,7 +266,7 @@ export default {
       run: async (page: any) => {
         await page.setViewportSize({ width: 1440, height: 900 });
         await signIn(page);
-        await page.getByRole("heading", { name: /Welcome back/ }).waitFor();
+        await page.locator("main h1").waitFor();
 
         await page.route("**/api/session/logout", (route: any) =>
           route.fulfill({ status: 500, json: { error: "boom" } }),
@@ -268,7 +275,7 @@ export default {
         await page.getByRole("button", { name: /Account menu/ }).first().click();
         await page.getByRole("menuitem", { name: "Sign out" }).click();
         await page.getByText(/Couldn't sign you out/).waitFor();
-        await page.getByRole("heading", { name: /Welcome back/ }).waitFor();
+        await page.locator("main h1").waitFor();
         await page.locator("header.app-chrome-desktop").waitFor();
 
         await page.unroute("**/api/session/logout");

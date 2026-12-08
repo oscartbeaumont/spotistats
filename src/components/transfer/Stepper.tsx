@@ -1,4 +1,5 @@
 import { For, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
 import type { PhaseState } from "~/lib/transfer";
 
@@ -101,8 +102,11 @@ export function Stepper(props: {
  */
 export function StepSegments(props: {
   steps: readonly Step[];
-  /** The left-hand label, like "Step 2 of 5" or "Matching · 62%". */
-  caption: string;
+  /**
+   * The left-hand label, like "Step 2 of 5" or "Matching · 62%". It takes JSX
+   * so the phase name can cross-fade on its own while the percentage ticks.
+   */
+  caption: JSX.Element;
   /** The right-hand label: the step's own name, when there is room for one. */
   aside?: string;
   class?: string;

@@ -8,7 +8,7 @@ import { For } from "solid-js";
 export function OverviewSkeleton() {
   return (
     <div aria-hidden="true" class="fade-in">
-      <div class="grid grid-cols-2 gap-gap xl:grid-cols-4">
+      <div class="tile-grid">
         <For each={[0, 1, 2, 3]}>
           {() => <div class="skeleton h-[132px] rounded-tile md:h-[152px]" />}
         </For>

@@ -1,11 +1,11 @@
 export type ViewTransitionDirection = "forward" | "backward";
 
 /**
- * Which transition this is. The kind scopes the CSS: the week dashboard keeps
- * the page still and morphs only its week column, while a page change animates
- * the routed page beneath stationary app chrome (DESIGN.md → Motion).
+ * Which transition this is. The kind scopes the CSS: a page change animates
+ * the routed page beneath stationary app chrome (DESIGN.md → Motion). It stays
+ * a named union because the stylesheet keys its rules on `data-vt`.
  */
-export type ViewTransitionKind = "page" | "week";
+export type ViewTransitionKind = "page";
 
 const reducedMotion = () =>
   window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
@@ -22,7 +22,7 @@ const reducedMotion = () =>
 export function runViewTransition(
   update: () => void | Promise<void>,
   direction: ViewTransitionDirection,
-  kind: ViewTransitionKind = "week",
+  kind: ViewTransitionKind = "page",
 ) {
   if (
     typeof document === "undefined" ||

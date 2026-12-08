@@ -65,7 +65,7 @@ export function KpiTiles(props: { insights: ListeningInsights }) {
   };
 
   return (
-    <div class="grid grid-cols-2 gap-gap xl:grid-cols-4">
+    <div class="tile-grid">
       <Tile
         tone="cobalt"
         label="Listens"

@@ -22,7 +22,7 @@ export default function NotFoundPage() {
   const signedIn = () => session.state().status === "signed-in";
 
   return (
-    <main class="mx-auto w-full max-w-[1440px] flex-1 px-page pb-12 pt-12 md:pt-20">
+    <main class="page-enter mx-auto w-full max-w-[1440px] flex-1 px-page pb-12 pt-12 md:pt-20">
       <p class="font-mono text-[11px] uppercase tracking-[0.14em] text-mute">
         404
       </p>

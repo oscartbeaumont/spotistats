@@ -275,6 +275,7 @@ export default {
           "no merge action for a rejected offer",
         );
         await page.unroute("**/api/account/merge**");
+        await page.unroute("**/api/jobs/01JOBMERGE**");
       },
     },
     {
@@ -292,13 +293,26 @@ export default {
           return route.fulfill(json(job));
         });
 
+        // The job page reads the record itself (and its live items), so a
+        // started job needs both answers as well as the merge POST.
+        await page.route("**/api/jobs/01JOBMERGE/items**", (route: any) =>
+          route.fulfill(json({ items: [], nextCursor: null })),
+        );
+        await page.route("**/api/jobs/01JOBMERGE", (route: any) =>
+          route.fulfill(json(job)),
+        );
+
         await page.goto("/settings/connections/merge?offer=test-offer");
         await page
           .getByRole("button", { name: "Merge into this account" })
           .click();
         await page.waitForURL("**/library/jobs/01JOBMERGE");
         assert.equal(started, true, "the merge was posted");
-        await page.getByRole("heading", { name: "Live progress." }).waitFor();
+        // The job page leads with the transfer's own title and its status, so
+        // a queued merge lands on "… Queued" rather than a generic heading.
+        const jobHeading = page.locator("main h1");
+        await jobHeading.waitFor();
+        assert.match(await jobHeading.innerText(), /Queued/i);
         await page.unroute("**/api/account/merge**");
       },
     },

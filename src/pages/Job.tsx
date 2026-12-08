@@ -11,6 +11,7 @@ import { reportFileName, transferApi } from "~/client/transfer";
 import { forgetUnseen } from "~/client/unseen";
 import { isTerminal } from "~/lib/jobs";
 import {
+  flipRows,
   prefersReducedMotion,
   springIn,
   staggerStyle,
@@ -343,7 +344,14 @@ export default function JobPage() {
 
         return next;
       });
-      apply();
+
+      // The decision removes the row; the rows below slide up into its
+      // place with a transform rather than jumping (DESIGN.md -> Motion).
+      flipRows(
+        document.querySelector<HTMLElement>("[data-review-list]"),
+        apply,
+        180,
+      );
       focusNextRow();
     }, 180);
   };
@@ -475,7 +483,7 @@ export default function JobPage() {
   const finished = () => isTerminal(status());
 
   return (
-    <main class="flex min-h-[calc(100dvh-56px)] flex-col md:min-h-0">
+    <main class="page-enter flex min-h-[calc(100dvh-56px)] flex-col md:min-h-0">
       <div class="mx-auto w-full max-w-[1440px] flex-1 px-page pt-5 md:pt-8">
         <nav aria-label="Breadcrumb" class="hidden items-center gap-2 text-small text-mute md:flex">
           <a href="/library" class="no-underline transition-colors hover:text-ink">
@@ -692,9 +700,16 @@ function ProgressView(props: {
           <StepSegments
             steps={steps()}
             caption={
-              props.percent === null
-                ? (props.snapshot.phase ?? "Starting").toUpperCase()
-                : `${(props.snapshot.phase ?? "matching").toUpperCase()} · ${props.percent}%`
+              <>
+                {/* Only the phase name fades; the percentage updates in place,
+                    so a matching run does not blink once a second. */}
+                <Show keyed when={props.snapshot.phase ?? "starting"}>
+                  {(phase) => <span class="fade-in">{phase.toUpperCase()}</span>}
+                </Show>
+                <Show when={props.percent !== null}>
+                  {` · ${props.percent}%`}
+                </Show>
+              </>
             }
             class="md:hidden"
           />
@@ -970,7 +985,7 @@ function ReviewView(props: {
                       </p>
                     }
                   >
-                    <ul>
+                    <ul data-review-list>
                       <For each={props.rows}>
                         {(row, index) => (
                           <ReviewRowCard

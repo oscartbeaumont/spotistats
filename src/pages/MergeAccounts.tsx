@@ -97,7 +97,7 @@ export default function MergeAccountsPage() {
   };
 
   return (
-    <main class="mx-auto w-full max-w-[1440px] px-page pb-16 pt-4 md:pt-6">
+    <main class="page-enter mx-auto w-full max-w-[1440px] px-page pb-16 pt-4 md:pt-6">
       <nav
         aria-label="Breadcrumb"
         class="hidden items-center gap-2 text-small text-mute md:flex"

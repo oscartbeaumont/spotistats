@@ -18,23 +18,23 @@ export function LandingFooter() {
         </div>
 
         <nav aria-label="Footer" class="flex flex-wrap items-center gap-x-7 gap-y-2 text-small text-mute">
-          <a href="/privacy" class="no-underline hover:text-ink">
+          <a href="/privacy" class="link-slide hover:text-ink">
             Privacy
           </a>
-          <a href="/security" class="no-underline hover:text-ink">
+          <a href="/security" class="link-slide hover:text-ink">
             Security
           </a>
           <a
             href="https://github.com/oscartbeaumont/spotistats"
             rel="external"
-            class="no-underline hover:text-ink"
+            class="link-slide hover:text-ink"
           >
             GitHub
           </a>
           <a
             href="https://otbeaumont.me"
             rel="external"
-            class="no-underline hover:text-ink"
+            class="link-slide hover:text-ink"
           >
             Made by Oscar Beaumont
           </a>

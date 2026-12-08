@@ -51,7 +51,7 @@ export default function SettingsPage() {
   };
 
   return (
-    <main class="mx-auto w-full max-w-[1440px] px-page py-8 md:py-10">
+    <main class="page-enter mx-auto w-full max-w-[1440px] px-page py-8 md:py-10">
       <h1 class="text-h2 text-ink">Settings</h1>
       <p class="mt-3 max-w-[62ch] text-body text-mute">
         Your account, the services you connect, and what happens to your data.

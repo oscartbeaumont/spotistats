@@ -1,5 +1,7 @@
 import { createEffect, createSignal } from "solid-js";
 
+import { numberTweenMs, tween } from "~/lib/motion";
+
 /** Counts up once data arrives; static at once for reduced-motion users. */
 export function AnimatedNumber(props: {
   value: number;
@@ -7,36 +9,31 @@ export function AnimatedNumber(props: {
 }) {
   const [display, setDisplay] = createSignal(0);
 
+  // A plain mirror of the signal: the effect starts from where the number is
+  // on screen, and reading the signal itself in an effect callback would be an
+  // untracked read that the strict diagnostics reject.
+  let shown = 0;
+  let first = true;
+
   createEffect(
     () => props.value,
     (target) => {
-      const reduced =
-        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+      // A range change retargets from the value on screen rather than starting
+      // at zero, so the number moves the short way to its new value.
+      const from = shown;
+      const duration = numberTweenMs(first);
 
-      if (reduced || target === 0) {
-        setDisplay(target);
+      first = false;
 
-        return;
-      }
-
-      // A range change retargets from the value on screen rather than
-      // restarting at zero, so the number moves the short way to its new value.
-      const from = display();
-      const started = performance.now();
-      const duration = 900;
-      let frame = 0;
-
-      const step = (now: number) => {
-        const progress = Math.min(1, (now - started) / duration);
-        const eased = 1 - Math.pow(1 - progress, 3);
-        setDisplay(from + (target - from) * eased);
-
-        if (progress < 1) frame = requestAnimationFrame(step);
-      };
-
-      frame = requestAnimationFrame(step);
-
-      return () => cancelAnimationFrame(frame);
+      return tween(
+        from,
+        target,
+        (value) => {
+          shown = value;
+          setDisplay(value);
+        },
+        duration,
+      );
     },
   );
 

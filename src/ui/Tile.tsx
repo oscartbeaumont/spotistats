@@ -34,7 +34,7 @@ export function Tile(props: {
 }) {
   return (
     <section
-      class={`lift relative flex min-w-0 flex-col overflow-hidden rounded-tile p-3.5 md:p-[18px] ${
+      class={`lift press relative flex min-w-0 flex-col overflow-hidden rounded-tile p-3.5 md:p-[18px] ${
         tones[props.tone]
       } ${props.class ?? ""}`}
     >

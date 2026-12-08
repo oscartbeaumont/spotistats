@@ -124,7 +124,7 @@ export default function SignInPage() {
   };
 
   return (
-    <main class="mx-auto w-full max-w-[1440px] px-page pb-16 pt-[72px] md:pt-14">
+    <main class="page-enter mx-auto w-full max-w-[1440px] px-page pb-16 pt-[72px] md:pt-14">
       <div class="mx-auto grid w-full max-w-[1024px] gap-6 md:gap-10 lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-start lg:gap-8">
         <div>
           <p class="text-small font-semibold uppercase tracking-[0.18em] text-mute">

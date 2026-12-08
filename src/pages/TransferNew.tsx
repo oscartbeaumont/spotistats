@@ -379,7 +379,7 @@ export default function TransferNewPage() {
   };
 
   return (
-    <main class="flex min-h-[calc(100dvh-56px)] flex-col md:min-h-0">
+    <main class="page-enter flex min-h-[calc(100dvh-56px)] flex-col md:min-h-0">
       <div class="mx-auto w-full max-w-[1440px] flex-1 px-page pt-5 md:pt-8">
         <nav aria-label="Breadcrumb" class="hidden items-center gap-2 text-small text-mute md:flex">
           <a href="/library" class="no-underline transition-colors hover:text-ink">

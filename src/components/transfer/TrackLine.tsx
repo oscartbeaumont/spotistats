@@ -101,6 +101,7 @@ export function ReviewRowCard(props: {
   return (
     <li
       data-review-row
+      data-row-key={props.row.itemKey}
       tabindex={props.focused ? 0 : -1}
       onKeyDown={props.onKeyDown}
       class={`border-b border-line px-pad py-4 last:border-b-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cobalt ${

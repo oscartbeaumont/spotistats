@@ -1,4 +1,4 @@
-import { Show } from "solid-js";
+import { Show, createEffect, createSignal, onSettled } from "solid-js";
 
 import type { ServiceId } from "~/api";
 import { formatPlaybackTime } from "~/lib/landing";
@@ -28,13 +28,41 @@ export function NowPlayingCard(props: {
   class?: string;
 }) {
   const duration = () => Math.max(0, props.durationMs ?? 0);
-  const progress = () => Math.min(Math.max(0, props.progressMs ?? 0), duration());
+
+  /**
+   * The poll is every 15 seconds, so the bar is pushed forward locally once a
+   * second in between; each push lands exactly as the last one finishes, which
+   * reads as a bar moving at playback speed rather than stepping. A track
+   * change (or a fresh poll) resets the offset.
+   */
+  const tickMs = 1000;
+  const [ticked, setTicked] = createSignal(0);
+
+  createEffect(
+    () => props.progressMs,
+    () => {
+      setTicked(0);
+    },
+  );
+
+  onSettled(() => {
+    const timer = window.setInterval(() => {
+      // Only a genuinely playing track advances; a fixture with no playing
+      // prop stays a still picture.
+      if (props.playing === true) setTicked((value) => value + tickMs);
+    }, tickMs);
+
+    return () => window.clearInterval(timer);
+  });
+
+  const progress = () =>
+    Math.min(Math.max(0, (props.progressMs ?? 0) + ticked()), duration());
   const percent = () =>
     duration() === 0 ? null : (progress() / duration()) * 100;
 
   return (
     <section
-      class={`flex min-w-0 flex-col rounded-tile bg-ink p-3.5 text-white md:p-5 ${props.class ?? ""}`}
+      class={`lift flex min-w-0 flex-col rounded-tile bg-ink p-3.5 text-white md:p-5 ${props.class ?? ""}`}
       aria-label="Now playing"
     >
       <header class="flex items-center justify-between gap-3">
@@ -56,37 +84,47 @@ export function NowPlayingCard(props: {
         </span>
       </header>
 
-      <div class="mt-3.5 flex min-w-0 items-center gap-3.5">
-        <Show
-          when={props.imageUrl}
-          fallback={
-            <span
-              aria-hidden="true"
-              class="size-14 shrink-0 rounded-control bg-[linear-gradient(135deg,#F2A65A_0%,#7B3F61_100%)]"
-            />
-          }
-        >
-          {(src) => (
-            <CoverImage
-              src={src()}
-              alt=""
-              class="size-14 shrink-0 rounded-control object-cover"
-            />
-          )}
-        </Show>
-        <div class="min-w-0 flex-1">
-          <p class="truncate text-[17px] font-bold tracking-[-0.02em]">{props.title}</p>
-          <p class="mt-0.5 truncate text-small text-white/70">
-            {props.artist}
-            <Show when={props.meta}>{(meta) => <> · {meta()}</>}</Show>
-          </p>
-        </div>
-      </div>
+      {/* A track change cross-fades the cover and the words rather than
+          swapping them mid-glance; the bar and the times below keep moving. */}
+      <Show keyed when={`${props.service}|${props.title}|${props.artist}`}>
+        {(track) => (
+          <div data-track={track} class="fade-in mt-3.5 flex min-w-0 items-center gap-3.5">
+            <Show
+              when={props.imageUrl}
+              fallback={
+                <span
+                  aria-hidden="true"
+                  class="size-14 shrink-0 rounded-control bg-[linear-gradient(135deg,#F2A65A_0%,#7B3F61_100%)]"
+                />
+              }
+            >
+              {(src) => (
+                <CoverImage
+                  src={src()}
+                  alt=""
+                  class="size-14 shrink-0 rounded-control object-cover"
+                />
+              )}
+            </Show>
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-[17px] font-bold tracking-[-0.02em]">
+                {props.title}
+              </p>
+              <p class="mt-0.5 truncate text-small text-white/70">
+                {props.artist}
+                <Show when={props.meta}>{(meta) => <> · {meta()}</>}</Show>
+              </p>
+            </div>
+          </div>
+        )}
+      </Show>
 
       <ProgressBar
         value={percent()}
         label={`${props.title} progress`}
         tone="light"
+        durationMs={tickMs}
+        linear
         class="mt-3.5"
       />
       <div class="mt-1.5 flex justify-between font-mono text-[11px] text-white/50">

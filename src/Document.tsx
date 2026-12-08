@@ -21,7 +21,11 @@ import {
  */
 export default function Document(props: { children?: JSX.Element }) {
   return (
-    <html lang="en">
+    // `data-page-enter` switches on the staggered section entrance for this
+    // document load and is removed by the layout once it has played. It is in
+    // the server HTML so the first paint already has the sections at their
+    // starting opacity, instead of painting them and then fading them in.
+    <html lang="en" data-page-enter>
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -75,13 +79,15 @@ export default function Document(props: { children?: JSX.Element }) {
       </head>
       <body>
         <noscript>
-          <main class="min-h-screen bg-[var(--paper)] p-8 text-[var(--ink)] md:p-16">
-            <section class="card shadow-hard max-w-xl p-6">
-              <div class="eyebrow mb-3">JavaScript required</div>
-              <p class="mb-4 text-4xl font-black uppercase tracking-tighter">
+          <main class="min-h-screen bg-paper p-8 text-ink md:p-16">
+            <section class="max-w-xl rounded-tile bg-surface p-6">
+              <p class="mb-3 font-mono text-mono-data uppercase text-mute">
+                JavaScript required
+              </p>
+              <p class="mb-4 text-h2 tracking-[-0.035em]">
                 Spotistats needs JavaScript
               </p>
-              <p class="prose">
+              <p class="text-body text-mute">
                 Spotistats loads your listening history with JavaScript. Enable
                 JavaScript, then refresh the page.
               </p>

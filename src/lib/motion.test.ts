@@ -18,7 +18,10 @@ vi.mock("motion", () => ({
 
 import {
   motionTokens,
+  numberTweenDurations,
+  numberTweenMs,
   prefersReducedMotion,
+  retargetScale,
   scrollBehavior,
   stagger,
   staggerStyle,
@@ -129,5 +132,43 @@ describe("tween", () => {
       duration: 0.3,
     });
     expect(seen).toEqual([50]);
+  });
+});
+
+describe("retargetScale", () => {
+  it("squashes a bar that grew, so it starts at its old height", () => {
+    expect(retargetScale(25, 100)).toBe(0.25);
+    expect(retargetScale(50, 20)).toBe(2.5);
+  });
+
+  it("ignores a bar that was empty, which grows from the baseline instead", () => {
+    expect(retargetScale(0, 80)).toBeNull();
+    expect(retargetScale(80, 0)).toBeNull();
+  });
+
+  it("does not animate a change too small to see", () => {
+    expect(retargetScale(40, 40)).toBeNull();
+    expect(retargetScale(40, 40.1)).toBeNull();
+  });
+
+  it("clamps a collapse so one bar cannot loom over the chart", () => {
+    expect(retargetScale(100, 1)).toBe(4);
+    expect(retargetScale(0.1, 100)).toBe(0.05);
+  });
+
+  it("refuses values that are not finite", () => {
+    expect(retargetScale(Number.NaN, 50)).toBeNull();
+    expect(retargetScale(50, Number.POSITIVE_INFINITY)).toBeNull();
+  });
+});
+
+describe("numberTweenMs", () => {
+  it("gives the first count-up the longer reveal", () => {
+    expect(numberTweenMs(true)).toBe(numberTweenDurations.first);
+  });
+
+  it("retargets a range change quickly, from the value on screen", () => {
+    expect(numberTweenMs(false)).toBe(numberTweenDurations.retarget);
+    expect(numberTweenMs(false)).toBeLessThan(numberTweenMs(true));
   });
 });

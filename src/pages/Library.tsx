@@ -132,7 +132,7 @@ export default function LibraryPage() {
   };
 
   return (
-    <main class="mx-auto w-full max-w-[1440px] px-page py-8 md:py-10">
+    <main class="page-enter mx-auto w-full max-w-[1440px] px-page py-8 md:py-10">
       <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div class="min-w-0">
           <h1 class="text-h2 text-ink">Library</h1>
@@ -325,7 +325,9 @@ function EmptyLibrary(props: {
                       when={capabilities(service)}
                       fallback="Connect to see what it can do"
                     >
-                      {(value) => serviceSummary(value())}
+                      {/* The read belongs in JSX: calling the condition's
+                          accessor in the callback body is an untracked read. */}
+                      {(value) => <>{serviceSummary(value())}</>}
                     </Show>
                   </p>
                 </div>

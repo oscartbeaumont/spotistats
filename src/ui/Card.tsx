@@ -15,7 +15,7 @@ export function Card(props: {
 }) {
   return (
     <section
-      class={`min-w-0 rounded-tile bg-surface ${props.flush ? "" : "p-pad"} ${props.class ?? ""}`}
+      class={`lift min-w-0 rounded-tile bg-surface ${props.flush ? "" : "p-pad"} ${props.class ?? ""}`}
     >
       <Show when={props.title !== undefined || props.action !== undefined}>
         <header

@@ -1,6 +1,8 @@
-import { For } from "solid-js";
+import { For, createEffect } from "solid-js";
 
 import type { ListeningInsights } from "~/api";
+import { pulseOnce, retargetBars } from "~/lib/motion";
+
 import { barPercents } from "~/ui/charts";
 
 /** A compact clock label for the chart's five axis ticks. */
@@ -17,6 +19,9 @@ const hourLabel = (hour: number) => {
  * The hour-of-day distribution. It uses the same flex bars as the daily chart
  * but keeps its own markup: 24 fixed hours, five fixed labels, and the busiest
  * hour drawn in cobalt.
+ *
+ * The hours are keyed by index, so a range change retargets each bar's
+ * `scaleY` from the height it had instead of re-growing it from the baseline.
  */
 export function HourChart(props: {
   insights: ListeningInsights;
@@ -24,7 +29,12 @@ export function HourChart(props: {
   class?: string;
 }) {
   const values = () => props.insights.hours;
-  const heights = () => barPercents(values());
+  // A bar with any plays keeps a visible 3% floor, so a quiet hour is a line
+  // rather than nothing; the retarget maths uses these drawn heights.
+  const heights = () =>
+    barPercents(values()).map((height): number =>
+      height > 0 ? Math.max(height, 3) : 0,
+    );
   const peak = () => {
     let best: number | null = null;
 
@@ -56,6 +66,30 @@ export function HourChart(props: {
     return Math.round((props.insights.lateNightListens / total) * 100);
   };
 
+  const bars: Array<HTMLSpanElement | undefined> = [];
+  let drawn: number[] = [];
+  let drawnPeak: number | null | undefined;
+
+  createEffect(
+    () => heights(),
+    (next) => {
+      const current = peak();
+      const first = drawnPeak === undefined;
+      const moved = current !== drawnPeak;
+
+      retargetBars(bars, drawn, next, 400);
+
+      if (!first && moved && current !== null) {
+        const bar = bars[current];
+
+        if (bar !== undefined && (next[current] ?? 0) > 0) pulseOnce(bar);
+      }
+
+      drawn = next;
+      drawnPeak = current;
+    },
+  );
+
   return (
     <section class={`min-w-0 rounded-tile bg-surface p-pad ${props.class ?? ""}`}>
       <h2 class="text-card-title font-semibold text-ink">When you listen</h2>
@@ -77,16 +111,14 @@ export function HourChart(props: {
         class="mt-6 flex items-end gap-[3px]"
         style={{ height: "196px" }}
       >
-        <For each={heights()}>
+        <For keyed={false} each={heights()}>
           {(height, index) => (
             <span
-              class={`bar w-full flex-1 rounded-[2px] ${barTone(index())} ${
+              ref={(element: HTMLSpanElement) => (bars[index] = element)}
+              class={`bar w-full flex-1 rounded-[2px] ${barTone(index)} ${
                 props.empty ? "opacity-0" : ""
               }`}
-              style={{
-                height: `${height > 0 ? Math.max(height, 3) : 0}%`,
-                "--i": index(),
-              }}
+              style={{ height: `${height()}%`, "--i": index }}
             />
           )}
         </For>

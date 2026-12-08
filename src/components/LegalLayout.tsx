@@ -51,7 +51,7 @@ export function LegalLayout(props: {
   draft?: string;
 }) {
   return (
-    <main class="mx-auto w-full max-w-[1440px] px-page pb-16 pt-4 md:pb-24 md:pt-8">
+    <main class="page-enter mx-auto w-full max-w-[1440px] px-page pb-16 pt-4 md:pb-24 md:pt-8">
       <div class="md:grid md:grid-cols-[200px_minmax(0,1fr)] md:gap-12 xl:gap-24">
         <nav aria-label="Contents" class="hidden md:block">
           <p class="font-mono text-[11px] uppercase tracking-[0.14em] text-mute">

@@ -21,26 +21,6 @@ export function buttonStyles(
   return [buttonClasses(variant, size), extra].filter(Boolean).join(" ");
 }
 
-/**
- * The pre-redesign `.btn` classes.
- *
- * Kept until the last old page moves over (T36); new code uses `Button` or
- * `buttonStyles`.
- */
-export function buttonClass(
-  variant: ButtonVariant | LegacyButtonVariant = "secondary",
-  extra?: string,
-): string {
-  const legacy =
-    variant === "primary" || variant === "solid" ? "btn-primary"
-    : variant === "secondary" || variant === "outline" ? "btn-outline"
-    : `btn-${variant}`;
-
-  return ["btn", variant === "secondary" || variant === "outline" ? "" : legacy, extra]
-    .filter(Boolean)
-    .join(" ");
-}
-
 const tones: Record<ButtonVariant, string> = {
   primary: "border border-cobalt bg-cobalt text-white hover:bg-cobalt/90",
   secondary:

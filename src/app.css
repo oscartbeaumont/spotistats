@@ -8,20 +8,6 @@
 :root {
   color-scheme: light;
 
-  /* The old palette names still appear in the pages that T26 to T36 replace.
-     They point at the design tokens so nothing keeps the Spotify-derived
-     colours; T36 deletes the aliases with the last old page. */
-  --paper: var(--color-paper);
-  --paper-raised: var(--color-surface);
-  --paper-sunk: var(--color-prev);
-  --ink: var(--color-ink);
-  --ink-muted: var(--color-mute);
-  --ink-soft: var(--color-ink);
-  --green: var(--color-butter);
-  --warn: var(--color-butter);
-  --warn-ink: var(--color-ink);
-  --danger: var(--color-down);
-
   /* ui-sdk's default look, in the design system's tokens. */
   --ui-background: var(--color-paper);
   --ui-foreground: var(--color-ink);
@@ -45,256 +31,6 @@
 }
 
 @layer components {
-  .page {
-    flex: 1;
-    padding: 2rem;
-  }
-
-  @media (min-width: 768px) {
-    .page {
-      padding: 3rem;
-    }
-  }
-
-  .card {
-    border: 4px solid var(--ink);
-    background: var(--paper);
-    padding: 1.25rem;
-  }
-
-  .card-sm {
-    border: 3px solid var(--ink);
-    background: var(--paper);
-    padding: 1rem;
-  }
-
-  .card-muted {
-    background: var(--paper-raised);
-  }
-
-  .card-accent {
-    background: var(--green);
-    color: var(--ink);
-  }
-
-  .card-warn {
-    background: var(--warn);
-    color: var(--warn-ink);
-  }
-
-  .card-ink {
-    background: var(--ink);
-    color: var(--paper);
-  }
-
-  .card-danger {
-    border-color: var(--danger);
-  }
-
-  .shadow-hard {
-    box-shadow: 8px 8px 0 var(--ink);
-  }
-
-  .rule {
-    border-bottom: 4px solid var(--ink);
-  }
-
-  .eyebrow {
-    font-size: 0.65rem;
-    font-weight: 900;
-    line-height: 1.6;
-    letter-spacing: 0.2em;
-    text-transform: uppercase;
-    color: var(--ink-muted);
-  }
-
-  .meta {
-    font-size: 0.65rem;
-    font-weight: 700;
-    line-height: 1.6;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--ink-muted);
-  }
-
-  .prose {
-    font-size: 0.875rem;
-    line-height: 1.75;
-    color: var(--ink-soft);
-  }
-
-  .btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    height: auto;
-    min-height: 2.5rem;
-    padding: 0.5rem 0.9rem;
-    border: 3px solid var(--ink);
-    border-radius: 0;
-    background: transparent;
-    color: var(--ink);
-    font: inherit;
-    font-size: 0.7rem;
-    font-weight: 900;
-    line-height: 1.2;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    text-decoration: none;
-    white-space: nowrap;
-    cursor: pointer;
-    transition:
-      background-color 120ms ease,
-      color 120ms ease,
-      opacity 120ms ease;
-  }
-
-  .btn:hover:not([data-disabled]):not(:disabled) {
-    background: var(--ink);
-    color: var(--paper);
-  }
-
-  .btn[data-disabled],
-  .btn:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-  }
-
-  .btn-solid {
-    background: var(--ink);
-    color: var(--paper);
-  }
-
-  .btn-solid:hover:not([data-disabled]):not(:disabled) {
-    background: var(--green);
-    color: var(--ink);
-  }
-
-  .btn-primary {
-    background: var(--green);
-    color: var(--ink);
-  }
-
-  .btn-primary:hover:not([data-disabled]):not(:disabled) {
-    background: var(--ink);
-    color: var(--green);
-  }
-
-  .btn-ghost {
-    border-color: transparent;
-    padding-inline: 0.5rem;
-  }
-
-  .btn-danger {
-    border-color: var(--danger);
-    color: var(--danger);
-  }
-
-  .btn-danger:hover:not([data-disabled]):not(:disabled) {
-    background: var(--danger);
-    color: var(--paper);
-  }
-
-  .btn-sm {
-    min-height: 2rem;
-    padding: 0.3rem 0.6rem;
-    font-size: 0.6rem;
-  }
-
-  .btn-icon {
-    width: 2.5rem;
-    min-width: 2.5rem;
-    padding: 0;
-  }
-
-  .nav-link {
-    display: inline-flex;
-    align-items: center;
-    flex-shrink: 0;
-    white-space: nowrap;
-    border: 3px solid var(--ink);
-    padding: 0.4rem 0.9rem;
-    color: inherit;
-    font-size: 0.7rem;
-    font-weight: 900;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    text-decoration: none;
-    transition:
-      background-color 120ms ease,
-      color 120ms ease;
-  }
-
-  .nav-link:hover,
-  .nav-link[aria-current="page"],
-  .btn[aria-current="page"] {
-    background: var(--ink);
-    color: var(--paper);
-  }
-
-  .row-link {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-    border-bottom: 3px solid var(--ink);
-    padding-block: 0.75rem;
-    color: inherit;
-    text-decoration: none;
-    transition:
-      background-color 120ms ease,
-      color 120ms ease;
-  }
-
-  .row-link:last-child {
-    border-bottom: 0;
-  }
-
-  .row-link:hover {
-    background: var(--ink);
-    color: var(--paper);
-  }
-
-  .row-link:hover :is(.meta, .prose, .eyebrow) {
-    color: var(--paper);
-  }
-
-  .alert {
-    display: grid;
-    gap: 0.5rem;
-    border: 4px solid var(--ink);
-    padding: 1rem;
-    font-size: 0.8125rem;
-    line-height: 1.75;
-  }
-
-  .alert-title {
-    font-size: 0.7rem;
-    font-weight: 900;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-  }
-
-  .alert-info {
-    background: var(--paper-raised);
-  }
-
-  .alert-warn {
-    background: var(--warn);
-    color: var(--warn-ink);
-    border-color: var(--warn-ink);
-  }
-
-  .alert-danger {
-    border-color: var(--danger);
-    color: var(--danger);
-  }
-
-  .alert-success {
-    background: var(--green);
-    color: var(--ink);
-  }
-
   [data-slot="input"],
   [data-slot="textarea"],
   [data-slot="select-trigger"] {
@@ -364,6 +100,11 @@
     color: var(--color-ink);
   }
 
+  /* The pill is placed by the control (top, left, width and height are plain
+     properties), so the movement between items is a transform played by the
+     control itself (motion.ts -> flipFrom). Nothing here animates layout. The
+     origin is the left edge because the flip translates the old left edge onto
+     the new one. */
   [data-slot="segmented-control-indicator"] {
     position: absolute;
     z-index: -1;
@@ -375,13 +116,7 @@
     /* Nests inside the container's 3px padding instead of matching its curve. */
     border-radius: calc(var(--radius-control) - 3px);
     background: var(--color-ink);
-    transition-property: top, left, width, height;
-    transition-duration: var(--dur-hover);
-    transition-timing-function: var(--ease-out);
-  }
-
-  [data-slot="segmented-control-indicator"][data-activation-direction="none"] {
-    transition: none;
+    transform-origin: left center;
   }
 
   [data-slot="segmented-control-indicator"]:not([data-visible]) {
@@ -499,10 +234,14 @@
     overflow: hidden;
   }
 
+  /* The SDK writes the fill as a width; the animation to the next value is a
+     scaleX from the old fraction (motion.ts -> scaleXFrom), so a progress bar
+     never triggers layout while it moves. */
   [data-slot="progress-indicator"] {
     border-radius: var(--radius-pill);
     background: var(--color-ink);
-    transition: width var(--dur-enter) var(--ease-out);
+    transform-origin: left center;
+    transition: none;
   }
 
   @keyframes progress-sweep {
@@ -525,10 +264,6 @@
       animation: none;
       transform: none;
     }
-  }
-
-  .progress-error [data-slot="progress-indicator"] {
-    background: var(--color-down);
   }
 
   [data-slot="alert-dialog-content"],
@@ -643,10 +378,6 @@
 
 }
 
-:root {
-  --week-transition-duration: 240ms;
-}
-
 html,
 body {
   min-height: 100%;
@@ -672,58 +403,24 @@ body {
   overflow-wrap: break-word;
 }
 
-/* Display headings grow with the viewport up to the size they take on desktop.
-   The canonical `text-display` now comes from tokens.css; these two remain for
-   the old pages T36 replaces. */
-@utility text-display-sm {
-  font-size: clamp(1.25rem, 9vw, 2.25rem);
-}
-
-@utility text-display-lg {
-  font-size: clamp(1.5rem, 15vw, 4.5rem);
-}
-
-/* A heading column that shares a row with artwork keeps a readable minimum.
-   The floor is in rem, so at 200% text it outgrows the row and the flex
-   container wraps the artwork above the heading instead of squeezing the
-   heading into a one-letter column. Never wider than the container. */
-@utility text-column {
-  min-width: min(10rem, 100%);
-}
-
-/* The header nav's horizontal scroller keeps scrolling on narrow desktop
-   widths, but the global scrollbar styling would otherwise draw a 14px bar
-   inside it. */
-.no-scrollbar {
-  scrollbar-width: none;
-}
-
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-
-.app-main {
-  padding-top: 6.5rem;
-}
-
-/* The KPI grid: two columns on a phone, four from the desktop breakpoint. At
-   200% text on a 320px screen a 2×2 grid leaves ~108px of content, which no
-   readable value fits, so it goes to one column there. */
+/* The KPI grid: two columns on a phone and a tablet, four from the desktop
+   breakpoint (DESIGN.md -> Grid).
+   The minimum is half the row, so auto-fit can never fit a third column; it
+   is also at least 9rem and capped by the container, so it grows with the
+   reader's text size. At 200% text two 9rem tiles no longer fit a phone and
+   the grid drops to one column instead of squeezing a value into ~108px. */
 .tile-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(9rem, calc((100% - var(--space-gap)) / 2))), 1fr)
+  );
   gap: var(--space-gap);
 }
 
 @media (min-width: 1280px) {
   .tile-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 359px) {
-  .tile-grid {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -767,38 +464,6 @@ body {
   background: transparent;
 }
 
-/* The announcement bar sits above the page in the flow, so it already clears
-   the fixed header. The page's own desktop padding for that header would only
-   leave a hole under the bar. */
-html[data-announcement] .app-main {
-  padding-top: 0;
-}
-
-/* The header sits in flow below `sm`, so it does not cover the page. */
-@media (max-width: 639px) {
-  .app-main {
-    padding-top: 0;
-  }
-}
-
-/* At 200% text on a 320px phone, rem-based page padding would eat most of the
-   screen. Keep the side gutter in pixels so the content column stays usable
-   instead of stacking one letter per line. */
-@media (max-width: 360px) {
-  .app-main {
-    padding-left: 16px;
-    padding-right: 16px;
-  }
-
-  /* With 200% text there is no room for the artwork beside the text. Stack
-     them so the track and profile names keep a readable column. */
-  .now-playing-card,
-  .profile-header-row {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-}
-
 button,
 a {
   cursor: pointer;
@@ -808,141 +473,6 @@ a {
 :focus-visible {
   outline: 2px solid var(--color-cobalt);
   outline-offset: 2px;
-}
-
-/* Listening-insights motion. The global reduced-motion rule below disables it. */
-@keyframes insight-rise {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes insight-grow {
-  from {
-    transform: scaleY(0);
-  }
-  to {
-    transform: scaleY(1);
-  }
-}
-
-@keyframes insight-stretch {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
-}
-
-@keyframes insight-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes content-fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-.content-fade-in {
-  animation: content-fade-in 0.3s ease-out both;
-}
-
-/* Only the week's content moves; the app header stays spatially stable. */
-.weekly-week {
-  view-transition-name: weekly-week;
-}
-
-/* The weekly dashboard keeps the page still and moves only its week column;
-   motion.css already pins the root group for every transition. */
-
-::view-transition-group(weekly-week) {
-  animation-duration: var(--week-transition-duration);
-  animation-timing-function: var(--ease-in-out);
-}
-
-::view-transition-old(weekly-week),
-::view-transition-new(weekly-week) {
-  animation-duration: var(--week-transition-duration);
-  animation-timing-function: var(--ease-in-out);
-  animation-fill-mode: both;
-  mix-blend-mode: normal;
-}
-
-@keyframes week-forward-out {
-  to {
-    opacity: 0;
-    transform: translateX(-24px);
-  }
-}
-
-@keyframes week-forward-in {
-  from {
-    opacity: 0;
-    transform: translateX(32px);
-  }
-}
-
-@keyframes week-backward-out {
-  to {
-    opacity: 0;
-    transform: translateX(24px);
-  }
-}
-
-@keyframes week-backward-in {
-  from {
-    opacity: 0;
-    transform: translateX(-32px);
-  }
-}
-
-html:active-view-transition-type(week-forward)::view-transition-old(weekly-week) {
-  animation-name: week-forward-out;
-}
-
-html:active-view-transition-type(week-forward)::view-transition-new(weekly-week) {
-  animation-name: week-forward-in;
-}
-
-html:active-view-transition-type(week-backward)::view-transition-old(weekly-week) {
-  animation-name: week-backward-out;
-}
-
-html:active-view-transition-type(week-backward)::view-transition-new(weekly-week) {
-  animation-name: week-backward-in;
-}
-
-.insight-rise {
-  animation: insight-rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-.insight-bar {
-  animation: insight-grow 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-.insight-stretch {
-  animation: insight-stretch 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-.insight-vinyl {
-  background-image: repeating-radial-gradient(
-    circle at center,
-    #0a0a0a 0 3px,
-    #1c1c1c 3px 6px
-  );
-  animation: insight-spin 9s linear infinite;
 }
 
 /* The story viewer (T35). One card, 390px wide and 9:16 on desktop,

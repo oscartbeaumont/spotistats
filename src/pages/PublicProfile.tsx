@@ -159,7 +159,7 @@ export default function PublicProfilePage() {
         };
 
         return (
-          <main class="mx-auto w-full max-w-[1000px] px-page pb-10 pt-3 md:pt-6">
+          <main class="page-enter mx-auto w-full max-w-[1000px] px-page pb-10 pt-3 md:pt-6">
             <Seo
               title={seo().title}
               path={profilePath(profile().username)}

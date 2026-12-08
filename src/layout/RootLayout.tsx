@@ -125,6 +125,34 @@ function PageSkeleton() {
   );
 }
 
+/**
+ * Marks the document for the length of the first page's entrance.
+ *
+ * The staggered section entrance (motion.css) must not run inside a page
+ * transition: the incoming page would be snapshotted while its sections are
+ * still at opacity 0, and the transition would fade in a blank frame. A client
+ * navigation already animates the page, so only the document load asks for it.
+ */
+function PageEntrance() {
+  onSettled(() => {
+    if (typeof document === "undefined") return;
+
+    // `Document` writes this marker into the server HTML so the first paint
+    // already has the sections where the entrance starts. It only has to go:
+    // a client navigation animates the page with a view transition, and the
+    // sections of the incoming page must not fade up inside that snapshot.
+    const root = document.documentElement;
+
+    const timer = window.setTimeout(() => {
+      root.removeAttribute("data-page-enter");
+    }, 700);
+
+    return () => window.clearTimeout(timer);
+  });
+
+  return null;
+}
+
 /** Mounts the click listener that turns link navigation into a transition. */
 function RouteTransitions() {
   const navigate = useNavigate();
@@ -294,6 +322,9 @@ export function RootLayout(props: { children?: JSX.Element }) {
       </Show>
 
       <RouteTransitions />
+      <Show when={!bare()}>
+        <PageEntrance />
+      </Show>
     </Show>
   );
 }

@@ -98,7 +98,7 @@ export default function LandingPage() {
       <Show
         when={sample()}
         fallback={
-          <main class="flex-1">
+          <main class="page-enter flex-1">
             <section class="mx-auto w-full max-w-[1440px] px-page pb-14 pt-8 md:pb-20 md:pt-14">
               <div class="grid items-center gap-12 lg:gap-14 xl:grid-cols-[minmax(0,1fr)_640px]">
                 <div class="min-w-0">

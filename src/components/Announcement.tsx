@@ -80,10 +80,10 @@ export function Announcement(props: { offsetForFixedHeader?: boolean }) {
       <div class={props.offsetForFixedHeader ? "sm:pt-[6.5rem]" : undefined}>
         <aside
           aria-label="Announcement"
-          class="border-b-4 border-[var(--ink)] bg-[var(--green)] text-[var(--ink)]"
+          class="border-b border-ink bg-butter text-ink"
         >
           <div class="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-x-4 gap-y-2 p-4">
-            <p class="prose m-0 min-w-0 grow basis-64 font-bold text-[var(--ink)]">
+            <p class="m-0 min-w-0 grow basis-64 text-small font-bold text-ink">
               {text()}
             </p>
             <Button variant="outline" onClick={dismiss}>

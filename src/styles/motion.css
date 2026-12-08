@@ -19,8 +19,44 @@
 }
 
 .enter {
-  animation: enter var(--dur-enter) var(--ease-out) both;
+  animation: enter var(--dur-enter) var(--ease-out) backwards;
   animation-delay: calc(var(--i, 0) * var(--stagger));
+}
+
+/*
+ * Page load: a routed page's top-level sections arrive in order, tiles first
+ * then charts then lists, each 40ms after the one above it.
+ *
+ * The marker is on <html> and lives only for the first document load, set by
+ * the layout for as long as the entrance runs. A client navigation already
+ * animates the whole page with a view transition, and snapshotting a page
+ * whose sections are still at opacity 0 would fade in a blank frame.
+ */
+html[data-page-enter] .page-enter > :nth-child(1) {
+  animation-delay: 0ms;
+}
+
+html[data-page-enter] .page-enter > :nth-child(2) {
+  animation-delay: calc(1 * var(--stagger));
+}
+
+html[data-page-enter] .page-enter > :nth-child(3) {
+  animation-delay: calc(2 * var(--stagger));
+}
+
+html[data-page-enter] .page-enter > :nth-child(4) {
+  animation-delay: calc(3 * var(--stagger));
+}
+
+html[data-page-enter] .page-enter > :nth-child(n + 5) {
+  animation-delay: calc(4 * var(--stagger));
+}
+
+html[data-page-enter] .page-enter > * {
+  animation-name: enter;
+  animation-duration: var(--dur-enter);
+  animation-timing-function: var(--ease-out);
+  animation-fill-mode: backwards;
 }
 
 /* Charts: bars grow from the baseline, left to right. The height itself is
@@ -36,26 +72,19 @@
 
 .bar {
   transform-origin: bottom;
-  animation: bar-grow var(--dur-chart) var(--ease-out) both;
+  animation: bar-grow var(--dur-chart) var(--ease-out) backwards;
   animation-delay: calc(var(--i, 0) * 12ms);
 }
 
 .spark-bar {
   transform-origin: bottom;
-  animation: bar-grow calc(var(--dur-chart) * 0.66) var(--ease-out) both;
+  animation: bar-grow calc(var(--dur-chart) * 0.66) var(--ease-out) backwards;
   animation-delay: calc(var(--i, 0) * 8ms);
 }
 
-/* The busiest bar pulses once when it becomes the highlighted one. */
-@keyframes pulse {
-  50% {
-    opacity: 0.7;
-  }
-}
-
-.pulse {
-  animation: pulse 900ms var(--ease-in-out) 1;
-}
+/* The busiest bar pulses once when it becomes the highlighted one. It is a
+   Web Animations opacity pulse (motion.ts → pulseOnce), because the bar it
+   belongs to is re-targeted from the same data change. */
 
 @keyframes shimmer {
   from {
@@ -87,7 +116,8 @@
 }
 
 /* A resolved review row leaves before it is removed: the row itself is not
-   deleted mid-animation, so the list closes up once the class is gone. */
+   deleted mid-animation. The rows below it slide up into the gap with the
+   transform flip in motion.ts -> flipRows. */
 @keyframes collapse-out {
   to {
     opacity: 0;
@@ -104,27 +134,67 @@
   animation: fade var(--dur-hover) var(--ease-out) both;
 }
 
-/* Hover is for devices with a pointer: tiles and cards lift 2px, rows tint. */
+/* Hover is for devices with a pointer: tiles and cards lift 2px, rows tint.
+   The hover writes `translate` and the press writes `scale` rather than both
+   writing `transform`: a tile is both, and sharing one `transform` transition
+   would take the later rule's duration and drop the shadow's fade. */
 @media (hover: hover) and (pointer: fine) {
   .lift {
     transition:
-      transform var(--dur-hover) var(--ease-out),
+      translate var(--dur-hover) var(--ease-out),
       box-shadow var(--dur-hover) var(--ease-out);
   }
 
   .lift:hover {
-    transform: translateY(-2px);
+    translate: 0 -2px;
     box-shadow: 0 14px 28px rgb(18 18 18 / 0.1);
   }
 }
 
-/* Press: buttons shrink for 100ms. */
+/* Hover (pointer devices only): the underline slides out from under a link
+   with a transform. A background-size animation would repaint the text on
+   every frame, and an underline that appears at once would jump. */
+@media (hover: hover) and (pointer: fine) {
+  .link-slide {
+    position: relative;
+    text-decoration: none;
+  }
+
+  .link-slide::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    bottom: -2px;
+    height: 1px;
+    background: currentColor;
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform var(--dur-hover) var(--ease-out);
+  }
+
+  .link-slide:hover::after,
+  .link-slide:focus-visible::after {
+    transform: scaleX(1);
+  }
+}
+
+/* Press: buttons and tiles shrink for 100ms, on their own property so a
+   lifted tile keeps its hover transition. */
 .press {
-  transition: transform var(--dur-press) var(--ease-out);
+  transition: scale var(--dur-press) var(--ease-out);
 }
 
 .press:active {
-  transform: scale(0.97);
+  scale: 0.97;
+}
+
+/* A tile is both: it needs all three transitions, since the last single-class
+   rule would otherwise replace the list and drop the lift's shadow fade. */
+.lift.press {
+  transition:
+    translate var(--dur-hover) var(--ease-out),
+    box-shadow var(--dur-hover) var(--ease-out),
+    scale var(--dur-press) var(--ease-out);
 }
 
 /* The now-playing equaliser, paused when nothing is playing. */
@@ -225,18 +295,25 @@ html[data-vt="page-forward"]::view-transition-new(page) {
   .bar,
   .spark-bar,
   .skeleton,
-  .equaliser-bar,
-  .pulse {
+  .equaliser-bar {
     animation: none;
   }
 
   .lift,
   .lift:hover,
+  .lift.press,
   .press,
   .press:active {
-    transform: none;
+    translate: none;
+    scale: none;
     box-shadow: inherit;
     transition: none;
+  }
+
+  /* Without movement the line would simply appear under the pointer, so
+     reduced motion keeps the link's resting look: no line. */
+  .link-slide::after {
+    display: none;
   }
 
   ::view-transition-group(*),

@@ -214,13 +214,13 @@ export function PublicLayout(props: { children?: JSX.Element }) {
           <div class="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-x-6 gap-y-2 px-page py-8 text-small text-mute">
             <span class="font-semibold text-ink">Spotistats</span>
             <span>Created by Oscar Beaumont</span>
-            <a href="/privacy" class="no-underline hover:text-ink">
+            <a href="/privacy" class="link-slide hover:text-ink">
               Privacy
             </a>
-            <a href="/terms" class="no-underline hover:text-ink">
+            <a href="/terms" class="link-slide hover:text-ink">
               Terms
             </a>
-            <a href="/security" class="no-underline hover:text-ink">
+            <a href="/security" class="link-slide hover:text-ink">
               Security
             </a>
           </div>
