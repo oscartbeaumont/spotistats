@@ -21,6 +21,21 @@ describe("runApi", () => {
     expect(handler).toHaveBeenCalledOnce();
   });
 
+  it("sends a mutation once when retries are off", async () => {
+    let attempts = 0;
+    const effect = () =>
+      Effect.suspend(() => {
+        attempts += 1;
+
+        return Effect.fail({ _tag: "UpstreamError", status: 503 });
+      });
+
+    await expect(
+      runApi(effect(), { retry: "none" }),
+    ).rejects.toMatchObject({ _tag: "UpstreamError" });
+    expect(attempts).toBe(1);
+  });
+
   it("does not sign out for any other failure", async () => {
     const handler = vi.fn();
     setUnauthorizedHandler(handler);
@@ -44,7 +59,9 @@ describe("apiFailureMessage", () => {
   it("reads the status a response carried", () => {
     expect(apiFailureMessage({ response: { status: 404 } })).toMatch(/couldn't find/i);
     expect(apiFailureMessage({ response: { status: 429 } })).toMatch(/too many requests/i);
-    expect(apiFailureMessage({ response: { status: 503 } })).toMatch(/didn't answer/i);
+    expect(apiFailureMessage({ response: { status: 503 } })).toMatch(
+      /couldn't reach that service/i,
+    );
   });
 
   it("recognises a dropped connection by its wording", () => {

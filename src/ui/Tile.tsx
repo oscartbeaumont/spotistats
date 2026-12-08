@@ -58,7 +58,9 @@ export function Tile(props: {
 
       <p class="mt-2 flex flex-wrap items-baseline gap-x-2 font-sans">
         <span class="text-tile-value">{props.value}</span>
-        <Show when={props.sub && !props.compact}>
+        {/* Compact only hides the sub on a phone; the desktop tile keeps it,
+            which is how the reference draws the result and landing tiles. */}
+        <Show when={props.sub}>
           <span class="hidden text-small opacity-80 md:inline">{props.sub}</span>
         </Show>
       </p>

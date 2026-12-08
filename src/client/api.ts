@@ -37,8 +37,8 @@ const client = Effect.runSync(
  * Safari reports it as `TypeError: Load failed`, which the client wraps as an
  * `HttpClientError` with a `TransportError` reason. A single dropped fetch
  * used to reach the error boundary and blank the page, so retry it a few times
- * before treating it as final. Retrying is safe here: the routes are reads or
- * idempotent writes, and the worker is one origin away.
+ * before treating it as final. Retrying is only safe for reads: a POST that
+ * creates a job is not idempotent, so mutations opt out with `retry: "none"`.
  */
 const transient = <E>(error: E): boolean => {
   if (
@@ -67,20 +67,32 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
   unauthorizedHandler = handler;
 }
 
+export interface RunApiOptions {
+  /**
+   * "transient" (the default) retries dropped connections and 5xx answers;
+   * "none" sends once, for a mutation that must not run twice.
+   */
+  readonly retry?: "transient" | "none";
+}
+
 /** Runs one typed API call, retrying only transport and upstream 5xx failures. */
 export const runApi = async <A, E>(
   effect: Effect.Effect<A, E, never>,
+  options: RunApiOptions = {},
 ): Promise<A> => {
+  const attempt =
+    (options.retry ?? "transient") === "transient"
+      ? effect.pipe(
+          Effect.retry({
+            schedule: Schedule.exponential("250 millis"),
+            times: 3,
+            while: transient,
+          }),
+        )
+      : effect;
+
   try {
-    return await Effect.runPromise(
-      effect.pipe(
-        Effect.retry({
-          schedule: Schedule.exponential("250 millis"),
-          times: 3,
-          while: transient,
-        }),
-      ),
-    );
+    return await Effect.runPromise(attempt);
   } catch (error: unknown) {
     if (Predicate.isTagged(error, "Unauthorized")) unauthorizedHandler?.();
 
@@ -101,9 +113,15 @@ const notFoundMessage = "We couldn't find that. It may have been removed.";
 /** What the page says when the worker asks the browser to slow down. */
 const rateLimitedMessage = "Too many requests. Wait a moment and try again.";
 
-/** What the page says when the worker could not reach its own dependency. */
+/**
+ * What the page says when the worker could not reach its own dependency.
+ *
+ * Neutral on purpose: a 5xx does not say which service failed, and naming the
+ * wrong one (the stats service for a YouTube write) sends people to fix the
+ * wrong thing.
+ */
 const serviceUnavailableMessage =
-  "The stats service didn't answer. Try again in a moment.";
+  "Spotistats couldn't reach that service right now. Try again in a moment.";
 
 /** What the page says when the browser could not reach Spotistats at all. */
 const unreachableMessage =
@@ -261,7 +279,9 @@ export const api = {
   updateProfile: (patch: ProfileSettingsPatch) =>
     runApi(client.profile.updateProfile({ payload: patch })),
   claimUsername: (username: string) =>
-    runApi(client.profile.claimUsername({ payload: { username } })),
+    runApi(client.profile.claimUsername({ payload: { username } }), {
+      retry: "none",
+    }),
   usernameAvailable: (name: string) =>
     runApi(client.profile.usernameAvailable({ params: { name } })),
 
@@ -279,14 +299,18 @@ export const api = {
     ),
 
   deleteAccount: (confirm: string) =>
-    runApi(client.profile.deleteAccount({ query: { confirm } })),
+    runApi(client.profile.deleteAccount({ query: { confirm } }), {
+      retry: "none",
+    }),
 
   // The merge screen previews both accounts from the signed offer and then
   // starts the job; the offer is the only credential either call needs.
   mergePreview: (offer: string) =>
     runApi(client["account-merge"].preview({ query: { offer } })),
   merge: (offer: string) =>
-    runApi(client["account-merge"].merge({ payload: { offer } })),
+    runApi(client["account-merge"].merge({ payload: { offer } }), {
+      retry: "none",
+    }),
 
   // The Library hub (T31). Jobs are the page's one source of truth: a backup,
   // restore, import and transfer all appear in the same list.
@@ -295,9 +319,11 @@ export const api = {
   job: (id: string) => runApi(client.jobs.get({ params: { id } })),
   cancelJob: (id: string) => runApi(client.jobs.cancel({ params: { id } })),
   backup: (params: BackupParams) =>
-    runApi(client.backups.create({ payload: params })),
+    runApi(client.backups.create({ payload: params }), { retry: "none" }),
   restore: (params: TransferParams) =>
-    runApi(client.transfers.create({ payload: params })),
+    runApi(client.transfers.create({ payload: params }), { retry: "none" }),
   lastfmBackfill: (identityId?: string) =>
-    runApi(client.imports.lastfmBackfill({ payload: { identityId } })),
+    runApi(client.imports.lastfmBackfill({ payload: { identityId } }), {
+      retry: "none",
+    }),
 } as const;

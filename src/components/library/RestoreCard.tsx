@@ -4,7 +4,7 @@ import type { Config, ServiceId, SessionIdentity } from "~/api";
 import type { UploadResult } from "~/api/backups";
 import type { JobRecord } from "~/api/jobs";
 import { api, apiFailureMessage } from "~/client/api";
-import { uploadArchive } from "~/client/library";
+import { uploadArchive } from "~/client/transfer";
 import {
   canReceiveLibrary,
   formatBytes,

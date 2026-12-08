@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 
 import type { CsvMapping, ImportKind } from "~/api/imports";
@@ -179,6 +179,14 @@ export function ImportCard(props: { onJobsChanged: () => void }) {
   const [pending, setPending] = createSignal<PendingCsv | null>(null);
   const [explaining, setExplaining] = createSignal(false);
   const controllers = new Map<RowId, AbortController>();
+
+  // A file read keeps parsing after the card unmounts unless it is stopped;
+  // its worker would go on posting batches for a page nobody is on.
+  onCleanup(() => {
+    for (const controller of controllers.values()) controller.abort();
+
+    controllers.clear();
+  });
 
   const stateOf = (row: RowId): RowState => states()[row];
 

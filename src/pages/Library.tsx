@@ -5,7 +5,6 @@ import type { JobRecord } from "~/api/jobs";
 import { api, apiFailureMessage } from "~/client/api";
 import { useSession } from "~/client/session";
 import { serviceSummary } from "~/lib/library";
-import { Alert } from "~/ui/Alert";
 import { Button, buttonStyles } from "~/ui/Button";
 import { ServiceIcon } from "~/ui/ServiceIcon";
 import { serviceLabel } from "~/ui/services";
@@ -154,14 +153,6 @@ export default function LibraryPage() {
         </Show>
       </div>
 
-      <Show when={jobsError()}>
-        {(message) => (
-          <Alert tone="danger" class="mt-6">
-            {message()}
-          </Alert>
-        )}
-      </Show>
-
       <Show
         when={snapshot()}
         fallback={
@@ -248,6 +239,8 @@ export default function LibraryPage() {
               <JobsCard
                 jobs={jobs}
                 loading={loadingJobs()}
+                error={jobsError()}
+                onRetry={() => void reloadJobs()}
                 onFinished={() => void reloadJobs()}
               />
             </div>

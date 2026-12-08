@@ -234,15 +234,47 @@ describe("the draft", () => {
   });
 
   it("ticks and unticks a playlist, keeping an empty answer distinct from all", () => {
-    const one = togglePlaylist(draft({ playlists: [] }), "a", true);
+    const one = togglePlaylist(draft({ playlists: [] }), playlists, "a", true);
 
     expect(one.playlists).toEqual(["a"]);
 
-    const none = togglePlaylist(one, "a", false);
+    const none = togglePlaylist(one, playlists, "a", false);
 
     expect(none.playlists).toEqual([]);
     expect(setAllPlaylists(none, playlists, true).playlists).toBe("all");
     expect(setAllPlaylists(draft(), playlists, false).playlists).toEqual([]);
+  });
+
+  it("unticks one playlist from all without clearing the rest", () => {
+    const withoutB = togglePlaylist(draft(), playlists, "b", false);
+
+    expect(withoutB.playlists).toEqual(["a", "c"]);
+
+    // Ticking it back keeps the explicit list: the source may grow later, so
+    // "all" is only restored by the Select all action.
+    expect(togglePlaylist(withoutB, playlists, "b", true).playlists).toEqual([
+      "a",
+      "c",
+      "b",
+    ]);
+  });
+
+  it("resets the playlist selection when the source changes", () => {
+    const chosen = draft({ playlists: ["a"] });
+
+    expect(
+      chooseSource(chosen, { kind: "service", service: "spotify" }, spotify)
+        .playlists,
+    ).toEqual(["a"]);
+
+    expect(
+      chooseSource(chosen, { kind: "service", service: "lastfm" }, lastfm)
+        .playlists,
+    ).toBe("all");
+
+    expect(
+      chooseSource(chosen, { kind: "archive" }, null).playlists,
+    ).toBe("all");
   });
 
   it("drops the categories a new target cannot take", () => {

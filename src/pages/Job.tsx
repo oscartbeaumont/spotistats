@@ -12,6 +12,7 @@ import { forgetUnseen } from "~/client/unseen";
 import { isTerminal } from "~/lib/jobs";
 import {
   flipRows,
+  motionTokens,
   prefersReducedMotion,
   springIn,
   staggerStyle,
@@ -31,7 +32,6 @@ import {
   confidencePercent,
   decodeTransferParams,
   decodeTransferResult,
-  jobStatusLabels,
   missingCount,
   progressDetail,
   progressHeadline,
@@ -52,6 +52,8 @@ import {
   type ReviewRow,
 } from "~/lib/transfer";
 
+import { LoadFailure } from "~/components/LoadFailure";
+import { StatusChip } from "~/components/library/StatusChip";
 import { DownloadIcon, RetryIcon, WarnIcon } from "~/components/transfer/icons";
 import { MoreOptions } from "~/components/transfer/MoreOptions";
 import { PhaseList, StepSegments, Stepper, type Step } from "~/components/transfer/Stepper";
@@ -65,14 +67,6 @@ import { ConfidenceChip, ReviewRowCard, TrackLine } from "~/components/transfer/
  * reads the same snapshot either way. Review decisions live here until they
  * are submitted, because every uncertain row needs one before writing starts.
  */
-
-const statusTone = (status: JobStatus): string => {
-  if (status === "succeeded") return "bg-up-bg text-up";
-  if (status === "failed" || status === "cancelled") return "bg-down-bg text-down";
-  if (status === "waiting_quota") return "bg-butter text-ink";
-
-  return "bg-surface text-cobalt shadow-[inset_0_0_0_1px_var(--color-cobalt)]";
-};
 
 const phaseSteps = (phases: readonly { name: string; state: string }[]): readonly Step[] =>
   phases.map((phase) => ({
@@ -171,13 +165,61 @@ export default function JobPage() {
   const toDecide = () => [...reviewRows(), ...missingRows()];
   const remaining = () => reviewProgress(toDecide(), decisions()).remaining;
 
-  // Stored rows, so the list keys by item and a new match appends instead of
-  // rebuilding the five rows that are already on screen.
-  const recent = (): readonly JobItem[] => {
-    const streamed = (live()?.items ?? []).slice(-5);
+  // The five most recent matches, newest first, so a fresh row is at the top
+  // where the eye already is.
+  const recent = createMemo((): readonly JobItem[] => {
+    const streamed = live()?.items ?? [];
 
-    return streamed.length > 0 ? streamed : recentRows();
-  };
+    return streamed.length > 0 ? streamed.slice(-5).reverse() : recentRows();
+  });
+
+  /*
+   * The live socket writes the rows, so there is no list update here to wrap in
+   * `flipRows`; the flip runs after the DOM has the new order instead. Each row
+   * starts where it was last seen and slides into place. Reduced motion and a
+   * list that is not mounted simply update.
+   */
+  let recentTops = new Map<string, number>();
+
+  createEffect(
+    () => recent().map((item) => item.itemKey).join("|"),
+    () => {
+      window.requestAnimationFrame(() => {
+        const list = document.querySelector<HTMLElement>("[data-recent-list]");
+
+        if (list === null || prefersReducedMotion()) return;
+
+        const tops = new Map<string, number>();
+
+        for (const row of list.querySelectorAll<HTMLElement>("[data-row-key]")) {
+          const key = row.dataset["rowKey"];
+
+          if (key === undefined) continue;
+
+          const top = row.getBoundingClientRect().top;
+          const was = recentTops.get(key);
+
+          tops.set(key, top);
+
+          if (was === undefined) continue;
+
+          const moved = was - top;
+
+          if (Math.abs(moved) < 1) continue;
+
+          row.animate(
+            [{ transform: `translateY(${moved}px)` }, { transform: "none" }],
+            {
+              duration: motionTokens.enter,
+              easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+            },
+          );
+        }
+
+        recentTops = tops;
+      });
+    },
+  );
 
   const allOf = async (status: "review" | "missing"): Promise<readonly JobItem[]> => {
     const rows: JobItem[] = [];
@@ -196,8 +238,17 @@ export default function JobPage() {
     return rows;
   };
 
+  /*
+   * Only the newest run may write. An overlapping refresh starts before the
+   * previous one has answered, and a slow older answer would otherwise put
+   * stale rows (or a stale count) back on screen.
+   */
+  let itemsGeneration = 0;
+
   const loadItems = async () => {
     if (id === "") return;
+
+    const mine = ++itemsGeneration;
 
     try {
       const [review, missing, matched, newest] = await Promise.all([
@@ -206,6 +257,8 @@ export default function JobPage() {
         transferApi.items(id, { status: "matched", limit: 50 }),
         transferApi.items(id, { status: "matched", limit: 5, order: "desc" }),
       ]);
+
+      if (mine !== itemsGeneration) return;
 
       setReviewRows(toRows(review));
       setMissingRows(toRows(missing));
@@ -220,11 +273,15 @@ export default function JobPage() {
           transferApi.items(id, { status: "skipped", limit: 1 }),
         ]);
 
+        if (mine !== itemsGeneration) return;
+
         setWritten(writtenPage.total);
         setFailedItems(failedPage.total);
         setSkippedItems(skippedPage.total);
       }
     } catch (error) {
+      if (mine !== itemsGeneration) return;
+
       setActionError(apiFailureMessage(error));
     }
   };
@@ -234,6 +291,7 @@ export default function JobPage() {
 
     try {
       setRecord(await transferApi.job(id));
+      setLoadError(null);
     } catch (error) {
       setLoadError(apiFailureMessage(error));
     }
@@ -242,12 +300,19 @@ export default function JobPage() {
   onSettled(() => {
     setSubscription(subscribeJob(id));
     void loadJob();
-    void loadItems();
+    // The first read already covers the current status, so seed the comparison
+    // once it lands. Without this the refresh effect treats its own first run
+    // as a change and reads every item page a second time.
+    void loadItems().finally(() => {
+      lastStatus = status();
+      primed = true;
+    });
   });
 
   // Item lists follow the job: a status change or 50 more matches refresh them.
   let refreshTimer: ReturnType<typeof setTimeout> | null = null;
   let lastStatus: JobStatus | null = null;
+  let primed = false;
 
   createEffect(
     () => {
@@ -261,6 +326,8 @@ export default function JobPage() {
         : `${counts}|${Math.floor((current?.progress?.done ?? 0) / 50)}`;
     },
     () => {
+      if (!primed) return;
+
       const current = status();
       const changed = current !== lastStatus;
 
@@ -316,9 +383,19 @@ export default function JobPage() {
   );
 
   onCleanup(() => {
+    disposed = true;
+
     if (refreshTimer !== null) clearTimeout(refreshTimer);
+
+    for (const timer of collapseTimers) window.clearTimeout(timer);
+
+    collapseTimers.clear();
     subscription()?.close();
   });
+
+  /** Collapse animations still running; a teardown must not leave one behind. */
+  const collapseTimers = new Set<number>();
+  let disposed = false;
 
   /**
    * Applies a decision after the row has visibly left.
@@ -336,7 +413,11 @@ export default function JobPage() {
 
     setResolving((current) => new Set(current).add(row.itemKey));
 
-    window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
+      collapseTimers.delete(timer);
+
+      if (disposed) return;
+
       setResolving((current) => {
         const next = new Set(current);
 
@@ -354,6 +435,8 @@ export default function JobPage() {
       );
       focusNextRow();
     }, 180);
+
+    collapseTimers.add(timer);
   };
 
   const accept = (row: ReviewRow, chosen: string) => {
@@ -507,7 +590,7 @@ export default function JobPage() {
         <Show when={snapshot() ?? record()}>
           <div class="mt-4 flex flex-wrap items-start justify-between gap-4 md:mt-6">
             <div class="min-w-0">
-              <h1 class="flex flex-wrap items-center gap-3 text-h2 text-ink">
+              <h1 class="flex flex-wrap items-baseline gap-3 text-h2 text-ink">
                 {status() === "succeeded"
                   ? "Transfer complete"
                   : status() === "failed"
@@ -517,13 +600,14 @@ export default function JobPage() {
                       : status() === "needs_review"
                         ? "Review matches"
                         : title()}
-                <span
-                  class={`inline-flex items-center rounded-pill px-2 py-0.5 text-small font-medium leading-none tracking-normal ${statusTone(status())}`}
-                >
-                  {status() === "needs_review" && remaining() > 0
-                    ? `${remaining()} left`
-                    : jobStatusLabels[status()]}
-                </span>
+                <StatusChip
+                  status={status()}
+                  label={
+                    status() === "needs_review" && remaining() > 0
+                      ? `${remaining()} left`
+                      : undefined
+                  }
+                />
               </h1>
               <p class="mt-1 text-small text-mute">
                 {shortJobId(id)} · {status() === "running" || status() === "queued"
@@ -544,7 +628,11 @@ export default function JobPage() {
                 }
               >
                 <Dialog open={cancelOpen()} onOpenChange={setCancelOpen}>
-                  <DialogTrigger variant="ghost" size="sm">
+                  <DialogTrigger
+                    variant="ghost"
+                    size="sm"
+                    class="max-md:px-0"
+                  >
                     Cancel transfer
                   </DialogTrigger>
                   <DialogContent
@@ -570,29 +658,44 @@ export default function JobPage() {
           </div>
         </Show>
 
-        <Show when={loadError()}>
+        <Show when={snapshot() === null ? loadError() : null}>
           {(message) => (
-            <p class="mt-6 rounded-tile bg-down-bg px-4 py-3 text-small text-down" role="alert">
-              {message()}
-            </p>
+            <LoadFailure
+              class="mt-6"
+              title="Couldn't load this transfer"
+              message={message()}
+              onRetry={async () => {
+                await Promise.all([loadJob(), loadItems()]);
+              }}
+            >
+              <a href="/library" class="no-underline hover:underline">
+                Back to library
+              </a>
+            </LoadFailure>
           )}
         </Show>
 
-        <Show when={actionError()}>
-          {(message) => (
-            <p class="mt-6 rounded-tile bg-down-bg px-4 py-3 text-small text-down" role="alert">
-              {message()}
-            </p>
-          )}
+        {/* A failed action banner under a failed first read would repeat the
+            same problem twice; the card above already owns the retry. */}
+        <Show when={!loadError()}>
+          <Show when={actionError()}>
+            {(message) => (
+              <p class="mt-6 rounded-tile bg-down-bg px-4 py-3 text-small text-down" role="alert">
+                {message()}
+              </p>
+            )}
+          </Show>
         </Show>
 
         <Show
           when={snapshot()}
           fallback={
-            <div class="mt-8 grid gap-gap lg:grid-cols-[minmax(0,1fr)_320px]">
-              <Skeleton class="h-64 w-full" />
-              <Skeleton class="h-48 w-full" />
-            </div>
+            <Show when={loadError() === null}>
+              <div class="mt-8 grid gap-gap lg:grid-cols-[minmax(0,1fr)_320px]">
+                <Skeleton class="h-64 w-full" />
+                <Skeleton class="h-48 w-full" />
+              </div>
+            </Show>
           }
         >
           {(current) => (
@@ -756,7 +859,9 @@ function ProgressView(props: {
           </Show>
 
           <Show when={props.snapshot.status !== "waiting_quota"}>
-            <p class="mt-4 rounded-tile bg-prev px-4 py-3 text-small text-mute">
+            {/* The sidebar repeats this on desktop; only the phone needs it in
+                the progress card. */}
+            <p class="mt-4 rounded-tile bg-prev px-4 py-3 text-small text-mute lg:hidden">
               You can close this tab. We keep going and show the results here when
               you come back.
             </p>
@@ -778,13 +883,14 @@ function ProgressView(props: {
               </p>
             }
           >
-            <ul class="divide-y divide-line border-t border-line">
+            <ul data-recent-list class="divide-y divide-line border-t border-line">
               <For each={props.recent}>
                 {(item, index) => {
                   const row = reviewRow(item);
 
                   return row === null ? null : (
                     <li
+                      data-row-key={item.itemKey}
                       class="enter px-pad py-3"
                       style={staggerStyle(Math.min(index(), 4))}
                     >
@@ -1161,9 +1267,20 @@ function ResultsView(props: {
 
   const rows = () => props.result?.items ?? [];
   const playlists = () => rows().filter((item) => item.kind === "playlist").length;
+  const failedPlaylists = () =>
+    rows().filter((item) => item.failed.length > 0).length;
   const tracks = () => totals().added + totals().skipped + totals().failed;
   const reportUrl = () => props.result?.reportUrl ?? null;
   const canRetry = () => totals().failed > 0;
+  /*
+   * The report is written under the backups/ lifecycle, which deletes after
+   * 24 hours. Expire the link an hour early so nobody presses a download that
+   * ends in a 404; the hourly job that sweeps the objects cannot be relied on
+   * to run at exactly the same minute as the link.
+   */
+  const reportExpired = () =>
+    props.finishedAt !== null &&
+    Date.now() - props.finishedAt > 23 * 60 * 60 * 1000;
 
   return (
     <div class="space-y-gap">
@@ -1180,23 +1297,20 @@ function ResultsView(props: {
           label="Added"
           value={totals().added.toLocaleString("en-GB")}
           sub={`of ${tracks().toLocaleString("en-GB")} tracks`}
-          bars={rows().map((item) => item.added)}
         />
         <Tile
           compact
           tone="butter"
           label="Skipped"
           value={totals().skipped.toLocaleString("en-GB")}
-          sub="already there or skipped"
-          bars={rows().map((item) => item.skipped)}
+          sub="already there"
         />
         <Tile
           compact
           tone="coral"
           label="Failed"
           value={totals().failed.toLocaleString("en-GB")}
-          sub={canRetry() ? "safe to retry" : "nothing lost"}
-          bars={rows().map((item) => item.failed.length)}
+          sub={`in ${failedPlaylists().toLocaleString("en-GB")} playlist${failedPlaylists() === 1 ? "" : "s"}`}
         />
       </ResultTiles>
 
@@ -1207,13 +1321,18 @@ function ResultsView(props: {
           </h2>
           <Show when={reportUrl()}>
             {(href) => (
-              <a
-                href={href()}
-                download={props.downloadName}
-                class="text-small font-medium text-cobalt no-underline"
+              <Show
+                when={!reportExpired()}
+                fallback={<span class="text-small text-mute">Report expired</span>}
               >
-                Download report
-              </a>
+                <a
+                  href={href()}
+                  download={props.downloadName}
+                  class="text-small font-medium text-cobalt no-underline"
+                >
+                  Download report
+                </a>
+              </Show>
             )}
           </Show>
         </header>
@@ -1266,16 +1385,20 @@ function ResultsView(props: {
       </section>
 
       <div class="flex flex-wrap items-center gap-3">
+        {/* The header already says the report expired; a second copy beside
+            the retry button would only repeat it. */}
         <Show when={reportUrl()}>
           {(href) => (
-            <a
-              href={href()}
-              download={props.downloadName}
-              class={buttonStyles("secondary", "md")}
-            >
-              <DownloadIcon class="size-4" />
-              Download report
-            </a>
+            <Show when={!reportExpired()}>
+              <a
+                href={href()}
+                download={props.downloadName}
+                class={buttonStyles("secondary", "md")}
+              >
+                <DownloadIcon class="size-4" />
+                Download report
+              </a>
+            </Show>
           )}
         </Show>
         <Button

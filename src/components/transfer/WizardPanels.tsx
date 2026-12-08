@@ -7,6 +7,8 @@ import type { UploadResult } from "~/api/backups";
 import type { TransferSourceList } from "~/api/transfers";
 import { writeScopeStatus } from "~/client/scopes";
 import { syncedLabel } from "~/layout/AppShell";
+import { Alert } from "~/ui/Alert";
+import { Button } from "~/ui/Button";
 import { serviceLabel } from "~/ui/services";
 import { ServiceIcon } from "~/ui/ServiceIcon";
 import { Switch } from "~/ui/Switch";
@@ -50,6 +52,10 @@ export function SourceStep(props: {
   archiveBusy: boolean;
   archiveError: string | null;
   onArchive: (file: File | null) => void;
+  /** Why the chosen service's library could not be read; null when it could. */
+  sourceError: string | null;
+  sourceLoading: boolean;
+  onRetrySource: () => void;
 }) {
   const selected = () =>
     props.draft.source?.kind === "service"
@@ -198,6 +204,23 @@ export function SourceStep(props: {
           </Show>
         </div>
       </SelectCard>
+
+      <Show when={props.sourceError}>
+        {(message) => (
+          <Alert tone="danger" class="md:col-span-2">
+            <p>We couldn't read that library. {message()}</p>
+            <Button
+              variant="secondary"
+              size="sm"
+              class="mt-3"
+              loading={props.sourceLoading}
+              onClick={() => props.onRetrySource()}
+            >
+              Try again
+            </Button>
+          </Alert>
+        )}
+      </Show>
     </div>
   );
 }
@@ -262,18 +285,18 @@ export function WhatStep(props: {
       <Show
         when={!props.error}
         fallback={
-          <div class="rounded-tile bg-surface p-pad">
-            <p class="text-body text-ink" role="alert">
-              {props.error}
-            </p>
-            <button
-              type="button"
+          <Alert tone="danger">
+            <p>{props.error}</p>
+            <Button
+              variant="secondary"
+              size="sm"
+              class="mt-3"
+              loading={props.loading}
               onClick={() => props.onRetry()}
-              class="mt-3 text-small font-medium text-cobalt underline underline-offset-2"
             >
               Try again
-            </button>
-          </div>
+            </Button>
+          </Alert>
         }
       >
         <div class="relative mb-4">
@@ -340,7 +363,12 @@ export function WhatStep(props: {
                           value={playlist.id}
                           onCheckedChange={(next) =>
                             props.onDraft(
-                              togglePlaylist(props.draft, playlist.id, next === true),
+                              togglePlaylist(
+                                props.draft,
+                                playlists(),
+                                playlist.id,
+                                next === true,
+                              ),
                             )
                           }
                         >

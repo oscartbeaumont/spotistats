@@ -224,12 +224,25 @@ export function chooseSource(
   return {
     ...draft,
     source,
+    // A different library has different playlists, so a selection of ids from
+    // the old source would name playlists this one may not have.
+    playlists: sameSource(draft.source, source) ? draft.playlists : "all",
     // A target that is the same service can no longer be a target.
     target: source.kind === "service" && draft.target === source.service ? null : draft.target,
     likedTracks: draft.likedTracks && readable("likedTracks"),
     savedAlbums: draft.savedAlbums && readable("savedAlbums"),
     followedArtists: draft.followedArtists && readable("followedArtists"),
   };
+}
+
+/** Whether two draft sources name the same library. */
+function sameSource(current: DraftSource | null, next: DraftSource): boolean {
+  if (current === null || current.kind !== next.kind) return false;
+  if (current.kind === "service" && next.kind === "service") {
+    return current.service === next.service;
+  }
+
+  return true;
 }
 
 /** Picks a target and drops the categories it cannot take. */
@@ -312,8 +325,23 @@ export function selectedPlaylists<A extends PlaylistLike>(
   return playlists.filter((playlist) => chosen.has(playlist.id));
 }
 
-export function togglePlaylist(draft: TransferDraft, id: string, on: boolean): TransferDraft {
-  const current = draft.playlists === "all" ? null : draft.playlists;
+/**
+ * Ticks or unticks one playlist.
+ *
+ * "all" is a promise about future playlists, not a list of ids, so unticking
+ * one has to expand it first: otherwise removing that id from an empty set
+ * would clear every playlist instead of the one that was unticked.
+ */
+export function togglePlaylist(
+  draft: TransferDraft,
+  playlists: readonly PlaylistLike[],
+  id: string,
+  on: boolean,
+): TransferDraft {
+  const current =
+    draft.playlists === "all"
+      ? playlists.map((playlist) => playlist.id)
+      : draft.playlists;
   const next = new Set(current);
 
   if (on) next.add(id);

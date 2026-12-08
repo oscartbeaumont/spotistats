@@ -1,15 +1,13 @@
-import { Effect, Option, Schema } from "effect";
-import { layer as fetchHttpClientLayer } from "effect/http/FetchHttpClient";
-import { HttpApiClient } from "effect/http-api";
+import { Option, Schema } from "effect";
 import { createStore } from "solid-js";
 
-import { Api } from "~/api";
 import {
   JobSocketMessage,
   type JobItem,
   type JobSnapshot,
   type JobStatus,
 } from "~/api/jobs";
+import { api } from "~/client/api";
 import { errorMessage } from "~/lib/errors";
 import { applyJobEvent, initialJobSnapshot } from "~/lib/jobs";
 
@@ -146,23 +144,10 @@ const socketUrl = (id: string, baseUrl: string | undefined): string => {
 /** The live socket's first frame is a snapshot, so no separate fetch is needed. */
 const browserSocket = (url: string): LiveSocket => new WebSocket(url);
 
-const snapshotClient = () => {
-  const baseUrl =
-    typeof window === "undefined"
-      ? "http://localhost"
-      : window.location.origin;
-
-  return Effect.runSync(
-    HttpApiClient.make(Api, { baseUrl }).pipe(
-      Effect.provide(fetchHttpClientLayer),
-    ),
-  );
-};
-
 const fetchJobState = async (id: string): Promise<PolledJob> => {
-  const record = await Effect.runPromise(
-    snapshotClient().jobs.get({ params: { id } }),
-  );
+  // The shared client, so a polled read retries a dropped connection and
+  // signs the app out on a 401 exactly like every other request.
+  const record = await api.job(id);
 
   return { status: record.status, snapshot: record.progress };
 };

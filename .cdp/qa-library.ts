@@ -587,5 +587,62 @@ export default {
         await assertNoHorizontalOverflow(page, "empty library");
       },
     },
+    {
+      name: "a failing jobs list is reported inside Recent jobs, with a retry",
+      note: "The card owns this failure: no page-level banner, no empty copy and no silent skeleton.",
+      run: async (page: any) => {
+        await signIn(page, {
+          identities: [connection.spotify, connection.lastfm],
+          at: "/library",
+        });
+        await page.getByRole("heading", { name: "Library" }).waitFor();
+
+        const list = /\/api\/jobs(\?.*)?$/;
+
+        await page.route(list, (route: any) =>
+          route.fulfill({
+            status: 503,
+            contentType: "application/json",
+            body: JSON.stringify({ _tag: "InternalServerError" }),
+          }),
+        );
+
+        await page.reload();
+        await page.getByRole("heading", { name: "Recent jobs" }).waitFor();
+
+        const card = page.locator("section", {
+          has: page.getByRole("heading", { name: "Recent jobs" }),
+        });
+
+        await card
+          .getByText(/Spotistats couldn't reach that service right now/)
+          .waitFor({ timeout: 15_000 });
+        await card.getByRole("button", { name: "Try again" }).waitFor();
+        assert.equal(await page.getByText(/Nothing has run yet/).count(), 0);
+
+        // The card sits below the fold on a phone; the screenshot is the evidence.
+        await card.scrollIntoViewIfNeeded();
+      },
+    },
+    {
+      name: "retrying the jobs list brings the card back",
+      run: async (page: any) => {
+        const card = page.locator("section", {
+          has: page.getByRole("heading", { name: "Recent jobs" }),
+        });
+
+        await page.unroute(/\/api\/jobs(\?.*)?$/);
+        await card.getByRole("button", { name: "Try again" }).click();
+        // The retry re-read a real (empty, for this fresh account) list, so the
+        // honest empty copy comes back in place of the error.
+        await card.getByText(/Nothing has run yet/).waitFor({ timeout: 15_000 });
+        assert.equal(
+          await card
+            .getByText(/Spotistats couldn't reach that service right now/)
+            .count(),
+          0,
+        );
+      },
+    },
   ],
 };

@@ -162,11 +162,20 @@ export default function TransferNewPage() {
 
   const canContinue = (): boolean => {
     switch (step()) {
-      case "from":
+      case "from": {
+        const source = draft().source;
+
+        if (source === null) return false;
+        if (source.kind === "archive") return archive() !== null;
+
+        // The library's playlists decide what step 2 can offer, so the step
+        // does not hand over until the source has answered or failed.
         return (
-          draft().source !== null &&
-          (draft().source?.kind !== "archive" || archive() !== null)
+          !sourceLoading() &&
+          sourceError() === null &&
+          sourceList() !== null
         );
+      }
       case "what":
         return (
           draft().playlists === "all" ||
@@ -198,6 +207,9 @@ export default function TransferNewPage() {
   const loadSources = async (service: ServiceId) => {
     setSourceLoading(true);
     setSourceError(null);
+    // A new source's list replaces the old one; keeping it would let Continue
+    // carry another library's playlists into the next step.
+    setSourceList(null);
 
     try {
       setSourceList(await transferApi.sources(service));
@@ -210,6 +222,15 @@ export default function TransferNewPage() {
   };
 
   let loadedFor: ServiceId | null = null;
+
+  const retrySources = () => {
+    const service = draftService(draft());
+
+    if (service === null) return;
+
+    loadedFor = service;
+    void loadSources(service);
+  };
 
   createEffect(
     () => draftService(draft()),
@@ -437,6 +458,9 @@ export default function TransferNewPage() {
                 archiveBusy={archiveBusy()}
                 archiveError={archiveError()}
                 onArchive={(file) => void onArchive(file)}
+                sourceError={sourceError()}
+                sourceLoading={sourceLoading()}
+                onRetrySource={retrySources}
               />
             </Match>
             <Match when={step() === "what"}>
@@ -448,14 +472,7 @@ export default function TransferNewPage() {
                   archive={archive()}
                   loading={sourceLoading()}
                   error={sourceError()}
-                  onRetry={() => {
-                    const service = draftService(draft());
-
-                    if (service !== null) {
-                      loadedFor = service;
-                      void loadSources(service);
-                    }
-                  }}
+                  onRetry={retrySources}
                   capabilities={capabilities}
                   targetCapabilities={targetCapabilities()}
                 />

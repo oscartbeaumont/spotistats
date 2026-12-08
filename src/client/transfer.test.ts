@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { maxRestoreArchiveBytes } from "~/api/archive";
 import { TooManyActiveJobs } from "~/api/jobs";
 import {
   ServiceNotSupported,
@@ -9,7 +10,6 @@ import {
 
 import {
   jobReportPath,
-  maxUploadBytes,
   reportFileName,
   transferFailure,
   uploadArchive,
@@ -99,7 +99,7 @@ describe("upload messages", () => {
 
   it("falls back to the status when the body has no sentence", () => {
     expect(uploadFailureMessage(413, null)).toBe(
-      "That file is larger than the 100 MB limit.",
+      "That file is larger than the 25 MB limit.",
     );
     expect(uploadFailureMessage(400, null)).toBe(
       "Send the backup as a .zip or a .json file.",
@@ -159,7 +159,10 @@ describe("uploadArchive", () => {
       return new Response("{}");
     });
 
-    const outcome = await uploadArchive(file(maxUploadBytes + 1), fetchImpl);
+    const outcome = await uploadArchive(
+      file(maxRestoreArchiveBytes + 1),
+      fetchImpl,
+    );
 
     expect(outcome.ok).toBe(false);
     expect(called).toBe(false);

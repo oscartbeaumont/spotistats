@@ -1,3 +1,5 @@
+import type { JSX } from "@solidjs/web";
+
 import type { JobStatus } from "~/api/jobs";
 import { jobStatusLabels, jobStatusTone, type JobTone } from "~/lib/library";
 
@@ -11,12 +13,16 @@ const tones: Record<JobTone, string> = {
   neutral: "border border-line text-mute",
 };
 
-export function StatusChip(props: { status: JobStatus }) {
+export function StatusChip(props: {
+  status: JobStatus;
+  /** Replaces the status word, for a count such as "3 left". */
+  label?: JSX.Element;
+}) {
   return (
     <span
       class={`inline-flex shrink-0 items-center rounded-pill px-2.5 py-0.5 text-small font-medium ${tones[jobStatusTone(props.status)]}`}
     >
-      {jobStatusLabels[props.status]}
+      {props.label ?? jobStatusLabels[props.status]}
     </span>
   );
 }

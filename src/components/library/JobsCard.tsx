@@ -8,6 +8,8 @@ import {
   jobDetail,
   jobTitle,
 } from "~/lib/library";
+import { Alert } from "~/ui/Alert";
+import { Button } from "~/ui/Button";
 import { ProgressBar } from "~/ui/ProgressBar";
 import { Skeleton } from "~/ui/Skeleton";
 
@@ -135,6 +137,9 @@ function JobRow(props: {
 export function JobsCard(props: {
   jobs: () => readonly JobRecord[];
   loading: boolean;
+  /** Why the list could not be read; the card owns the retry, not the page. */
+  error: string | null;
+  onRetry: () => void;
   onFinished: () => void;
 }) {
   const visible = () => props.jobs().slice(0, shown);
@@ -144,6 +149,22 @@ export function JobsCard(props: {
       <header class="flex items-center justify-between gap-4">
         <h2 class="text-card-title font-semibold text-ink">Recent jobs</h2>
       </header>
+
+      <Show when={props.error}>
+        {(message) => (
+          <Alert tone="danger" class="mt-3">
+            <p>{message()}</p>
+            <Button
+              variant="secondary"
+              size="sm"
+              class="mt-3"
+              onClick={props.onRetry}
+            >
+              Try again
+            </Button>
+          </Alert>
+        )}
+      </Show>
 
       <Show
         when={!props.loading || props.jobs().length > 0}
@@ -158,10 +179,12 @@ export function JobsCard(props: {
         <Show
           when={visible().length > 0}
           fallback={
-            <p class="mt-3 text-body text-mute">
-              Nothing has run yet. Backups, imports and transfers appear here
-              while they work, and stay after you close the tab.
-            </p>
+            <Show when={props.error === null}>
+              <p class="mt-3 text-body text-mute">
+                Nothing has run yet. Backups, imports and transfers appear here
+                while they work, and stay after you close the tab.
+              </p>
+            </Show>
           }
         >
           <ul class="mt-3">

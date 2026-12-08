@@ -3,6 +3,7 @@ import { layer as fetchHttpClientLayer } from "effect/http/FetchHttpClient";
 import { HttpApiClient } from "effect/http-api";
 
 import { Api, type ServiceId } from "~/api";
+import { maxRestoreArchiveBytes } from "~/api/archive";
 import { UploadResult } from "~/api/backups";
 import { TooManyActiveJobs, type JobItemStatus } from "~/api/jobs";
 import {
@@ -42,7 +43,7 @@ export const transferApi = {
     runApi(client.transfers.sources({ query: { service } })),
 
   create: (payload: TransferParams) =>
-    runApi(client.transfers.create({ payload })),
+    runApi(client.transfers.create({ payload }), { retry: "none" }),
 
   catalogSearch: (service: ServiceId, q: string) =>
     runApi(client.transfers.catalogSearch({ query: { service, q } })),
@@ -73,8 +74,8 @@ export const transferApi = {
 
 export const uploadsPath = "/api/uploads";
 
-/** The same cap the worker enforces, checked before a 100 MB upload starts. */
-export const maxUploadBytes = 100 * 1024 * 1024;
+/** The cap, in megabytes, for the sentence the page shows. */
+const maxUploadMegabytes = Math.round(maxRestoreArchiveBytes / (1024 * 1024));
 
 export const jobReportPath = (jobId: string): string =>
   `/api/jobs/${encodeURIComponent(jobId)}/report`;
@@ -112,7 +113,9 @@ export function uploadFailureMessage(status: number, body: unknown): string {
     return `That archive can't be restored: ${reason}`;
   }
 
-  if (status === 413) return "That file is larger than the 100 MB limit.";
+  if (status === 413) {
+    return `That file is larger than the ${maxUploadMegabytes} MB limit.`;
+  }
   if (status === 401) return "Your session expired. Sign in again.";
   if (status === 400) return "Send the backup as a .zip or a .json file.";
 
@@ -131,8 +134,11 @@ export async function uploadArchive(
   file: File,
   fetchImpl: typeof fetch = fetch,
 ): Promise<UploadOutcome> {
-  if (file.size > maxUploadBytes) {
-    return { ok: false, message: "That file is larger than the 100 MB limit." };
+  if (file.size > maxRestoreArchiveBytes) {
+    return {
+      ok: false,
+      message: `That file is larger than the ${maxUploadMegabytes} MB limit.`,
+    };
   }
 
   const form = new FormData();

@@ -907,5 +907,125 @@ export default {
         await setFontScale(page, 100);
       },
     },
+    {
+      name: "a job that cannot be read shows one card with a retry and a way back",
+      note: "The first read is the only thing on screen: no skeleton behind the card and no second, identical error strip.",
+      run: async (page: any) => {
+        const jobRoute = `**/api/jobs/${jobId}`;
+
+        await page.route(jobRoute, (route: any) =>
+          route.fulfill({
+            status: 503,
+            contentType: "application/json",
+            body: JSON.stringify({ _tag: "InternalServerError" }),
+          }),
+        );
+        // A live socket would still carry a snapshot, so this job is unreadable
+        // only when both reads fail: hold the socket open without a frame.
+        await page.routeWebSocket(
+          /\/api\/jobs\/[^/]+\/live/,
+          () => undefined,
+        );
+
+        await page.goto(`/library/jobs/${jobId}`);
+        await page
+          .getByRole("heading", { name: "Couldn't load this transfer" })
+          .waitFor({ timeout: 15_000 });
+        await page.getByRole("button", { name: "Try again" }).waitFor();
+        await page.getByRole("link", { name: "Back to library" }).waitFor();
+        // One card, one sentence: the failed-read state must not also render
+        // the generic action banner underneath it.
+        assert.equal(
+          await page.getByText("Spotistats couldn't reach that service right now. Try again in a moment.").count(),
+          1,
+        );
+        assert.equal(await page.locator(".skeleton").count(), 0);
+        await assertNoHorizontalOverflow(page, "job load failure");
+      },
+    },
+    {
+      name: "retrying an unreadable job brings the transfer back",
+      run: async (page: any) => {
+        await page.unroute(`**/api/jobs/${jobId}`);
+        await page.getByRole("button", { name: "Try again" }).click();
+        await page.getByText(/Matched 412 of 664 tracks/).waitFor({ timeout: 15_000 });
+        assert.equal(
+          await page.getByRole("heading", { name: "Couldn't load this transfer" }).count(),
+          0,
+        );
+      },
+    },
+    {
+      name: "a report past the backups lifecycle says it expired instead of 404ing",
+      run: async (page: any) => {
+        const state = jobs.get(jobId);
+
+        if (state !== undefined) {
+          state.record = record({
+            status: "succeeded",
+            progress: snapshot({ status: "succeeded", phase: "writing" }),
+            result,
+            finishedAt: Date.now() - 25 * 3_600_000,
+          });
+        }
+
+        await page.goto(`/library/jobs/${jobId}`);
+        await page.getByRole("heading", { name: "Transfer complete" }).waitFor();
+        await page.getByText("Report expired").first().waitFor();
+        assert.equal(
+          await page.getByRole("link", { name: "Download report" }).count(),
+          0,
+        );
+      },
+    },
+    {
+      name: "a source library that cannot be read blocks the wizard with a retry",
+      run: async (page: any) => {
+        const sources = "**/api/transfers/sources*";
+
+        await page.route(sources, (route: any) =>
+          route.fulfill({
+            status: 503,
+            contentType: "application/json",
+            body: JSON.stringify({ _tag: "InternalServerError" }),
+          }),
+        );
+
+        await page.goto("/library/transfer");
+        await page.getByRole("heading", { name: "Where are you moving from?" }).waitFor();
+        await page.locator("label[for='source-spotify-radio']").first().click();
+
+        await page
+          .getByText(/We couldn't read that library/)
+          .waitFor({ timeout: 15_000 });
+        await page.getByRole("button", { name: "Try again" }).waitFor();
+
+        const continueDisabled = () =>
+          page.getByRole("button", { name: "Continue" }).isDisabled();
+
+        assert.equal(await continueDisabled(), true);
+        await assertNoHorizontalOverflow(page, "source load failure");
+      },
+    },
+    {
+      name: "retrying the source library unlocks Continue",
+      run: async (page: any) => {
+        const sources = "**/api/transfers/sources*";
+
+        await page.unroute(sources);
+        await page.getByRole("button", { name: "Try again" }).click();
+        await page.waitForFunction(() => {
+          const button = Array.from(document.querySelectorAll("button")).find(
+            (element) => element.textContent?.includes("Continue"),
+          );
+
+          return button !== undefined && !button.disabled;
+        });
+        assert.equal(
+          await page.getByRole("button", { name: "Continue" }).isDisabled(),
+          false,
+        );
+      },
+    },
   ],
 };
