@@ -4,7 +4,7 @@ import { HttpRouter, HttpServer } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { Api } from "~/api";
+import { Api, type Connection, type ConnectionsView } from "~/api";
 
 import { AccountGroupLive, SessionGroupLive } from "../api";
 import { Accounts } from "../db/accounts";
@@ -55,26 +55,52 @@ const identity = (overrides: Partial<Identity> = {}): Identity => ({
   ...overrides,
 });
 
-const userStores = Layer.succeed(UserStores, {
-  // oxlint-disable-next-line quality/no-chained-type-assertions -- platform stub brand
-  forAccount: () => ({}) as unknown as DurableObjectStub<UserStore>,
-});
-
 interface Built {
   readonly dispose: () => Promise<void>;
   readonly request: (path: string, init?: RequestInit) => Promise<Response>;
   readonly enqueue: ReturnType<typeof vi.fn>;
   readonly byId: ReturnType<typeof vi.fn>;
+  readonly setHistorySync: ReturnType<typeof vi.fn>;
+  readonly remove: ReturnType<typeof vi.fn>;
+  readonly deleteSource: ReturnType<typeof vi.fn>;
   readonly clock: { now: number };
 }
 
 const handlerFor = (options: {
   readonly source?: { readonly FLAGS_OVERRIDE?: string };
   readonly found?: Identity | null;
+  readonly rows?: readonly Identity[];
   readonly clock?: { now: number };
 } = {}): Built => {
   const enqueue = vi.fn(() => Effect.succeed(1));
-  const byId = vi.fn(() => Effect.succeed(options.found ?? null));
+  let current = options.found ?? null;
+  const byId = vi.fn(() => Effect.succeed(current));
+  const rows = options.rows ?? (current === null ? [] : [current]);
+  const listByAccount = vi.fn(() => Effect.succeed(rows));
+  const setHistorySync = vi.fn(
+    (_id: string, historySync: Identity["historySync"]) => {
+      if (current !== null) current = { ...current, historySync };
+
+      return Effect.succeed(true);
+    },
+  );
+  const remove = vi.fn(() => Effect.succeed(true));
+  const deleteSource = vi.fn(async () => ({ deleted: 12 }));
+  const counts = vi.fn(async () => ({
+    plays: 0,
+    canonicalPlays: 0,
+    listeningMs: 0,
+    tracks: 0,
+    firstPlayedAtMs: null,
+    lastPlayedAtMs: null,
+    bySource: [
+      { source: "spotify" as const, plays: 1734, listeningMs: 0 },
+      { source: "lastfm" as const, plays: 12, listeningMs: 0 },
+    ],
+  }));
+  // oxlint-disable-next-line quality/no-chained-type-assertions -- platform stub brand
+  const stub = { counts, deleteSource } as unknown as DurableObjectStub<UserStore>;
+  const userStores = Layer.succeed(UserStores, { forAccount: () => stub });
   const clock = options.clock ?? { now: 0 };
   const limiter = createRateLimiter({
     limit: 1,
@@ -110,7 +136,7 @@ const handlerFor = (options: {
         Layer.mock(Spotify, {}),
         Layer.mock(Tracking, {}),
         Layer.mock(Session, {}),
-        Layer.mock(Identities, { byId }),
+        Layer.mock(Identities, { byId, listByAccount, setHistorySync, remove }),
         Layer.mock(Jobs, {}),
         Layer.mock(Accounts, {}),
         Layer.mock(JobHubs, {
@@ -133,6 +159,9 @@ const handlerFor = (options: {
     dispose,
     enqueue,
     byId,
+    setHistorySync,
+    remove,
+    deleteSource,
     clock,
     request: (path, init = {}) => web(new Request(`${origin}${path}`, init)),
   };
@@ -272,5 +301,167 @@ describe("POST /api/connections/:id/sync", () => {
     });
 
     expect(real.status).toBe(200);
+  });
+});
+
+const twoRows = () => [
+  identity(),
+  identity({ id: "identity-2", service: "lastfm" }),
+];
+
+describe("GET /api/connections", () => {
+  it("lists each connection with the play count its source contributed", async () => {
+    built = handlerFor({
+      found: identity(),
+      rows: [identity(), identity({ id: "identity-2", service: "lastfm" })],
+    });
+
+    const response = await built.request("/api/connections");
+
+    expect(response.status).toBe(200);
+    const body: ConnectionsView = await response.json();
+
+    expect(body.connections).toHaveLength(2);
+    expect(body.connections[0]?.identity.id).toBe("identity-1");
+    expect(body.connections[0]?.plays).toBe(1734);
+    expect(body.connections[1]?.identity.service).toBe("lastfm");
+    expect(body.connections[1]?.plays).toBe(12);
+  });
+
+  it("never exposes a token or a sync cursor", async () => {
+    built = handlerFor({ found: identity() });
+
+    const body: ConnectionsView = await (
+      await built.request("/api/connections")
+    ).json();
+
+    expect(Object.keys(body.connections[0]?.identity ?? {})).not.toContain(
+      "accessTokenEnc",
+    );
+    expect(Object.keys(body.connections[0]?.identity ?? {})).not.toContain(
+      "syncCursor",
+    );
+  });
+});
+
+describe("PATCH /api/connections/:id", () => {
+  it("turns history sync on and records consent", async () => {
+    built = handlerFor({ found: identity({ historySync: "off" }) });
+
+    const response = await built.request("/api/connections/identity-1", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ historySync: "on" }),
+    });
+
+    expect(response.status).toBe(200);
+    const body: Connection = await response.json();
+
+    expect(body.identity.historySync).toBe("on");
+    expect(built.setHistorySync).toHaveBeenCalledWith(
+      "identity-1",
+      "on",
+      expect.any(Number),
+      expect.any(Number),
+    );
+  });
+
+  it("turns it off without erasing the consent already given", async () => {
+    built = handlerFor({ found: identity({ historySync: "on" }) });
+
+    const response = await built.request("/api/connections/identity-1", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ historySync: "off" }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(built.setHistorySync).toHaveBeenCalledWith(
+      "identity-1",
+      "off",
+      null,
+      expect.any(Number),
+    );
+  });
+
+  it("refuses to switch on a connection waiting for a new sign-in", async () => {
+    built = handlerFor({ found: identity({ status: "reauth_required" }) });
+
+    const response = await built.request("/api/connections/identity-1", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ historySync: "on" }),
+    });
+
+    expect(response.status).toBe(409);
+    expect(built.setHistorySync).not.toHaveBeenCalled();
+  });
+
+  it("hides another account's connection", async () => {
+    built = handlerFor({ found: identity({ accountId: "account-2" }) });
+
+    const response = await built.request("/api/connections/identity-1", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ historySync: "off" }),
+    });
+
+    expect(response.status).toBe(404);
+  });
+});
+
+describe("DELETE /api/connections/:id", () => {
+  it("keeps the plays by default", async () => {
+    built = handlerFor({ found: identity(), rows: twoRows() });
+
+    const response = await built.request("/api/connections/identity-1", {
+      method: "DELETE",
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ deletedPlays: 0 });
+    expect(built.deleteSource).not.toHaveBeenCalled();
+    expect(built.remove).toHaveBeenCalledWith("identity-1");
+  });
+
+  it("deletes the source's plays when the destructive option is chosen", async () => {
+    built = handlerFor({ found: identity(), rows: twoRows() });
+
+    const response = await built.request(
+      "/api/connections/identity-1?deleteHistory=true",
+      { method: "DELETE" },
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ deletedPlays: 12 });
+    expect(built.deleteSource).toHaveBeenCalledWith("spotify");
+    expect(built.remove).toHaveBeenCalledWith("identity-1");
+  });
+
+  it("refuses to remove the account's last connection", async () => {
+    built = handlerFor({ found: identity() });
+
+    const response = await built.request(
+      "/api/connections/identity-1?deleteHistory=true",
+      { method: "DELETE" },
+    );
+
+    expect(response.status).toBe(409);
+    expect(built.remove).not.toHaveBeenCalled();
+    expect(built.deleteSource).not.toHaveBeenCalled();
+  });
+
+  it("hides another account's connection", async () => {
+    built = handlerFor({
+      found: identity({ accountId: "account-2" }),
+      rows: twoRows(),
+    });
+
+    const response = await built.request("/api/connections/identity-1", {
+      method: "DELETE",
+    });
+
+    expect(response.status).toBe(404);
+    expect(built.remove).not.toHaveBeenCalled();
   });
 });

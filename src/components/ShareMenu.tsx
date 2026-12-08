@@ -14,7 +14,11 @@ import { useSession } from "~/client/session";
 import { profilePath } from "~/lib/profile";
 import { shareDisplayUrl, shareHref, shareTargets, type ShareTarget } from "~/lib/share";
 import { siteUrl } from "~/lib/seo";
-import { buttonStyles } from "~/ui/Button";
+import {
+  buttonStyles,
+  type ButtonSize,
+  type ButtonVariant,
+} from "~/ui/Button";
 import { toast } from "~/ui/Toast";
 
 /**
@@ -145,6 +149,10 @@ export interface ShareMenuProps {
   readonly downloadName?: string;
   readonly heading?: string;
   readonly class?: string;
+  /** Settings can offer the menu while the profile is still private. */
+  readonly disabled?: boolean;
+  readonly variant?: ButtonVariant;
+  readonly size?: ButtonSize;
 }
 
 export function ShareMenu(props: ShareMenuProps) {
@@ -210,7 +218,12 @@ export function ShareMenu(props: ShareMenuProps) {
       <button
         ref={(element) => (trigger = element)}
         type="button"
-        class={buttonStyles("secondary", "sm", `gap-2 md:h-10 ${props.class ?? ""}`)}
+        disabled={props.disabled}
+        class={buttonStyles(
+          props.variant ?? "secondary",
+          props.size ?? "sm",
+          `gap-2 ${props.size === undefined || props.size === "sm" ? "md:h-10" : ""} ${props.class ?? ""}`,
+        )}
         onClick={() => void onShare()}
         aria-haspopup={canWebShare() ? undefined : "menu"}
       >

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PublicSummary, PublicSummaryPeriod, UpstreamError } from "~/api";
 import { redirectHoldMs, renameCooldownMs } from "~/lib/usernames";
 
+import { Accounts } from "./db/accounts";
 import { Profiles } from "./db/profiles";
 import { Usernames } from "./db/usernames";
 import { createTestDatabase, type TestDatabase } from "./db/testDatabase";
@@ -61,6 +62,7 @@ const userStores = Layer.succeed(UserStores, {
  * once. `clock` is read when a call runs, not when the layer is built.
  */
 const TestLive = ProfileService.layerWithClock(() => clock).pipe(
+  Layer.provideMerge(Accounts.layer),
   Layer.provideMerge(Layer.mergeAll(Profiles.layer, Usernames.layer)),
   Layer.provideMerge(userStores),
 );
@@ -293,6 +295,18 @@ describe("ProfileService settings", () => {
     expect(view.showAvatar).toBe(true);
     expect(view.period).toBe("1y");
     expect(view.showTotals).toBe(true);
+  });
+
+  it("saves the account name with the same call", async () => {
+    await run((profiles) =>
+      profiles.update("account-1", { displayName: "Dana Lopez" }),
+    );
+
+    const row = test.database
+      .prepare("SELECT display_name AS displayName FROM accounts WHERE id = 'account-1'")
+      .get() as { displayName: string };
+
+    expect(row.displayName).toBe("Dana Lopez");
   });
 });
 

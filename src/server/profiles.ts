@@ -16,6 +16,7 @@ import {
 } from "~/lib/usernames";
 
 import { sha256Hex } from "./crypto";
+import { Accounts } from "./db/accounts";
 import {
   Profiles as ProfilesRepo,
   type Profile,
@@ -32,6 +33,11 @@ import { UserStores } from "./userStore/client";
  * page is allowed to say. Keeping the rules here means the API, the SSR page
  * and the nightly sweep all reach the same answer.
  */
+
+/** Profile settings plus the account name the same form saves. */
+export type ProfileUpdate = ProfileSettings & {
+  readonly displayName?: string;
+};
 
 /** The result of claiming or changing a name; every outcome is expected. */
 export type ClaimUsernameResult =
@@ -258,6 +264,7 @@ const make = (now: () => number) =>
     const profiles = yield* ProfilesRepo;
     const usernames = yield* Usernames;
     const stores = yield* UserStores;
+    const accounts = yield* Accounts;
 
     const get = (accountId: string) =>
       Effect.gen(function* () {
@@ -266,11 +273,15 @@ const make = (now: () => number) =>
         return viewOf(yield* profiles.ensure(accountId, at), at);
       });
 
-    const update = (accountId: string, settings: ProfileSettings) =>
+    const update = (accountId: string, settings: ProfileUpdate) =>
       Effect.gen(function* () {
         const at = now();
 
         yield* profiles.ensure(accountId, at);
+
+        if (settings.displayName !== undefined) {
+          yield* accounts.setDisplayName(accountId, settings.displayName, at);
+        }
 
         const updated = yield* profiles.update(accountId, settings, at);
 
@@ -540,7 +551,7 @@ export interface ProfileServiceShape {
   readonly get: (accountId: string) => Effect.Effect<ProfileView, UpstreamError>;
   readonly update: (
     accountId: string,
-    settings: ProfileSettings,
+    settings: ProfileUpdate,
   ) => Effect.Effect<ProfileView, UpstreamError>;
   readonly availability: (
     name: string,

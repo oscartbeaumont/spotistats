@@ -1,81 +1,134 @@
 import { useLocation } from "@solidjs/router";
-import { For, Show } from "solid-js";
+import { For, Match, Switch } from "solid-js";
 
 import { useSession } from "~/client/session";
-import { OwnerShare } from "~/components/ShareMenu";
-import { Card } from "~/ui/Card";
+import { ConnectionsSection } from "~/components/settings/ConnectionsSection";
+import { DataSection } from "~/components/settings/DataSection";
+import { ProfileSection } from "~/components/settings/ProfileSection";
 
 const tabs = [
-  { href: "/settings/profile", label: "Profile" },
-  { href: "/settings/connections", label: "Connections" },
-  { href: "/settings/data", label: "Data" },
+  {
+    href: "/settings/profile",
+    label: "Profile",
+    mobileLabel: "Profile",
+  },
+  {
+    href: "/settings/connections",
+    label: "Connections",
+    mobileLabel: "Connections",
+    count: true,
+  },
+  {
+    href: "/settings/data",
+    label: "Data and deletion",
+    mobileLabel: "Data",
+  },
 ] as const;
 
-/** Settings (T33 owns the full page). */
+/**
+ * Settings (T33): the account, the services connected to it, and what happens
+ * to the data. One shell with a side rail on desktop and tabs on a phone; each
+ * section loads only its own data.
+ */
 export default function SettingsPage() {
   const location = useLocation();
   const session = useSession();
 
-  const account = () => {
-    const state = session.state();
+  /** `/settings` itself is the profile section, so a bare link still works. */
+  const active = () => {
+    const path = location.pathname;
 
-    return state.status === "signed-in" ? state.data.account : null;
+    if (path.startsWith("/settings/connections")) return 1;
+    if (path.startsWith("/settings/data")) return 2;
+
+    return 0;
   };
 
-  const active = () => tabs.find((tab) => location.pathname.startsWith(tab.href));
+  const identityCount = () => {
+    const state = session.state();
+
+    return state.status === "signed-in" ? state.data.identities.length : 0;
+  };
 
   return (
     <main class="mx-auto w-full max-w-[1440px] px-page py-8 md:py-10">
-      <p class="text-small font-semibold uppercase tracking-[0.18em] text-mute">
-        Settings
+      <h1 class="text-h2 text-ink">Settings</h1>
+      <p class="mt-3 max-w-[62ch] text-body text-mute">
+        Your account, the services you connect, and what happens to your data.
       </p>
-      <h1 class="mt-2 text-h2 text-ink">Your account.</h1>
 
-      <nav aria-label="Settings" class="mt-6 flex gap-1 border-b border-line">
+      <nav
+        aria-label="Settings"
+        class="mt-6 flex gap-6 border-b border-line md:hidden"
+      >
         <For each={tabs}>
-          {(tab) => (
+          {(tab, index) => (
             <a
               href={tab.href}
-              aria-current={active()?.href === tab.href ? "page" : undefined}
-              class={`no-underline relative px-3 py-2 text-body transition-colors duration-[var(--dur-hover)] ${
-                active()?.href === tab.href
-                  ? "font-semibold text-ink"
+              aria-current={active() === index() ? "page" : undefined}
+              class={`no-underline relative -mb-px py-3 text-body transition-colors duration-[var(--dur-hover)] ${
+                active() === index()
+                  ? "font-semibold text-ink after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-ink"
                   : "text-mute hover:text-ink"
               }`}
             >
-              {tab.label}
+              {tab.mobileLabel}
             </a>
           )}
         </For>
       </nav>
 
-      <Card class="mt-6 max-w-[62ch]" title={active()?.label ?? "Settings"}>
-        <Show
-          when={account()}
-          fallback={<p class="text-body text-mute">Signed out.</p>}
-        >
-          {(value) => (
-            <div class="space-y-2 text-body">
-              <p class="text-mute">
-                Signed in as <span class="font-semibold text-ink">{value().displayName}</span>.
-              </p>
-              <p class="text-small text-mute">
-                Profile, connections and data controls arrive with T33.
-              </p>
-              {/* T33 replaces this card; the share action belongs to the
-                  profile tab now, so T34's button is not lost in the merge. */}
-              <Show when={active()?.href === "/settings/profile"}>
-                <div class="mt-4 border-t border-line pt-4">
-                  <p class="text-small text-mute">
-                    Share your public profile with anyone who can open the link.
-                  </p>
-                  <OwnerShare class="mt-3" heading="Share your profile" />
-                </div>
-              </Show>
-            </div>
-          )}
-        </Show>
-      </Card>
+      <div class="mt-6 md:mt-8 md:grid md:grid-cols-[198px_minmax(0,1fr)] md:gap-8">
+        <nav aria-label="Settings sections" class="hidden md:block">
+          <ul class="space-y-1">
+            <For each={tabs}>
+              {(tab, index) => (
+                <li>
+                  <a
+                    href={tab.href}
+                    aria-current={active() === index() ? "page" : undefined}
+                    class={`no-underline flex items-center gap-2 rounded-control px-3.5 py-2.5 text-body transition-colors duration-[var(--dur-hover)] ${
+                      active() === index()
+                        ? "bg-surface font-semibold text-ink shadow-[0_1px_2px_rgb(18_18_18_/_0.08)] ring-1 ring-line/70"
+                        : "text-mute hover:text-ink"
+                    }`}
+                  >
+                    <span class="min-w-0 flex-1">{tab.label}</span>
+                    <ShowCount tab={tab} count={identityCount()} />
+                  </a>
+                </li>
+              )}
+            </For>
+          </ul>
+        </nav>
+
+        <div class="min-w-0">
+          <Switch fallback={<ProfileSection />}>
+            <Match when={active() === 1}>
+              <ConnectionsSection />
+            </Match>
+            <Match when={active() === 2}>
+              <DataSection />
+            </Match>
+          </Switch>
+        </div>
+      </div>
     </main>
+  );
+}
+
+/** The connection count beside "Connections", when there is one. */
+function ShowCount(props: {
+  tab: (typeof tabs)[number];
+  count: number;
+}) {
+  return (
+    <>
+      {"count" in props.tab && props.tab.count === true && props.count > 0 ? (
+        <span class="rounded-pill bg-prev px-1.5 py-0.5 font-mono text-mono-data leading-none text-mute">
+          {props.count}
+        </span>
+      ) : null}
+    </>
   );
 }

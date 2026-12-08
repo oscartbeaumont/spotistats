@@ -16,6 +16,7 @@ import {
   statsOAuthConfig,
 } from "./handler";
 import { DatabaseLive } from "./db";
+import { Accounts } from "./db/accounts";
 import { Profiles as ProfilesRepo } from "./db/profiles";
 import { Usernames } from "./db/usernames";
 import { CloudflareEnvLive } from "./env";
@@ -78,6 +79,7 @@ const publicProfileService = ProfileService.layer.pipe(
     Layer.mergeAll(
       ProfilesRepo.layer.pipe(Layer.provide(profilePlatform)),
       Usernames.layer.pipe(Layer.provide(profilePlatform)),
+      Accounts.layer.pipe(Layer.provide(profilePlatform)),
       UserStoresLive.pipe(Layer.provide(profilePlatform)),
     ),
   ),

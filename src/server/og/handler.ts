@@ -40,6 +40,7 @@ export const createOgHandler = (env: Env) => {
   const repositories = Layer.mergeAll(
     ProfilesRepo.layer,
     Usernames.layer,
+    Accounts.layer,
   ).pipe(Layer.provide(platform));
 
   const userStores = UserStoresLive.pipe(Layer.provide(platform));

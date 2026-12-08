@@ -118,7 +118,9 @@ const requestAccount = (request: Parameters<typeof withAccount>[0]) =>
  * this layer from the same place every other one does.
  */
 const ProfileLive = ProfileService.layer.pipe(
-  Layer.provideMerge(Layer.mergeAll(ProfilesRepo.layer, Usernames.layer)),
+  Layer.provideMerge(
+    Layer.mergeAll(ProfilesRepo.layer, Usernames.layer, Accounts.layer),
+  ),
   Layer.provide(DatabaseLayer),
 );
 

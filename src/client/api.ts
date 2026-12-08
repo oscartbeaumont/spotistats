@@ -265,8 +265,21 @@ export const api = {
   usernameAvailable: (name: string) =>
     runApi(client.profile.usernameAvailable({ params: { name } })),
 
+  connections: () => runApi(client.connections.list()),
   syncConnection: (id: string) =>
     runApi(client.connections.sync({ params: { id } })),
+  setConnectionSync: (id: string, historySync: "on" | "off") =>
+    runApi(client.connections.update({ params: { id }, payload: { historySync } })),
+  disconnect: (id: string, deleteHistory: boolean) =>
+    runApi(
+      client.connections.disconnect({
+        params: { id },
+        query: { deleteHistory: deleteHistory ? "true" : "false" },
+      }),
+    ),
+
+  deleteAccount: (confirm: string) =>
+    runApi(client.profile.deleteAccount({ query: { confirm } })),
 
   // The merge screen previews both accounts from the signed offer and then
   // starts the job; the offer is the only credential either call needs.

@@ -109,7 +109,7 @@ const accountView = (account: Account): SessionAccount => ({
  * skipped rather than crashed on: the session stays usable and the connection
  * reappears when its service does.
  */
-const identityView = (identity: Identity): SessionIdentity | null => {
+export const identityView = (identity: Identity): SessionIdentity | null => {
   if (!isServiceId(identity.service)) return null;
 
   return {
@@ -137,7 +137,7 @@ export interface AccountContext {
 }
 
 /** The cookie attributes that remove `ss_session` from the browser. */
-const expireSessionCookie = HttpEffect.appendPreResponseHandler(
+export const expireSessionCookie = HttpEffect.appendPreResponseHandler(
   (_request, response) =>
     Effect.orDie(
       HttpServerResponse.expireCookie(

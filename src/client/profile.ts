@@ -14,6 +14,11 @@ const [profileUsername, setProfileUsername] = createSignal<string | null>(null);
 
 export { profileUsername };
 
+/** Settings updates the cached name after a claim, so the menu follows. */
+export function rememberProfileUsername(name: string | null): void {
+  setProfileUsername(name);
+}
+
 let loading: Promise<void> | null = null;
 
 export function loadProfileUsername(): Promise<void> {

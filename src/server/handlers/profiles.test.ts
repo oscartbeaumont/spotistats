@@ -10,7 +10,8 @@ import type { ClaimUsernameResult, ProfileServiceShape } from "../profiles";
 
 import { AccountGroupLive, SessionGroupLive } from "../api";
 import { Accounts } from "../db/accounts";
-import { Identities } from "../db/identities";
+import { Identities, type Identity } from "../db/identities";
+import { Sessions } from "../db/sessions";
 import { ImportGroupLive } from "../imports/api";
 import { JobGroupLive } from "../jobs/api";
 import { JobHubs } from "../jobs/hub";
@@ -66,8 +67,25 @@ const service = {
   resolvePublic: vi.fn(() => Effect.succeed({ _tag: "not-found" as const })),
 } satisfies ProfileServiceShape;
 
+/** The deletion path's collaborators, shared by every built handler. */
+const deletion = {
+  deleteAll: vi.fn(async (): Promise<void> => undefined),
+  removeByAccount: vi.fn(
+    (): Effect.Effect<number, UpstreamError> => Effect.succeed(2),
+  ),
+  listByAccount: vi.fn(
+    (): Effect.Effect<ReadonlyArray<Identity>, UpstreamError> => Effect.succeed([]),
+  ),
+  remove: vi.fn((): Effect.Effect<boolean, UpstreamError> => Effect.succeed(true)),
+  softDelete: vi.fn(
+    (): Effect.Effect<boolean, UpstreamError> => Effect.succeed(true),
+  ),
+};
+
 const userStores = Layer.succeed(UserStores, {
-  forAccount: () => ({}) as DurableObjectStub<UserStore>,
+  forAccount: () =>
+    // oxlint-disable-next-line quality/no-chained-type-assertions -- platform stub brand
+    ({ deleteAll: deletion.deleteAll }) as unknown as DurableObjectStub<UserStore>,
 });
 
 const handlerFor = (
@@ -99,9 +117,13 @@ const handlerFor = (
         Layer.mock(Spotify, {}),
         Layer.mock(Tracking, {}),
         Layer.mock(Session, {}),
-        Layer.mock(Identities, {}),
+        Layer.mock(Identities, {
+          listByAccount: deletion.listByAccount,
+          remove: deletion.remove,
+        }),
+        Layer.mock(Sessions, { removeByAccount: deletion.removeByAccount }),
         Layer.mock(Jobs, {}),
-        Layer.mock(Accounts, {}),
+        Layer.mock(Accounts, { softDelete: deletion.softDelete }),
         Layer.succeed(SyncQueue, { enqueue: () => Effect.succeed(0) }),
         Layer.mock(JobHubs, {
           forJob: () => {
@@ -208,6 +230,33 @@ describe("PUT /api/profile", () => {
     use();
 
     const response = await request("/api/profile", json("PUT", { period: "2y" }));
+
+    expect(response.status).toBe(400);
+    expect(service.update).not.toHaveBeenCalled();
+  });
+
+  it("saves the display name trimmed with the rest of the settings", async () => {
+    use();
+
+    const response = await request(
+      "/api/profile",
+      json("PUT", { displayName: "  Dana Lopez ", period: "1y" }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(service.update).toHaveBeenCalledWith("account-1", {
+      displayName: "Dana Lopez",
+      period: "1y",
+    });
+  });
+
+  it("rejects a display name that is only spaces", async () => {
+    use();
+
+    const response = await request(
+      "/api/profile",
+      json("PUT", { displayName: "   " }),
+    );
 
     expect(response.status).toBe(400);
     expect(service.update).not.toHaveBeenCalled();
@@ -320,5 +369,104 @@ describe("GET /api/usernames/:name/available", () => {
 
     expect(refused.status).toBe(429);
     expect(await refused.text()).toContain("retryAfterMs");
+  });
+});
+const row = (id: string): Identity => ({
+  id,
+  accountId: "account-1",
+  service: "spotify",
+  externalUserId: `external-${id}`,
+  displayName: null,
+  email: null,
+  avatarUrl: null,
+  scopes: "",
+  accessTokenEnc: "sealed",
+  accessExpiresAt: null,
+  refreshTokenEnc: "sealed",
+  status: "active",
+  historySync: "on",
+  historyConsentedAt: null,
+  syncCursor: null,
+  nextSyncAfter: 0,
+  lastSyncAt: null,
+  lastError: null,
+  createdAt: 0,
+  updatedAt: 0,
+});
+
+describe("DELETE /api/account", () => {
+
+  it("refuses unless the typed confirmation matches", async () => {
+    use();
+
+    const response = await request("/api/account?confirm=nope", {
+      method: "DELETE",
+    });
+
+    expect(response.status).toBe(400);
+    expect(deletion.deleteAll).not.toHaveBeenCalled();
+    expect(service.releaseName).not.toHaveBeenCalled();
+  });
+
+  it("accepts 'delete' for an account with no username", async () => {
+    service.get.mockReturnValueOnce(Effect.succeed({ ...view, username: null }));
+    use();
+
+    const response = await request("/api/account?confirm=delete", {
+      method: "DELETE",
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ deleted: true });
+  });
+
+  it("accepts 'delete' even when the account has a username", async () => {
+    use();
+
+    const response = await request("/api/account?confirm=DELETE", {
+      method: "DELETE",
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ deleted: true });
+    expect(deletion.deleteAll).toHaveBeenCalledTimes(1);
+    expect(service.releaseName).toHaveBeenCalledWith("account-1");
+  });
+
+  it("deletes history and connections, ends sessions and holds the name", async () => {
+    deletion.listByAccount.mockReturnValueOnce(
+      Effect.succeed([row("identity-1"), row("identity-2")]),
+    );
+    use();
+
+    const response = await request("/api/account?confirm=MELODY", {
+      method: "DELETE",
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ deleted: true });
+    expect(deletion.deleteAll).toHaveBeenCalledTimes(1);
+    expect(service.releaseName).toHaveBeenCalledWith("account-1");
+    expect(deletion.removeByAccount).toHaveBeenCalledWith("account-1");
+    expect(deletion.remove).toHaveBeenCalledWith("identity-1");
+    expect(deletion.remove).toHaveBeenCalledWith("identity-2");
+    expect(deletion.softDelete).toHaveBeenCalledWith(
+      "account-1",
+      expect.any(Number),
+    );
+    expect(response.headers.get("set-cookie") ?? "").toContain("ss_session=");
+  });
+
+  it("stops before touching the account when the history cannot be deleted", async () => {
+    deletion.deleteAll.mockRejectedValueOnce(new Error("store offline"));
+    use();
+
+    const response = await request("/api/account?confirm=melody", {
+      method: "DELETE",
+    });
+
+    expect(response.status).toBe(502);
+    expect(service.releaseName).not.toHaveBeenCalled();
+    expect(deletion.softDelete).not.toHaveBeenCalled();
   });
 });

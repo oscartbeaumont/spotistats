@@ -794,6 +794,12 @@ export type ProfileView = typeof ProfileView.Type;
 
 /** A partial update: an omitted field keeps its stored value. */
 export const ProfileSettingsPatch = Schema.Struct({
+  /**
+   * The name shown in the app and on the public page. It belongs to the
+   * account rather than the profile row, but saving one form should be one
+   * request (T33).
+   */
+  displayName: Schema.optional(Schema.String.check(Schema.isBetweenLength(1, 80))),
   isPublic: Schema.optional(Schema.Boolean),
   showTotals: Schema.optional(Schema.Boolean),
   showTopArtists: Schema.optional(Schema.Boolean),
@@ -873,7 +879,7 @@ export const ProfileGroup = HttpApiGroup.make("profile").add(
   HttpApiEndpoint.put("updateProfile", "/api/profile", {
     payload: ProfileSettingsPatch,
     success: ProfileView,
-    error: profileErrors,
+    error: [...profileErrors, HttpApiError.BadRequest],
   }),
   HttpApiEndpoint.post("claimUsername", "/api/profile/username", {
     payload: Schema.Struct({
@@ -887,6 +893,24 @@ export const ProfileGroup = HttpApiGroup.make("profile").add(
     params: { name: Schema.String.check(Schema.isMaxLength(64)) },
     success: UsernameAvailability,
     error: usernameErrors,
+  }),
+  /**
+   * Deletes the signed-in account and everything it stores (T33).
+   *
+   * The typed confirmation is checked again on the server: the browser's
+   * disabled button is a convenience, not the guard, and a DELETE with the
+   * wrong word must not be able to remove an account.
+   */
+  del("deleteAccount", "/api/account", {
+    query: {
+      confirm: Schema.String.check(Schema.isMaxLength(64)),
+    },
+    success: Schema.Struct({ deleted: Schema.Literal(true) }),
+    error: [
+      HttpApiError.Unauthorized,
+      HttpApiError.BadRequest,
+      HttpApiSchema.status(502)(UpstreamError),
+    ],
   }),
 );
 
@@ -923,25 +947,81 @@ export const AppleMusicConnection = Schema.Struct({
 export type AppleMusicConnection = typeof AppleMusicConnection.Type;
 
 /**
- * One connection's manual history refresh (T13, ARCHITECTURE §12).
+ * One linked service account as Settings shows it (T33).
  *
- * The quarter-hour cron is the normal path; this is the "Refresh" button. It
- * is the only connections route T13 owns, so the group carries one endpoint
- * and T33 appends the rest. A connection belonging to somebody else, or to a
- * service this build does not offer, is a 404 rather than a 403: the route must
- * not confirm that another account's connection exists.
+ * The identity is the session's own view, so no token or cursor can slip out
+ * through this route, and `plays` is the count the disconnect dialog needs to
+ * say exactly what deleting history would remove.
+ */
+export const Connection = Schema.Struct({
+  identity: SessionIdentity,
+  plays: Schema.Finite,
+});
+
+export type Connection = typeof Connection.Type;
+
+/** `GET /api/connections`: every linked identity, including paused services. */
+export const ConnectionsView = Schema.Struct({
+  connections: Schema.Array(Connection),
+});
+
+export type ConnectionsView = typeof ConnectionsView.Type;
+
+/** `PATCH /api/connections/:id`: the history-sync switch. */
+export const ConnectionHistorySync = Schema.Struct({
+  historySync: Schema.Literals(["on", "off"]),
+});
+
+export type ConnectionHistorySync = typeof ConnectionHistorySync.Type;
+
+/** `DELETE /api/connections/:id`: how many plays the confirmation removed. */
+export const DisconnectResult = Schema.Struct({
+  deletedPlays: Schema.Finite,
+});
+
+export type DisconnectResult = typeof DisconnectResult.Type;
+
+const connectionErrors = [
+  HttpApiError.Unauthorized,
+  HttpApiError.NotFound,
+  HttpApiError.Conflict,
+  HttpApiSchema.status(429)(RateLimited),
+  HttpApiSchema.status(502)(UpstreamError),
+] as const;
+
+const deleteConnection = HttpApiEndpoint.make("DELETE");
+
+/**
+ * Connections (T13 refresh, T33 list, sync switch and disconnect).
+ *
+ * The quarter-hour cron is the normal sync path; the manual refresh is the
+ * "Refresh" button. A connection belonging to somebody else, or to a service
+ * this build does not offer, is a 404 rather than a 403: the route must not
+ * confirm that another account's connection exists.
  */
 export const ConnectionsGroup = HttpApiGroup.make("connections").add(
+  HttpApiEndpoint.get("list", "/api/connections", {
+    success: ConnectionsView,
+    error: connectionErrors,
+  }),
   HttpApiEndpoint.post("sync", "/api/connections/:id/sync", {
     params: { id: Schema.String.check(Schema.isMaxLength(64)) },
     success: RefreshResult,
-    error: [
-      HttpApiError.Unauthorized,
-      HttpApiError.NotFound,
-      HttpApiError.Conflict,
-      HttpApiSchema.status(429)(RateLimited),
-      HttpApiSchema.status(502)(UpstreamError),
-    ],
+    error: connectionErrors,
+  }),
+  HttpApiEndpoint.make("PATCH")("update", "/api/connections/:id", {
+    params: { id: Schema.String.check(Schema.isMaxLength(64)) },
+    payload: ConnectionHistorySync,
+    success: Connection,
+    error: connectionErrors,
+  }),
+  deleteConnection("disconnect", "/api/connections/:id", {
+    params: { id: Schema.String.check(Schema.isMaxLength(64)) },
+    query: {
+      deleteHistory: Schema.optional(Schema.Literals(["true", "false"])),
+    },
+    success: DisconnectResult,
+    error: connectionErrors,
   }),
 );
 

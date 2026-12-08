@@ -8,11 +8,16 @@ import {
   UsernameCooldown,
   UsernameInvalid,
   UsernameTaken,
-  type UpstreamError,
+  UpstreamError,
 } from "~/api";
 
+import { expireSessionCookie } from "../api";
+import { Accounts } from "../db/accounts";
+import { Identities } from "../db/identities";
+import { Sessions } from "../db/sessions";
 import { Flags, type FlagsSource } from "../flags";
 import { ProfileService } from "../profiles";
+import { UserStores } from "../userStore/client";
 import {
   createRateLimiter,
   usernameLookupRateLimit,
@@ -78,8 +83,17 @@ export const ProfileGroupLive = <R = never>(
         Effect.gen(function* () {
           const accountId = yield* resolveAccount(request);
           const service = yield* ProfileService;
+          const displayName = payload.displayName?.trim();
 
-          return yield* service.update(accountId, payload);
+          // A name of spaces passes the length check but is not a name.
+          if (payload.displayName !== undefined && displayName === "") {
+            return yield* new HttpApiError.BadRequest({});
+          }
+
+          return yield* service.update(
+            accountId,
+            displayName === undefined ? payload : { ...payload, displayName },
+          );
         }),
       )
       .handle("claimUsername", ({ request, payload }) =>
@@ -130,6 +144,59 @@ export const ProfileGroupLive = <R = never>(
           const service = yield* ProfileService;
 
           return yield* service.availability(params.name);
+        }),
+      )
+      .handle("deleteAccount", ({ request, query }) =>
+        Effect.gen(function* () {
+          const accountId = yield* resolveAccount(request);
+          const service = yield* ProfileService;
+          const profile = yield* service.get(accountId);
+          const typed = query.confirm.trim().toLowerCase();
+
+          // The typed confirmation is the last guard against a stray request.
+          // The screen accepts the account's username or the word "delete",
+          // whether or not a username exists.
+          if (
+            typed !== "delete" &&
+            (profile.username === null ||
+              typed !== profile.username.toLowerCase())
+          ) {
+            return yield* new HttpApiError.BadRequest({});
+          }
+
+          const stores = yield* UserStores;
+
+          yield* Effect.tryPromise({
+            try: () => stores.forAccount(accountId).deleteAll(),
+            catch: () =>
+              new UpstreamError({
+                service: "database",
+                message: "Failed to delete the account's history",
+                status: null,
+              }),
+          });
+
+          // Free the name as a 30-day hold, so links to the old profile cannot
+          // be inherited by whoever claims it next (ARCHITECTURE §11).
+          yield* service.releaseName(accountId);
+
+          const sessions = yield* Sessions;
+
+          yield* sessions.removeByAccount(accountId);
+
+          // Connection rows are the only place provider credentials live, so
+          // they go now rather than waiting for a sweep.
+          const identities = yield* Identities;
+          const rows = yield* identities.listByAccount(accountId);
+
+          for (const row of rows) yield* identities.remove(row.id);
+
+          const accounts = yield* Accounts;
+
+          yield* accounts.softDelete(accountId, Date.now());
+          yield* expireSessionCookie;
+
+          return { deleted: true as const };
         }),
       ),
   );
