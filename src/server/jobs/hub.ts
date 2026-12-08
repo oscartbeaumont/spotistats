@@ -24,6 +24,8 @@ export interface JobHubStub {
   putItemRows(items: readonly NewJobItem[]): Promise<PutItemsReply>;
   items(query: ItemsQuery): Promise<JobItemsPage>;
   fetch(request: Request): Promise<Response>;
+  /** Removes the hub's storage; called for a job the nightly sweep deleted. */
+  delete(): Promise<void>;
 }
 
 /** The binding surface, narrowed so tests can replace the platform. */

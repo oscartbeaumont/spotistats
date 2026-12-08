@@ -18,10 +18,12 @@ import { ProfileService } from "../profiles";
 import { createRateLimiter, type RateLimiter } from "../rateLimit";
 import { Session } from "../session";
 import { Spotify } from "../spotify";
+import { SyncQueue } from "../sync/scheduler";
 import { Tracking } from "../tracking";
 import { UserStores } from "../userStore/client";
 import type { UserStore } from "../userStore/UserStore";
 import { ConfigGroupLive } from "./config";
+import { ConnectionsGroupLive } from "./connections";
 import { ProfileGroupLive, type ProfileAccountResolver } from "./profiles";
 import { StatsGroupLive } from "./stats";
 
@@ -79,6 +81,7 @@ const handlerFor = (
       ),
     ),
     Layer.provide(ProfileGroupLive(source, resolveAccount, limiter)),
+    Layer.provide(ConnectionsGroupLive(source, resolveAccount)),
     Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: "http://spotistats.test" })),
     Layer.provide(
       ImportGroupLive({ FLAGS_OVERRIDE: '{"feature-file-imports":false}' }),
@@ -91,6 +94,7 @@ const handlerFor = (
         Layer.mock(Session, {}),
         Layer.mock(Identities, {}),
         Layer.mock(Jobs, {}),
+        Layer.succeed(SyncQueue, { enqueue: () => Effect.succeed(0) }),
         Layer.mock(JobHubs, {
           forJob: () => {
             throw new Error("not used in this test");

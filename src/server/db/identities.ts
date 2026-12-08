@@ -214,8 +214,21 @@ const make = Effect.gen(function* () {
    * tokens are healthy, and which are due. Ordered by urgency so a limited
    * batch always starts with the most overdue account.
    */
-  const due = (now: number, limit: number) =>
-    sql<Identity>`
+  const due = (now: number, limit: number, services?: readonly string[]) => {
+    // A caller that already knows no service qualifies should not read every
+    // row only to filter it; an empty list means there is nothing to sync.
+    if (services !== undefined && services.length === 0) {
+      return Effect.succeed([] as ReadonlyArray<Identity>);
+    }
+
+    // The sync scheduler asks only for services that are on and have history,
+    // so a disabled service's rows are never selected (and never modified).
+    const filter =
+      services === undefined
+        ? sql``
+        : sql`AND ${sql.in("service", [...services])}`;
+
+    return sql<Identity>`
       SELECT
         id, account_id AS accountId, service, external_user_id AS externalUserId,
         display_name AS displayName, email, avatar_url AS avatarUrl, scopes,
@@ -228,9 +241,11 @@ const make = Effect.gen(function* () {
       WHERE history_sync = 'on'
         AND status = 'active'
         AND next_sync_after <= ${now}
+        ${filter}
       ORDER BY next_sync_after ASC, id ASC
       LIMIT ${limit}
     `.pipe(Effect.mapError(databaseError("Failed to list the due identities")));
+  };
 
   const updateProfile = (
     id: string,
@@ -358,12 +373,77 @@ const make = Effect.gen(function* () {
       Effect.map((rows) => rows.length > 0),
     );
 
+  /**
+   * The inverse of the nightly pause: an account that has been seen since the
+   * cutoff gets its connections back. The scheduler runs this before selecting
+   * the due rows, so "resumes on the next visit" costs no write on a normal
+   * visit and no second writer of `history_sync`.
+   */
+  const resumeRecentlySeen = (
+    lastSeenAfter: number,
+    now: number,
+    services: readonly string[],
+  ) => {
+    // Only the services the engine can actually sync now: resuming a disabled
+    // one would modify its row for a sync that cannot run (T13 acceptance).
+    if (services.length === 0) return Effect.succeed(0);
+
+    return sql<{ id: string }>`
+      UPDATE identities
+      SET history_sync = 'on', updated_at = ${now}
+      WHERE history_sync = 'paused'
+        AND ${sql.in("service", [...services])}
+        AND account_id IN (
+          SELECT id FROM accounts
+          WHERE last_seen_at >= ${lastSeenAfter} AND deleted_at IS NULL
+        )
+      RETURNING id
+    `.pipe(
+      Effect.mapError(databaseError("Failed to resume the paused history syncs")),
+      Effect.map((rows) => rows.length),
+    );
+  };
+
+  /**
+   * Credentials that lapse before `before`. Only services whose token the
+   * server cannot refresh are asked for, because a refreshable access token
+   * expires every hour and would otherwise be flagged every night.
+   */
+  const expiringAccessTokens = (services: readonly string[], before: number) =>
+    sql<Identity>`
+      SELECT
+        id, account_id AS accountId, service, external_user_id AS externalUserId,
+        display_name AS displayName, email, avatar_url AS avatarUrl, scopes,
+        access_token_enc AS accessTokenEnc, access_expires_at AS accessExpiresAt,
+        refresh_token_enc AS refreshTokenEnc, status, history_sync AS historySync,
+        history_consented_at AS historyConsentedAt, sync_cursor AS syncCursor,
+        next_sync_after AS nextSyncAfter, last_sync_at AS lastSyncAt, last_error AS lastError,
+        created_at AS createdAt, updated_at AS updatedAt
+      FROM identities
+      WHERE status = 'active'
+        AND access_expires_at IS NOT NULL
+        AND access_expires_at <= ${before}
+        AND ${sql.in("service", [...services])}
+      ORDER BY access_expires_at ASC, id ASC
+    `.pipe(
+      Effect.mapError(databaseError("Failed to list the expiring credentials")),
+    );
+
   /** The nightly auto-pause; returns how many identities were paused. */
-  const pauseInactive = (lastSeenBefore: number, now: number) =>
-    sql<{ id: string }>`
+  const pauseInactive = (
+    lastSeenBefore: number,
+    now: number,
+    services: readonly string[],
+  ) => {
+    // A disabled service is skipped by cron and left exactly as it is, so the
+    // sweep only pauses the connections whose service is on (ARCHITECTURE §9).
+    if (services.length === 0) return Effect.succeed(0);
+
+    return sql<{ id: string }>`
       UPDATE identities
       SET history_sync = 'paused', updated_at = ${now}
       WHERE history_sync = 'on'
+        AND ${sql.in("service", [...services])}
         AND account_id IN (
           SELECT id FROM accounts
           WHERE last_seen_at < ${lastSeenBefore} AND deleted_at IS NULL
@@ -373,6 +453,7 @@ const make = Effect.gen(function* () {
       Effect.mapError(databaseError("Failed to pause inactive history syncs")),
       Effect.map((rows) => rows.length),
     );
+  };
 
   const remove = (id: string) =>
     sql<{ id: string }>`
@@ -395,6 +476,8 @@ const make = Effect.gen(function* () {
     setHistorySync,
     recordSyncSuccess,
     recordSyncFailure,
+    resumeRecentlySeen,
+    expiringAccessTokens,
     pauseInactive,
     remove,
   };
@@ -416,6 +499,8 @@ export interface IdentitiesService {
   readonly due: (
     now: number,
     limit: number,
+    /** Only these services; omitted means every service. */
+    services?: readonly string[],
   ) => Effect.Effect<ReadonlyArray<Identity>, UpstreamError>;
   readonly updateProfile: (
     id: string,
@@ -458,9 +543,21 @@ export interface IdentitiesService {
     failure: { readonly message: string; readonly nextSyncAfter: number },
     now: number,
   ) => Effect.Effect<boolean, UpstreamError>;
+  readonly resumeRecentlySeen: (
+    lastSeenAfter: number,
+    now: number,
+    /** Only these services; an empty list resumes nothing. */
+    services: readonly string[],
+  ) => Effect.Effect<number, UpstreamError>;
+  readonly expiringAccessTokens: (
+    services: readonly string[],
+    before: number,
+  ) => Effect.Effect<ReadonlyArray<Identity>, UpstreamError>;
   readonly pauseInactive: (
     lastSeenBefore: number,
     now: number,
+    /** Only these services; an empty list pauses nothing. */
+    services: readonly string[],
   ) => Effect.Effect<number, UpstreamError>;
   readonly remove: (id: string) => Effect.Effect<boolean, UpstreamError>;
 }

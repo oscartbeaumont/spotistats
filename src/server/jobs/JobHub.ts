@@ -315,6 +315,15 @@ export class JobHub extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client });
   }
 
+  /**
+   * Clears this job's storage when the nightly sweep deletes the job's row.
+   * The hub only holds a cache, so a failure here costs storage rather than
+   * the durable record, which lives in D1.
+   */
+  async delete(): Promise<void> {
+    await this.ctx.storage.deleteAll();
+  }
+
   /** A tab's ping is answered with the current snapshot; nothing else is read. */
   webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): void {
     if (message !== "snapshot") return;

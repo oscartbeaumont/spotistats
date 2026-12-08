@@ -834,12 +834,36 @@ export const ProfileGroup = HttpApiGroup.make("profile").add(
   }),
 );
 
+/**
+ * One connection's manual history refresh (T13, ARCHITECTURE §12).
+ *
+ * The quarter-hour cron is the normal path; this is the "Refresh" button. It
+ * is the only connections route T13 owns, so the group carries one endpoint
+ * and T33 appends the rest. A connection belonging to somebody else, or to a
+ * service this build does not offer, is a 404 rather than a 403: the route must
+ * not confirm that another account's connection exists.
+ */
+export const ConnectionsGroup = HttpApiGroup.make("connections").add(
+  HttpApiEndpoint.post("sync", "/api/connections/:id/sync", {
+    params: { id: Schema.String.check(Schema.isMaxLength(64)) },
+    success: RefreshResult,
+    error: [
+      HttpApiError.Unauthorized,
+      HttpApiError.NotFound,
+      HttpApiError.Conflict,
+      HttpApiSchema.status(429)(RateLimited),
+      HttpApiSchema.status(502)(UpstreamError),
+    ],
+  }),
+);
+
 export const Api = HttpApi.make("spotistats")
   .add(AccountGroup)
   .add(ConfigGroup)
   .add(ProfileGroup)
   .add(SessionGroup)
   .add(StatsGroup)
+  .add(ConnectionsGroup)
   .add(JobGroup)
   .add(ImportGroup);
 

@@ -85,6 +85,7 @@ const hubDouble = (options: {
   },
   snapshot: options.snapshot ?? (async () => initialJobSnapshot(0)),
   putItemRows: async () => ({ inserted: 0 }),
+  delete: async () => {},
   items: async () => ({ items: [], nextCursor: null, total: 0 }),
   fetch: async () => new Response(null, { status: 101 }),
 });

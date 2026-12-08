@@ -15,12 +15,14 @@ import { Identities } from "../db/identities";
 import { Sessions } from "../db/sessions";
 import { createTestDatabase, type TestDatabase } from "../db/testDatabase";
 import { ConfigGroupLive } from "../handlers/config";
+import { ConnectionsGroupLive } from "../handlers/connections";
 import { ProfileGroupLive } from "../handlers/profiles";
 import { StatsGroupLive } from "../handlers/stats";
 import { ProfileService } from "../profiles";
 import { Session } from "../session";
 import { Spotify } from "../spotify";
 import { SqliteD1 } from "../sqliteD1";
+import { SyncQueue } from "../sync/scheduler";
 import { Tracking } from "../tracking";
 import { UserStores } from "../userStore/client";
 import type { UserStore } from "../userStore/UserStore";
@@ -47,6 +49,7 @@ const hub: JobHubStub = {
   }),
   snapshot: async () => initialJobSnapshot(0),
   putItemRows: async () => ({ inserted: 0 }),
+  delete: async () => {},
   items: async () => ({ items: [], nextCursor: null, total: 0 }),
   fetch: async () => new Response(null, { status: 101 }),
 };
@@ -120,6 +123,9 @@ beforeEach(async () => {
     Layer.provide(
       ProfileGroupLive({}, () => Effect.succeed("account-1")),
     ),
+    Layer.provide(
+      ConnectionsGroupLive({}, () => Effect.succeed("account-1")),
+    ),
     Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: origin })),
     Layer.provide(
       ImportGroupLive({ FLAGS_OVERRIDE: '{"feature-file-imports":false}' }),
@@ -130,6 +136,7 @@ beforeEach(async () => {
         Layer.mock(Spotify, {}),
         Layer.mock(Tracking, {}),
         Layer.mock(Identities, {}),
+        Layer.succeed(SyncQueue, { enqueue: () => Effect.succeed(0) }),
         jobs,
         database,
         session,

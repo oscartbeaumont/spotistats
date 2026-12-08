@@ -397,6 +397,50 @@ describe("auth", () => {
     expect(tokens.refreshToken).toBe("rotated-refresh");
   });
 
+  it("keeps a rejected application secret as a transient failure", async () => {
+    // `invalid_client` is the app's own credentials, not the user's grant: a
+    // reconnect cannot fix it and every connection would be asked to try.
+    stubFetch([
+      {
+        method: "POST",
+        path: "/api/token",
+        handler: () => json({ error: "invalid_client" }, 400),
+      },
+    ]);
+
+    const error = await failure(
+      run(
+        service().auth.refresh({
+          refreshToken: "old-refresh",
+          externalUserId: "cdp-demo",
+        }),
+      ),
+    );
+
+    expect(error._tag).toBe("ServiceUpstreamError");
+  });
+
+  it("treats a rejected grant as a dead authorization", async () => {
+    stubFetch([
+      {
+        method: "POST",
+        path: "/api/token",
+        handler: () => json({ error: "invalid_grant" }, 400),
+      },
+    ]);
+
+    const error = await failure(
+      run(
+        service().auth.refresh({
+          refreshToken: "old-refresh",
+          externalUserId: "cdp-demo",
+        }),
+      ),
+    );
+
+    expect(error._tag).toBe("ServiceUnauthorized");
+  });
+
   it("accepts a refresh response that omits the scope list", async () => {
     stubFetch([
       {

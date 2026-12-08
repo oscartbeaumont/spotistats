@@ -9,11 +9,14 @@ import { AccountGroupLive, SessionGroupLive, withAccount } from "./api";
 import { DatabaseLive } from "./db";
 import { Accounts } from "./db/accounts";
 import { Identities } from "./db/identities";
+import { Jobs as JobsRepo } from "./db/jobs";
 import { Profiles as ProfilesRepo } from "./db/profiles";
 import { Sessions } from "./db/sessions";
 import { Usernames } from "./db/usernames";
 import { CloudflareEnvLive, type Env } from "./env";
+import { Flags } from "./flags";
 import { ConfigGroupLive } from "./handlers/config";
+import { ConnectionsGroupLive } from "./handlers/connections";
 import { ProfileGroupLive } from "./handlers/profiles";
 import { StatsGroupLive } from "./handlers/stats";
 import { ImportGroupLive } from "./imports/api";
@@ -23,8 +26,14 @@ import { JobsLive } from "./jobs/jobs";
 import { createJobLiveHandler } from "./jobs/live";
 import { JobWorkflowsLive } from "./jobs/workflows";
 import { ProfileService } from "./profiles";
+import { musicServices } from "./services";
+import { MusicServices } from "./services/registry";
+import { IdentityTokens } from "./services/tokens";
 import { Session } from "./session";
 import { SpotifyLive } from "./spotify";
+import { SyncConsumer } from "./sync/consumer";
+import { DailyMaintenance } from "./sync/daily";
+import { queueBinding, SyncQueueLive, SyncScheduler } from "./sync/scheduler";
 import { TrackingLive } from "./tracking";
 import { UserStoresLive } from "./userStore/client";
 
@@ -113,20 +122,62 @@ const ProfileLive = ProfileService.layer.pipe(
 const EnvLive = CloudflareEnvLive(env as unknown as Env);
 
 /**
- * The queue and cron services. The 15-minute cron only needs tracking and the
- * daily one only the profile sweep, but one layer carries both so the worker
- * entry names a single dependency.
+ * The sync engine's layers (T13).
+ *
+ * The scheduler and the consumer are given the `sync` flags targeting key: a
+ * trigger has no request account, and a service flag is rolled out to everyone
+ * at launch. Each layer is built per Worker run, so a flag change is picked up
+ * by the next trigger rather than at deploy time.
  */
-export const MaintenanceLive = Layer.mergeAll(ServicesLive, ProfileLive).pipe(
+const syncMusicServices = musicServices(workerEnv);
+
+const SyncMusicLive = MusicServices.layer(syncMusicServices).pipe(
+  Layer.provide(Flags.layer(workerEnv, "sync")),
+);
+
+/** The token store, unsealing a credential before each service call. */
+const SyncTokensLive = IdentityTokens.layer().pipe(
+  Layer.provideMerge(SyncMusicLive),
+  Layer.provideMerge(EnvLive),
+);
+
+const SyncLayers = Layer.mergeAll(
+  SyncScheduler.layer({
+    source: workerEnv,
+    services: syncMusicServices,
+    queue: queueBinding(env.SPOTISTATS_QUEUE),
+  }),
+  SyncConsumer.layer().pipe(
+    Layer.provideMerge(Layer.mergeAll(SyncMusicLive, SyncTokensLive)),
+  ),
+  // The sweep reads the job rows directly; `JobsLive` above is the API
+  // service built on the same repository, not the repository itself.
+  DailyMaintenance.layer({ source: workerEnv, services: syncMusicServices }).pipe(
+    Layer.provide(JobsRepo.layer.pipe(Layer.provide(DatabaseLayer))),
+  ),
+);
+
+/**
+ * The queue and cron services. The 15-minute cron runs the fan-out and the
+ * daily one the sweep; one layer carries both so the worker entry names a
+ * single dependency.
+ */
+const WorkerBase = Layer.mergeAll(ServicesLive, ProfileLive).pipe(
   Layer.provideMerge(UserStoresLive),
   Layer.provideMerge(EnvLive),
 );
+
+export const MaintenanceLive = SyncLayers.pipe(Layer.provideMerge(WorkerBase));
 
 const AppLive = HttpApiBuilder.layer(Api).pipe(
   Layer.provideMerge(AccountGroupLive),
   Layer.provideMerge(ConfigGroupLive(env)),
   Layer.provideMerge(SessionGroupLive(env)),
   Layer.provideMerge(ProfileGroupLive(env, requestAccount)),
+  Layer.provideMerge(ConnectionsGroupLive(env, requestAccount)),
+  // The manual refresh only queues; the consumer started by the queue binding
+  // does the upstream call (T13).
+  Layer.provideMerge(SyncQueueLive(queueBinding(env.SPOTISTATS_QUEUE))),
   Layer.provideMerge(ProfileLive),
   Layer.provideMerge(StatsGroupLive(requestAccount)),
   Layer.provideMerge(JobGroupLive(workerEnv)),

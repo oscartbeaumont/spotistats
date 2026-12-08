@@ -1,38 +1,19 @@
-import { Effect, type Layer, Option, Schema } from "effect";
+import { Effect, type Layer } from "effect";
 import type { ConfigError } from "effect/Config";
 
-import { isClientCredentialFailure, reauthMessage } from "~/lib/authorization";
-
 import { isMaintenanceOn } from "./maintenance";
-import { ProfileService } from "./profiles";
-import { Tracking } from "./tracking";
+import { SyncConsumer } from "./sync/consumer";
+import { DailyMaintenance } from "./sync/daily";
+import { decodeSyncMessage, SyncScheduler } from "./sync/scheduler";
 
 /**
  * The Worker's queue and cron handlers.
  *
  * The page renderer and the service layer are passed in, so the handlers can be
  * tested without loading the Vite virtual modules or the Cloudflare bindings.
+ * The sync logic itself lives in `./sync`; this module only routes a trigger
+ * to it and decides what a retry means.
  */
-
-/** The body the sync producer sends for one account. */
-const SyncMessage = Schema.Struct({ spotifyUserId: Schema.String });
-
-const decodeSyncMessage = Schema.decodeUnknownOption(SyncMessage);
-
-const syncUserId = (message: Message): string | null =>
-  Option.getOrNull(
-    decodeSyncMessage(message.body).pipe(
-      Option.map((body) => body.spotifyUserId),
-    ),
-  );
-
-/**
- * A Spotify status that will not succeed on retry. 400 is deliberately absent:
- * a rejected *request* is not a rejected *authorization*, and disabling the
- * account over one would demand a reconnect that cannot fix it. Rejections from
- * the token endpoint arrive as `SpotifyAuthRejected` instead.
- */
-const permanent = (status: number | null) => status === 401 || status === 403;
 
 /**
  * The daily trigger's schedule, matching `cloudflare.config.ts`. `scheduled`
@@ -41,8 +22,11 @@ const permanent = (status: number | null) => status === 401 || status === 403;
 export const dailyMaintenanceCron = "17 3 * * *";
 
 export interface WorkerDependencies {
-  /** Everything the handlers need: the sync loop and the daily sweep. */
-  readonly services: Layer.Layer<Tracking | ProfileService, ConfigError>;
+  /** Everything the handlers need: the fan-out, the consumer and the sweep. */
+  readonly services: Layer.Layer<
+    SyncScheduler | SyncConsumer | DailyMaintenance,
+    ConfigError
+  >;
   readonly handleRequest: (request: Request) => Promise<Response>;
   /** The raw `MAINTENANCE_MODE` var, read per handler call. */
   readonly maintenanceMode: () => string | undefined;
@@ -63,16 +47,26 @@ export function createWorker(dependencies: WorkerDependencies) {
       await Effect.runPromise(
         Effect.gen(function* () {
           if (controller.cron === dailyMaintenanceCron) {
-            const profiles = yield* ProfileService;
+            const daily = yield* DailyMaintenance;
+            const report = yield* daily.run;
 
-            yield* profiles.releaseExpired;
+            // One line a night keeps the sweep visible without logging on
+            // every run; a quiet night logs nothing.
+            if (
+              report.paused > 0 ||
+              report.flagged > 0 ||
+              report.jobsRemoved > 0 ||
+              report.hubsRemoved > 0 ||
+              report.usernamesReleased > 0
+            ) {
+              console.log("Daily maintenance", report);
+            }
 
             return;
           }
 
-          const tracking = yield* Tracking;
-          yield* tracking.disableInactive;
-          yield* tracking.enqueueDue(100);
+          const scheduler = yield* SyncScheduler;
+          yield* scheduler.enqueueDue;
         }).pipe(Effect.provide(dependencies.services), Effect.orDie),
       );
     },
@@ -91,59 +85,37 @@ export function createWorker(dependencies: WorkerDependencies) {
         Effect.forEach(
           batch.messages,
           (message) => {
-            const id = syncUserId(message);
+            const identityId = decodeSyncMessage(message.body);
 
-            if (!id) return Effect.void;
+            // A body this build does not understand (an older deployment, a
+            // hand-published test) can never succeed, so let it be acked.
+            if (identityId === null) return Effect.void;
 
             return Effect.gen(function* () {
-              const tracking = yield* Tracking;
-              yield* Effect.catchCause(
-                Effect.catchTags(tracking.sync(id), {
-                  // The token endpoint refused the stored authorization, which is
-                  // the one failure a reconnect fixes. Log it, because a systemic
-                  // cause (a rotated client secret) hits every account at once.
-                  SpotifyAuthRejected: (error) =>
-                    Effect.gen(function* () {
-                      console.error(
-                        `Spotify rejected the authorization for ${id}: ${error.message}`,
-                      );
+              const consumer = yield* SyncConsumer;
 
-                      if (isClientCredentialFailure(error.message)) {
-                        // Not the user's problem, so do not make it the user's
-                        // job: keep the account enabled and retry once it is fixed.
-                        yield* tracking.recordSyncFailure(
-                          id,
-                          `spotify: ${error.message}`,
-                          null,
-                        );
-
-                        return;
-                      }
-
-                      yield* tracking.requireReauth(id, reauthMessage(error.message));
-                    }),
-                  SpotifyUnauthorized: () =>
-                    tracking.requireReauth(id, reauthMessage()),
-                  UpstreamError: (error) =>
-                    permanent(error.status)
-                      ? tracking.requireReauth(
-                          id,
-                          `Spotify rejected the sync (${error.status}). Reconnect Spotify stats.`,
+              yield* consumer
+                .sync(identityId)
+                .pipe(
+                  Effect.tap((outcome) =>
+                    outcome._tag === "failed" && outcome.retryAt !== null
+                      ? Effect.sync(() =>
+                          console.warn(
+                            `Sync for ${identityId} failed; retrying at ${new Date(outcome.retryAt ?? 0).toISOString()}`,
+                          ),
                         )
-                      : tracking.recordSyncFailure(
-                          id,
-                          `${error.service}: ${error.message}`,
-                          error.status === 429 ? 60 : null,
-                        ),
-                }),
-                // A failure while recording the failure must not abort the batch
-                // or silently acknowledge a message with no persisted retry.
-                (cause) =>
-                  Effect.sync(() => {
-                    console.error(`Spotify sync failed for ${id}`, cause);
-                    message.retry();
-                  }),
-              );
+                      : Effect.void,
+                  ),
+                  // A failure here is the failure to *record* the outcome,
+                  // which is the one case the queue must retry: everything the
+                  // consumer can declare has already been written to D1.
+                  Effect.catchCause((cause) =>
+                    Effect.sync(() => {
+                      console.error(`Sync for ${identityId} could not be recorded`, cause);
+                      message.retry();
+                    }),
+                  ),
+                );
             });
           },
           { concurrency: 10 },

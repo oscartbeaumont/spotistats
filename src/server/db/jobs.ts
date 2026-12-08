@@ -268,6 +268,21 @@ const make = Effect.gen(function* () {
       Effect.map((rows) => rows.length > 0),
     );
 
+  /**
+   * The ids the nightly cleanup will delete, read before the rows go so their
+   * JobHubs can be cleared too. Unfinished jobs are never listed.
+   */
+  const finishedBefore = (beforeMs: number) =>
+    sql<{ id: string }>`
+      SELECT id
+      FROM jobs
+      WHERE finished_at IS NOT NULL AND finished_at < ${beforeMs}
+      ORDER BY finished_at ASC, id ASC
+    `.pipe(
+      Effect.mapError(databaseError("Failed to list the finished jobs")),
+      Effect.map((rows) => rows.map((row) => row.id)),
+    );
+
   /** The nightly cleanup; unfinished jobs are never removed. */
   const removeFinishedBefore = (beforeMs: number) =>
     sql<{ id: string }>`
@@ -290,6 +305,7 @@ const make = Effect.gen(function* () {
     setWorkflowInstanceId,
     finish,
     markResultSeen,
+    finishedBefore,
     removeFinishedBefore,
   };
 });
@@ -330,6 +346,9 @@ export interface JobsService {
     id: string,
     now: number,
   ) => Effect.Effect<boolean, UpstreamError>;
+  readonly finishedBefore: (
+    beforeMs: number,
+  ) => Effect.Effect<ReadonlyArray<string>, UpstreamError>;
   readonly removeFinishedBefore: (
     beforeMs: number,
   ) => Effect.Effect<number, UpstreamError>;

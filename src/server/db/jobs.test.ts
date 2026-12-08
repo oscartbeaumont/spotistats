@@ -243,6 +243,33 @@ describe("Jobs", () => {
     expect(stored?.resultJson).toBeNull();
   });
 
+  it("lists the ids the cleanup will remove before deleting them", async () => {
+    const created = await run((jobs) =>
+      Effect.gen(function* () {
+        const old = yield* jobs.create(newTransfer(), 0);
+        const recent = yield* jobs.create(newTransfer(), 0);
+        const unfinished = yield* jobs.create(newTransfer(), 0);
+
+        yield* jobs.finish(
+          old.id,
+          { status: "succeeded", resultJson: null, error: null },
+          1_000,
+        );
+        yield* jobs.finish(
+          recent.id,
+          { status: "failed", resultJson: null, error: "nope" },
+          9_000,
+        );
+
+        return { old: old.id, recent: recent.id, unfinished: unfinished.id };
+      }),
+    );
+
+    const before = await run((jobs) => jobs.finishedBefore(5_000));
+
+    expect(before).toEqual([created.old]);
+  });
+
   it("cleans up only the finished jobs older than the cutoff", async () => {
     await run((jobs) =>
       Effect.gen(function* () {

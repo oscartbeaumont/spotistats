@@ -11,10 +11,12 @@ import type { Account } from "./db/accounts";
 import { Identities, type Identity } from "./db/identities";
 import type { Session as SessionRow } from "./db/sessions";
 import { ConfigGroupLive } from "./handlers/config";
+import { ConnectionsGroupLive } from "./handlers/connections";
 import { ProfileGroupLive } from "./handlers/profiles";
 import { StatsGroupLive } from "./handlers/stats";
 import { ImportGroupLive } from "./imports/api";
 import { JobGroupLive } from "./jobs/api";
+import { SyncQueue } from "./sync/scheduler";
 import { JobHubs } from "./jobs/hub";
 import { Jobs } from "./jobs/jobs";
 import { ProfileService } from "./profiles";
@@ -162,6 +164,12 @@ const ApiLayer = HttpApiBuilder.layer(Api).pipe(
       withAccount(request, ({ account }) => Effect.succeed(account.id)),
     ),
   ),
+  // T13's manual refresh only completes the Api here; its queue is unused.
+  Layer.provide(
+    ConnectionsGroupLive({}, (request) =>
+      withAccount(request, ({ account }) => Effect.succeed(account.id)),
+    ),
+  ),
   Layer.provide(
     Layer.mergeAll(
       Layer.mock(ProfileService, {}),
@@ -170,6 +178,7 @@ const ApiLayer = HttpApiBuilder.layer(Api).pipe(
       Layer.mock(Session, session),
       Layer.mock(Identities, identities),
       Layer.mock(Jobs, {}),
+      Layer.succeed(SyncQueue, { enqueue: () => Effect.succeed(0) }),
       Layer.mock(JobHubs, {
         forJob: () => {
           throw new Error("not used in this test");

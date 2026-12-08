@@ -6,6 +6,8 @@ import {
   type LimiterSource,
   type UpstreamOptions,
 } from "../../limiter/client";
+import { isClientCredentialFailure } from "~/lib/authorization";
+
 import { defineMusicService } from "../capabilities";
 import {
   ServiceUnauthorized,
@@ -554,7 +556,9 @@ export const createSpotifyService = (
    * A token-endpoint call. Its failures are different from an API call's: a
    * 400 is `invalid_grant` (the user must sign in again), not a malformed
    * request, so it becomes `ServiceUnauthorized` rather than an upstream
-   * failure. The limiter's 429 retry still applies.
+   * failure. `invalid_client` is the exception: that is the application's own
+   * secret being rejected, which a user's reconnect cannot fix, so it stays a
+   * transient upstream failure. The limiter's 429 retry still applies.
    */
   const tokenRequest = (
     body: URLSearchParams,
@@ -589,7 +593,8 @@ export const createSpotifyService = (
     }).pipe(
       Effect.catchTags({
         ServiceUpstreamError: (error) =>
-          error.status === 400 || error.status === 403
+          (error.status === 400 || error.status === 403) &&
+          !isClientCredentialFailure(error.message)
             ? Effect.fail(
                 new ServiceUnauthorized({
                   service: "spotify",

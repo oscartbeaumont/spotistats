@@ -19,10 +19,12 @@ import {
 } from "./flags";
 import { CAPABILITIES } from "./services/capabilities";
 import { ConfigGroupLive } from "./handlers/config";
+import { ConnectionsGroupLive } from "./handlers/connections";
 import { ProfileGroupLive } from "./handlers/profiles";
 import { ProfileService } from "./profiles";
 import { StatsGroupLive } from "./handlers/stats";
 import { ImportGroupLive } from "./imports/api";
+import { SyncQueue } from "./sync/scheduler";
 import { JobGroupLive } from "./jobs/api";
 import { JobHubs } from "./jobs/hub";
 import { Jobs } from "./jobs/jobs";
@@ -303,6 +305,11 @@ const handlerFor = (source: FlagsSource) => {
       ),
     ),
     Layer.provide(
+      ConnectionsGroupLive(source, (request) =>
+        withAccount(request, ({ account }) => Effect.succeed(account.id)),
+      ),
+    ),
+    Layer.provide(
       Layer.mergeAll(
         Layer.mock(ProfileService, {}),
         Layer.mock(Spotify, {}),
@@ -310,6 +317,7 @@ const handlerFor = (source: FlagsSource) => {
         Layer.mock(Session, {}),
         Layer.mock(Identities, {}),
         Layer.mock(Jobs, {}),
+        Layer.succeed(SyncQueue, { enqueue: () => Effect.succeed(0) }),
         Layer.mock(JobHubs, {
           forJob: () => {
             throw new Error("not used in this test");

@@ -512,7 +512,7 @@ describe("Identities", () => {
     );
 
     const paused = await run((identities) =>
-      identities.pauseInactive(500, 1_000),
+      identities.pauseInactive(500, 1_000, ["spotify"]),
     );
 
     const [staleAfter, freshAfter] = await run((identities) =>
@@ -525,6 +525,169 @@ describe("Identities", () => {
     expect(paused).toBe(1);
     expect(staleAfter?.historySync).toBe("paused");
     expect(freshAfter?.historySync).toBe("on");
+  });
+
+  it("filters the due list by the services the build can sync", async () => {
+    const [spotify, lastfm] = await run((identities) =>
+      Effect.gen(function* () {
+        const spotify = yield* identities.link(
+          {
+            accountId: "account-1",
+            service: "spotify",
+            externalUserId: "spotify",
+            historySync: "on",
+          },
+          0,
+        );
+        const lastfm = yield* identities.link(
+          {
+            accountId: "account-2",
+            service: "lastfm",
+            externalUserId: "lastfm",
+            historySync: "on",
+          },
+          0,
+        );
+
+        return [spotify, lastfm] as const;
+      }),
+    );
+
+    const onlySpotify = await run((identities) =>
+      identities.due(1_000, 10, ["spotify"]),
+    );
+    const none = await run((identities) => identities.due(1_000, 10, []));
+
+    expect(onlySpotify.map((identity) => identity.id)).toEqual([
+      spotify.identity.id,
+    ]);
+    expect(none).toEqual([]);
+
+    const both = await run((identities) => identities.due(1_000, 10));
+
+    expect(both).toHaveLength(2);
+
+    void lastfm;
+  });
+
+  it("resumes paused syncs only for accounts that came back", async () => {
+    test.database
+      .prepare("UPDATE accounts SET last_seen_at = 100 WHERE id = 'account-1'")
+      .run();
+    test.database
+      .prepare("UPDATE accounts SET last_seen_at = 5_000 WHERE id = 'account-2'")
+      .run();
+
+    const [stale, fresh] = await run((identities) =>
+      Effect.gen(function* () {
+        const stale = yield* identities.link(
+          {
+            accountId: "account-1",
+            service: "spotify",
+            externalUserId: "stale",
+            historySync: "paused",
+          },
+          0,
+        );
+        const fresh = yield* identities.link(
+          {
+            accountId: "account-2",
+            service: "lastfm",
+            externalUserId: "fresh",
+            historySync: "paused",
+          },
+          0,
+        );
+
+        return [stale, fresh] as const;
+      }),
+    );
+
+    const resumed = await run((identities) =>
+      identities.resumeRecentlySeen(1_000, 6_000, ["spotify", "lastfm"]),
+    );
+
+    const [staleAfter, freshAfter] = await run((identities) =>
+      Effect.all([
+        identities.byId(stale.identity.id),
+        identities.byId(fresh.identity.id),
+      ]),
+    );
+
+    expect(resumed).toBe(1);
+    expect(staleAfter?.historySync).toBe("paused");
+    expect(freshAfter?.historySync).toBe("on");
+
+    // Both accounts visited, but only Spotify is being resumed: a service the
+    // engine cannot sync must not be modified.
+    await run((identities) =>
+      identities.setHistorySync(fresh.identity.id, "paused", null, 6_000),
+    );
+    await run((identities) =>
+      identities.resumeRecentlySeen(1_000, 7_000, ["spotify"]),
+    );
+    const untouched = await run((identities) =>
+      identities.byId(fresh.identity.id),
+    );
+
+    expect(untouched?.historySync).toBe("paused");
+  });
+
+  it("lists only the credentials that lapse before the warning window", async () => {
+    const [apple, spotify] = await run((identities) =>
+      Effect.gen(function* () {
+        const apple = yield* identities.link(
+          {
+            accountId: "account-1",
+            service: "apple-music",
+            externalUserId: "apple",
+            accessExpiresAt: 4_000,
+          },
+          0,
+        );
+        const spotify = yield* identities.link(
+          {
+            accountId: "account-2",
+            service: "spotify",
+            externalUserId: "spotify",
+            accessExpiresAt: 4_000,
+          },
+          0,
+        );
+
+        return [apple, spotify] as const;
+      }),
+    );
+
+    const expiring = await run((identities) =>
+      identities.expiringAccessTokens(["apple-music"], 5_000),
+    );
+
+    expect(expiring.map((identity) => identity.id)).toEqual([
+      apple.identity.id,
+    ]);
+    expect(expiring[0]?.accessExpiresAt).toBe(4_000);
+    expect(spotify.identity.id).toBeTruthy();
+  });
+
+  it("does not list a credential expiring past the window", async () => {
+    await run((identities) =>
+      identities.link(
+        {
+          accountId: "account-1",
+          service: "apple-music",
+          externalUserId: "apple",
+          accessExpiresAt: 9_000,
+        },
+        0,
+      ),
+    );
+
+    const expiring = await run((identities) =>
+      identities.expiringAccessTokens(["apple-music"], 5_000),
+    );
+
+    expect(expiring).toEqual([]);
   });
 
   it("removes an identity", async () => {
