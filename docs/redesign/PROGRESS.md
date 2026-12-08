@@ -8,7 +8,7 @@ P0.2 to P0.4 and T40 (production cutover) are Oscar's; T41 runs 14 days after cu
 |---|---|---|---|---|---|
 | P0.1 | Design remaining screens in Pen | in progress | - | ses_dab97e587ffedykvoFALNC0ILX |  |
 | T38 | Maintenance mode and announcement | in progress | rd/t38-maintenance-mode | ses_dab97ce22ffeuTyTvP7vcryl3v |  |
-| T01 | Bindings, exports and typed env | in progress | rd/t01-bindings-and-config | ses_dab97ce1effeK0CGJlGglTMcVn |  |
+| T01 | Bindings, exports and typed env | merged | rd/t01-bindings-and-config | ses_dab97ce1effeK0CGJlGglTMcVn | Open questions: Oscar should confirm the exact Apple secret names when setting P0.4 secrets; if T15 needs a single PEM/`.p8` secret instead of APPLE_PRIVATE_KEY, the config and .dev.vars.example must be updated together.; PUBLIC_ORIGIN is the production origin for every mode, as ARCHITECTURE specifi |
 | T04 | Crypto utilities | merged | rd/t04-crypto | ses_dab97cfbeffekvFK6xCmm8DBO6 |  |
 | T02 | Flags service and `/api/config` | todo | rd/t02-flags |  |  |
 | T03 | D1 global schema and repositories | todo | rd/t03-d1-schema |  |  |

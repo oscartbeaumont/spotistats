@@ -21,7 +21,7 @@ import { TrackingLive } from "./tracking";
 
 /** The credentials the OAuth handshake and token endpoint share. */
 export const statsOAuthConfig = {
-  clientId: env.VITE_SPOTIFY_CLIENT_ID,
+  clientId: env.SPOTIFY_CLIENT_ID,
   clientSecret: env.SPOTIFY_CLIENT_SECRET,
 } as const;
 
@@ -32,7 +32,7 @@ const PlatformLive = Layer.merge(
 
 export const ServicesLive = Layer.mergeAll(
   PlatformLive,
-  TrackingLive(env.SPOTIFY_SYNC_QUEUE).pipe(Layer.provide(PlatformLive)),
+  TrackingLive(env.SPOTISTATS_QUEUE).pipe(Layer.provide(PlatformLive)),
 );
 
 const AppLive = HttpApiBuilder.layer(Api).pipe(
