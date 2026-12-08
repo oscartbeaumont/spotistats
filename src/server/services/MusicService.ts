@@ -65,8 +65,11 @@ export interface AuthorizeRequest {
   readonly state: string;
   readonly redirectUri: string;
   readonly scopes: readonly string[];
-  /** PKCE, when the provider supports it. */
-  readonly codeVerifier?: string;
+  /**
+   * The PKCE S256 challenge for the authorize URL, when the provider supports
+   * PKCE. The verifier itself never leaves the Worker until the code exchange.
+   */
+  readonly codeChallenge?: string;
   /** Some providers only show the consent screen when explicitly asked. */
   readonly forceConsent?: boolean;
 }

@@ -54,6 +54,8 @@ describe("OAuthStates", () => {
       intent: "signin",
       accountId: null,
       codeVerifier: null,
+      nonceHash: null,
+      tz: null,
       requestedScopes: "user-read-recently-played",
       returnTo: "/",
       createdAt: 1_000,
@@ -70,6 +72,7 @@ describe("OAuthStates", () => {
           intent: "link",
           accountId: "account-1",
           codeVerifier: "verifier",
+          nonceHash: "nonce-hash",
           requestedScopes: "playlist-modify-private",
           returnTo: "/settings/connections",
           expiresAt: 600_000,
@@ -80,6 +83,7 @@ describe("OAuthStates", () => {
 
     expect(created?.accountId).toBe("account-1");
     expect(created?.codeVerifier).toBe("verifier");
+    expect(created?.nonceHash).toBe("nonce-hash");
     expect(created?.returnTo).toBe("/settings/connections");
   });
 

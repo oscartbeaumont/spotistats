@@ -29,6 +29,8 @@ export interface MiddlewareRoutes {
    * `HttpApi` sees it. Returns null for every other path.
    */
   handleJobLive(request: Request): Promise<Response | null>;
+  /** `/api/auth/*`: the generic OAuth start and callback routes (T11). */
+  authHandler(request: Request): Promise<Response>;
   apiHandler(request: Request): Promise<Response>;
   isPostHogPath(path: string): boolean;
   proxyPostHog(request: Request): Promise<Response>;
@@ -147,6 +149,7 @@ function announcementResponse(value: string | undefined): Response {
  * - `/announcement.json` — the rebuild banner's text.
  * - A cross-site mutating `/api/*` request — a plain 403 before anything runs.
  * - `/account/stats/login` and `/account/stats/callback` — the stats OAuth flow.
+ * - `/api/auth/*` — the generic OAuth start and callback routes.
  * - `/api/*` — the Effect `HttpApi`.
  * - `/ph_ed90f8/*` — the PostHog proxy.
  * - `/assets/*` — a file the static host did not find, so a plain 404.
@@ -226,6 +229,16 @@ export function createMiddleware(
       }
 
       const response = await routes.statsCallback(request);
+
+      return withSecurityHeaders(response);
+    }
+
+    // The generic OAuth routes answer with redirects and `Set-Cookie`, so
+    // they sit before the JSON API. The CSRF check above already exempts the
+    // cross-site form post Apple sends to a callback.
+    if (pathname.startsWith("/api/auth/")) {
+      const response = await routes.authHandler(request);
+      setHeader(response, "Cache-Control", "no-store");
 
       return withSecurityHeaders(response);
     }

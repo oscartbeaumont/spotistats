@@ -23,6 +23,18 @@ export interface OAuthState {
   readonly accountId: string | null;
   /** PKCE verifier where the provider supports it. */
   readonly codeVerifier: string | null;
+  /**
+   * SHA-256 of the nonce in the browser's `ss_oauth` cookie. The state value
+   * alone proves nothing about the browser, so the callback also has to hold
+   * the nonce that was issued with this row (account-linking and login CSRF).
+   */
+  readonly nonceHash: string | null;
+  /**
+   * The browser's IANA timezone, captured at start so the account created by
+   * the callback lands on the right day and hour boundaries (ARCHITECTURE §4).
+   * Null when the browser did not send one.
+   */
+  readonly tz: string | null;
   readonly requestedScopes: string;
   /** A relative path, validated by T11 before it is stored. */
   readonly returnTo: string;
@@ -37,6 +49,8 @@ export interface NewOAuthState {
   readonly intent: OAuthIntent;
   readonly accountId?: string | null;
   readonly codeVerifier?: string | null;
+  readonly nonceHash?: string | null;
+  readonly tz?: string | null;
   readonly requestedScopes: string;
   readonly returnTo: string;
   readonly expiresAt: number;
@@ -48,17 +62,19 @@ const make = Effect.gen(function* () {
   const create = (input: NewOAuthState, now: number) =>
     sql<OAuthState>`
       INSERT INTO oauth_states
-        (id, service, intent, account_id, code_verifier, requested_scopes, return_to, created_at, expires_at)
+        (id, service, intent, account_id, code_verifier, nonce_hash, tz, requested_scopes, return_to, created_at, expires_at)
       VALUES
         (${input.id}, ${input.service}, ${input.intent}, ${input.accountId ?? null},
-         ${input.codeVerifier ?? null}, ${input.requestedScopes}, ${input.returnTo},
-         ${now}, ${input.expiresAt})
+         ${input.codeVerifier ?? null}, ${input.nonceHash ?? null}, ${input.tz ?? null},
+         ${input.requestedScopes}, ${input.returnTo}, ${now}, ${input.expiresAt})
       RETURNING
         id,
         service,
         intent,
         account_id AS accountId,
         code_verifier AS codeVerifier,
+        nonce_hash AS nonceHash,
+        tz,
         requested_scopes AS requestedScopes,
         return_to AS returnTo,
         created_at AS createdAt,
@@ -81,6 +97,8 @@ const make = Effect.gen(function* () {
         intent,
         account_id AS accountId,
         code_verifier AS codeVerifier,
+        nonce_hash AS nonceHash,
+        tz,
         requested_scopes AS requestedScopes,
         return_to AS returnTo,
         created_at AS createdAt,

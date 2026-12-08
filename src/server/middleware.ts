@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { Effect } from "effect";
 
+import { createAuthHandler } from "./auth/routes";
 import {
   ServicesLive,
   apiHandler,
@@ -10,6 +11,7 @@ import {
 import { createMiddleware } from "./middleware-core";
 import { statsCallback, statsLogin } from "./oauth";
 import { isPostHogPath, proxyPostHog } from "./posthog";
+import { musicServices } from "./services";
 
 /**
  * Start-mode middleware.
@@ -20,6 +22,23 @@ import { isPostHogPath, proxyPostHog } from "./posthog";
  * The vars are read per request. They live in the deployment, so a flip already
  * needs a redeploy, and reading them here keeps them out of the page render.
  */
+
+/**
+ * The generic OAuth routes read the database and the service list per request,
+ * so they are built here with the Worker's bindings rather than imported with
+ * the page render. `env` doubles as the `FlagsSource` the registry reads.
+ * Building the handler is only assembling layers, so doing it per request keeps
+ * module evaluation free of binding reads.
+ */
+const authHandler = (request: Request) =>
+  createAuthHandler({
+    db: env.DB,
+    services: musicServices,
+    flags: env,
+    tokenKey: env.TOKEN_ENCRYPTION_KEY,
+    publicOrigin: env.PUBLIC_ORIGIN,
+  })(request);
+
 export default createMiddleware(
   {
     statsLogin: (request) => statsLogin(request, statsOAuthConfig),
@@ -31,6 +50,7 @@ export default createMiddleware(
         ),
       ),
     handleJobLive,
+    authHandler,
     apiHandler,
     isPostHogPath,
     proxyPostHog,

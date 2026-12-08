@@ -7,6 +7,8 @@ const statsLogin = vi.fn(async () => new Response(null, { status: 302 }));
 
 const statsCallback = vi.fn(async () => new Response(null, { status: 302 }));
 
+const authHandler = vi.fn(async () => new Response(null, { status: 302 }));
+
 const apiHandler = vi.fn(async () => new Response("{}", { status: 200 }));
 
 const handleJobLive = vi.fn(async (): Promise<Response | null> => null);
@@ -23,6 +25,7 @@ const makeMiddleware = (
     statsLogin,
     statsCallback,
     handleJobLive,
+    authHandler,
     apiHandler,
     isPostHogPath: () => false,
     proxyPostHog,
@@ -41,6 +44,7 @@ const withMaintenance = (mode: string) =>
       statsLogin,
       statsCallback,
       handleJobLive,
+      authHandler,
       apiHandler,
       isPostHogPath: () => false,
       proxyPostHog,
@@ -57,6 +61,7 @@ const withAnnouncement = (announcement: string | undefined) =>
       statsLogin,
       statsCallback,
       handleJobLive,
+      authHandler,
       apiHandler,
       isPostHogPath: () => false,
       proxyPostHog,
@@ -193,10 +198,11 @@ describe("Origin check for mutating API requests", () => {
         origin: "https://appleid.apple.com",
       });
 
-      expect(response.status, method).toBe(200);
+      expect(response.status, method).toBe(302);
     }
 
-    expect(apiHandler).toHaveBeenCalledTimes(2);
+    expect(authHandler).toHaveBeenCalledTimes(2);
+    expect(apiHandler).not.toHaveBeenCalled();
   });
 
   describe("in development", () => {
@@ -252,6 +258,32 @@ describe("Origin check for mutating API requests", () => {
     });
 
     expect(response.status).toBe(403);
+    expect(apiHandler).not.toHaveBeenCalled();
+  });
+});
+
+describe("OAuth routes", () => {
+  it("sends start and callback requests to the generic auth handler", async () => {
+    for (const path of [
+      "/api/auth/spotify/start",
+      "/api/auth/apple-music/callback",
+    ]) {
+      const { response, next } = await call(path);
+
+      expect(response.status, path).toBe(302);
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      expect(next).not.toHaveBeenCalled();
+    }
+
+    expect(authHandler).toHaveBeenCalledTimes(2);
+    expect(apiHandler).not.toHaveBeenCalled();
+  });
+
+  it("keeps an unknown /api/auth path in the auth handler, not the JSON API", async () => {
+    const { response } = await call("/api/auth/tidal/start");
+
+    expect(response.status).toBe(302);
+    expect(authHandler).toHaveBeenCalledOnce();
     expect(apiHandler).not.toHaveBeenCalled();
   });
 });
@@ -379,13 +411,18 @@ describe("maintenance mode", () => {
   });
 
   it("holds the OAuth routes too, so no handshake starts mid-cutover", async () => {
-    for (const path of ["/account/stats/login", "/account/stats/callback"]) {
+    for (const path of [
+      "/account/stats/login",
+      "/account/stats/callback",
+      "/api/auth/spotify/start",
+    ]) {
       const { response } = await call(path, { handler: held });
       expect(response.status, path).toBe(503);
     }
 
     expect(statsLogin).not.toHaveBeenCalled();
     expect(statsCallback).not.toHaveBeenCalled();
+    expect(authHandler).not.toHaveBeenCalled();
   });
 
   it("answers every API route with the same 503 JSON", async () => {

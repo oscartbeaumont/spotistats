@@ -243,6 +243,24 @@ export const sha256Hex = (value: string): Effect.Effect<string> =>
 export const randomToken = (bytes = 32): string =>
   toBase64Url(crypto.getRandomValues(new Uint8Array(bytes)));
 
+/** SHA-256 as unpadded base64url, the form PKCE's S256 challenge takes. */
+export const sha256Base64Url = (value: string): Effect.Effect<string> =>
+  Effect.map(
+    Effect.promise(() => crypto.subtle.digest("SHA-256", encoder.encode(value))),
+    (digest) => toBase64Url(new Uint8Array(digest)),
+  );
+
+/** Unpadded base64url of a UTF-8 string, for a signed payload. */
+export const encodeBase64Url = (value: string): string =>
+  toBase64Url(encoder.encode(value));
+
+/** Decodes unpadded base64url to UTF-8, returning `null` instead of throwing. */
+export const decodeBase64Url = (value: string): string | null => {
+  const bytes = fromBase64Url(value);
+
+  return bytes === null ? null : decoder.decode(bytes);
+};
+
 const importHmacKey = (secret: string): Effect.Effect<CryptoKey> =>
   Effect.promise(() =>
     crypto.subtle.importKey(

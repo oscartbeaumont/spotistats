@@ -55,6 +55,8 @@ create table oauth_states (
   intent text not null,                -- 'signin' | 'link' | 'scopes'
   account_id text,                     -- set for link/scopes
   code_verifier text,                  -- PKCE where the service supports it
+  nonce_hash text,                     -- sha256 of the browser's ss_oauth nonce
+  tz text,                             -- browser timezone for a new account
   requested_scopes text not null,
   return_to text not null,
   created_at integer not null,
