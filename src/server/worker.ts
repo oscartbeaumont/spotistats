@@ -3,6 +3,7 @@ import type { ConfigError } from "effect/Config";
 
 import { isClientCredentialFailure, reauthMessage } from "~/lib/authorization";
 
+import { isMaintenanceOn } from "./maintenance";
 import { Tracking } from "./tracking";
 
 /**
@@ -36,6 +37,8 @@ export interface WorkerDependencies {
   /** Everything the handlers need; `Tracking` is the service they consume. */
   readonly services: Layer.Layer<Tracking, ConfigError>;
   readonly handleRequest: (request: Request) => Promise<Response>;
+  /** The raw `MAINTENANCE_MODE` var, read per handler call. */
+  readonly maintenanceMode: () => string | undefined;
 }
 
 export function createWorker(dependencies: WorkerDependencies) {
@@ -45,6 +48,11 @@ export function createWorker(dependencies: WorkerDependencies) {
     },
 
     async scheduled(): Promise<void> {
+      // A cutover is exactly the moment a sync would race the migration and
+      // write to a database that is being exported, so the cron is a no-op
+      // until the switch is back off.
+      if (isMaintenanceOn(dependencies.maintenanceMode())) return;
+
       await Effect.runPromise(
         Effect.gen(function* () {
           const tracking = yield* Tracking;
@@ -55,6 +63,15 @@ export function createWorker(dependencies: WorkerDependencies) {
     },
 
     async queue(batch: MessageBatch<unknown>): Promise<void> {
+      if (isMaintenanceOn(dependencies.maintenanceMode())) {
+        // Acknowledging a message would drop the sync, so hand each one back
+        // for a retry. Anything that exhausts its retries before the window
+        // ends is picked up by the cron once maintenance is off again.
+        for (const message of batch.messages) message.retry();
+
+        return;
+      }
+
       await Effect.runPromise(
         Effect.forEach(
           batch.messages,

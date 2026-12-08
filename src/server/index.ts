@@ -1,3 +1,5 @@
+import { env } from "cloudflare:workers";
+
 import { handleRequest } from "virtual:solid-ssr-handler";
 
 import { ServicesLive } from "./handler";
@@ -19,6 +21,7 @@ import { createWorker } from "./worker";
 export default createWorker({
   services: ServicesLive,
   handleRequest,
+  maintenanceMode: () => env.MAINTENANCE_MODE,
 });
 
 export { JobHub } from "./jobs/JobHub";

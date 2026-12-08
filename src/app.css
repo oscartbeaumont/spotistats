@@ -569,6 +569,13 @@ body {
   background: #ddd7cd;
 }
 
+/* The announcement bar sits above the page in the flow, so it already clears
+   the fixed header. The page's own desktop padding for that header would only
+   leave a hole under the bar. */
+html[data-announcement] .app-main {
+  padding-top: 0;
+}
+
 /* The header sits in flow below `sm`, so it does not cover the page. */
 @media (max-width: 639px) {
   .app-main {

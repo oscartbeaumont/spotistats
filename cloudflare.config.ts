@@ -19,7 +19,13 @@ const env = {
   // The browser no longer talks to Spotify; only the Worker holds the
   // credentials now.
   SPOTIFY_CLIENT_ID: bindings.text<string>("1107a25b98c041bb90c9063553e5f1a8"),
+  // The cutover switch: `off`, `on`, or `allow:<ip>[,<ip>]` to let an operator
+  // through while everyone else sees the holding page. Typed as a plain string
+  // so flipping it needs no code change, only a redeploy.
   MAINTENANCE_MODE: bindings.text<string>("off"),
+  // The rebuild banner on the current UI. Empty hides it; changing the text
+  // shows it again to everyone who dismissed the old one.
+  ANNOUNCEMENT: bindings.text<string>(""),
   PUBLIC_ORIGIN: bindings.text<string>("https://spotistats.otbeaumont.me"),
 
   TOKEN_ENCRYPTION_KEY: bindings.secret(),

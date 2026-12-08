@@ -8,6 +8,9 @@ import { createWorker } from "./worker";
 
 type SyncFailure = UpstreamError | SpotifyAuthRejected | SpotifyUnauthorized;
 
+/** Counts runs of the one service member that is an Effect rather than a call. */
+let disabledRuns = 0;
+
 const service = {
   sync: vi.fn((_spotifyUserId: string): Effect.Effect<void, SyncFailure> => Effect.void),
   recordSyncFailure: vi.fn(
@@ -21,17 +24,32 @@ const service = {
     (_spotifyUserId: string, _message: string): Effect.Effect<void, UpstreamError> =>
       Effect.void,
   ),
+  // `Tracking.disableInactive` is a lazy Effect, not a method, so a spy would
+  // change its shape: count the runs instead.
+  disableInactive: Effect.sync(() => {
+    disabledRuns += 1;
+  }),
+  enqueueDue: vi.fn(
+    (_limit?: number): Effect.Effect<number, UpstreamError> => Effect.succeed(0),
+  ),
 };
 
-const worker = createWorker({
-  services: Layer.mock(Tracking, service),
-  handleRequest: async () => new Response(null, { status: 204 }),
-});
+/** A worker whose `MAINTENANCE_MODE` var reads `mode`. */
+const workerWithMaintenance = (mode: string) =>
+  createWorker({
+    services: Layer.mock(Tracking, service),
+    handleRequest: async () => new Response(null, { status: 204 }),
+    maintenanceMode: () => mode,
+  });
+
+const worker = workerWithMaintenance("off");
 
 beforeEach(() => {
   service.sync.mockReset();
   service.recordSyncFailure.mockReset();
   service.requireReauth.mockReset();
+  disabledRuns = 0;
+  service.enqueueDue.mockClear();
   service.sync.mockReturnValue(Effect.void);
 });
 
@@ -146,4 +164,37 @@ it("keeps the account enabled when the app's own credentials are rejected", asyn
     null,
   );
   expect(service.requireReauth).not.toHaveBeenCalled();
+});
+
+it("runs the cron while the site is up", async () => {
+  await worker.scheduled();
+  expect(disabledRuns).toBe(1);
+  expect(service.enqueueDue).toHaveBeenCalledWith(100);
+});
+
+it("does no cron work while the site is held", async () => {
+  // Enqueueing during a cutover would start syncs against a database that is
+  // being exported, so the cron has to sit the window out.
+  await workerWithMaintenance("on").scheduled();
+  expect(disabledRuns).toBe(0);
+  expect(service.enqueueDue).not.toHaveBeenCalled();
+});
+
+it("hands queue messages back instead of syncing while the site is held", async () => {
+  // Returning without retrying would acknowledge the message and lose the
+  // sync, so every message has to be reported for a later attempt.
+  const held = message("held");
+  await workerWithMaintenance("on").queue(batchOf(held));
+
+  expect(held.retry).toHaveBeenCalledOnce();
+  expect(held.ack).not.toHaveBeenCalled();
+  expect(service.sync).not.toHaveBeenCalled();
+});
+
+it("drains the queue as usual while the site is up", async () => {
+  // A switch that only held the queue and not the cron (or the reverse) would
+  // leave the sync loop half-running, so the off case is pinned too.
+  const queued = await queue("drained");
+  expect(service.sync).toHaveBeenCalledWith("drained");
+  expect(queued.retry).not.toHaveBeenCalled();
 });

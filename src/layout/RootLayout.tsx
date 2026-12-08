@@ -11,6 +11,7 @@ import { Match } from "effect";
 import { createEffect, createSignal, Errored, For, Loading, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 
+import { Announcement } from "~/components/Announcement";
 import { AppError } from "~/components/AppError";
 import { ExportProgress } from "~/components/ExportProgress";
 import { ProfileSkeleton } from "~/components/ProfileSkeleton";
@@ -177,8 +178,17 @@ export function RootLayout(props: { children?: JSX.Element }) {
           <Show
             when={authStore().status === "authenticated"}
             fallback={
-              <Show when={notFoundPage()} fallback={<LoginPage />}>
+              <Show
+                when={notFoundPage()}
+                fallback={
+                  <>
+                    <Announcement />
+                    <LoginPage />
+                  </>
+                }
+              >
                 <PublicLayout>
+                  <Announcement />
                   <NotFoundPage chrome="public" />
                 </PublicLayout>
               </Show>
@@ -191,6 +201,7 @@ export function RootLayout(props: { children?: JSX.Element }) {
                   navigate("/login");
                 }}
               />
+              <Announcement offsetForFixedHeader />
               <Errored
                 fallback={(error, reset) => (
                   <AppError error={error()} reset={reset} />

@@ -5,7 +5,15 @@
  * the worker runtime, which reads the Cloudflare bindings.
  */
 
+import { announcementPath } from "../lib/announcement";
 import { isNotFoundPath } from "../lib/seo";
+import {
+  isAssetRequest,
+  maintenanceAllows,
+  maintenanceApiResponse,
+  maintenancePageResponse,
+  parseMaintenanceMode,
+} from "./maintenance";
 
 /** The slice of the request event this middleware reads. */
 export interface MiddlewareEvent {
@@ -38,8 +46,39 @@ function withSecurityHeaders(response: Response): Response {
   return response;
 }
 
+/** Per-request inputs the middleware reads from the Worker environment. */
+export interface MiddlewareOptions {
+  /**
+   * The raw `MAINTENANCE_MODE` var, read per request so a flipped switch needs
+   * no restart and a test can change it between calls.
+   */
+  maintenanceMode?: () => string | undefined;
+  /** The raw `ANNOUNCEMENT` var, empty when there is nothing to say. */
+  announcement?: () => string | undefined;
+}
+
+/**
+ * The announcement the banner reads after hydration.
+ *
+ * It lives here rather than in the app's API because this build predates the
+ * rebuilt contract's `GET /api/config`; the redesign replaces both.
+ */
+function announcementResponse(value: string | undefined): Response {
+  return new Response(
+    JSON.stringify({ announcement: (value ?? "").trim() }),
+    {
+      headers: {
+        "Cache-Control": "public, max-age=300",
+        "Content-Type": "application/json; charset=utf-8",
+      },
+    },
+  );
+}
+
 /**
  * Routes handled here, in order:
+ * - the maintenance switch, when it is on
+ * - `/announcement.json` — the rebuild banner's text.
  * - `/account/stats/login` and `/account/stats/callback` — the stats OAuth flow.
  * - `/api/*` — the Effect `HttpApi`.
  * - `/ph_ed90f8/*` — the PostHog proxy.
@@ -50,7 +89,10 @@ function withSecurityHeaders(response: Response): Response {
  * never served as an indexable soft 404. Keep this list in step with the
  * routes the app expects the server to own.
  */
-export function createMiddleware(routes: MiddlewareRoutes) {
+export function createMiddleware(
+  routes: MiddlewareRoutes,
+  options: MiddlewareOptions = {},
+) {
   return async function middleware(
     event: MiddlewareEvent,
     next: () => Promise<Response>,
@@ -59,6 +101,29 @@ export function createMiddleware(routes: MiddlewareRoutes) {
     // Vite's preview dispatches relative URLs; production always sends an
     // absolute one. The base keeps both shapes working.
     const pathname = new URL(request.url, "http://localhost").pathname;
+
+    // The switch comes first so a cutover holds every route, including the
+    // OAuth handshake and the PostHog proxy. Static assets pass through: they
+    // are served before the Worker and the holding page needs none of them.
+    const maintenance = parseMaintenanceMode(options.maintenanceMode?.());
+
+    if (
+      maintenance.active &&
+      !isAssetRequest(pathname) &&
+      !maintenanceAllows(maintenance, request.headers.get("CF-Connecting-IP"))
+    ) {
+      const held = pathname.startsWith("/api/")
+        ? maintenanceApiResponse()
+        : maintenancePageResponse();
+
+      return withSecurityHeaders(held);
+    }
+
+    if (pathname === announcementPath) {
+      const response = announcementResponse(options.announcement?.());
+
+      return withSecurityHeaders(response);
+    }
 
     if (pathname === "/account/stats/login") {
       return request.method === "GET"

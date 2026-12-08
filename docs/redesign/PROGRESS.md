@@ -7,16 +7,16 @@ P0.2 to P0.4 and T40 (production cutover) are Oscar's; T41 runs 14 days after cu
 | Task | Title | Status | Branch | Session | Notes |
 |---|---|---|---|---|---|
 | P0.1 | Design remaining screens in Pen | merged | - | ses_dab97e587ffedykvoFALNC0ILX | Saved the Pen document and finished the export pass. Final report:  **Frames created (42, all named `P0.1 — …`, placed below the existing boards without overlap):** Landing — mobile · Overview — mobile · Sign in — desktop / mobile · Sign in, error — desktop / mobile · Top music — desktop / mobile ·  |
-| T38 | Maintenance mode and announcement | in progress | rd/t38-maintenance-mode | ses_dab97ce22ffeuTyTvP7vcryl3v |  |
+| T38 | Maintenance mode and announcement | merged | rd/t38-maintenance-mode | ses_dab97ce22ffeuTyTvP7vcryl3v | Open questions: MIGRATION.md steps 10 and 12 call /api/admin/* while MAINTENANCE_MODE is on, but T38 holds every /api/* route with a 503. Either those steps must set MAINTENANCE_MODE=allow:<operator ip> (the shipped mechanism) or the admin routes need an explicit maintenance bypass — the docs do not |
 | T01 | Bindings, exports and typed env | merged | rd/t01-bindings-and-config | ses_dab97ce1effeK0CGJlGglTMcVn | Open questions: Oscar should confirm the exact Apple secret names when setting P0.4 secrets; if T15 needs a single PEM/`.p8` secret instead of APPLE_PRIVATE_KEY, the config and .dev.vars.example must be updated together.; PUBLIC_ORIGIN is the production origin for every mode, as ARCHITECTURE specifi |
 | T04 | Crypto utilities | merged | rd/t04-crypto | ses_dab97cfbeffekvFK6xCmm8DBO6 |  |
 | T02 | Flags service and `/api/config` | merged | rd/t02-flags | ses_dab79c70effexMJbzFF1wPnDsu | Open questions: Should /api/config expose per-account flags on the public endpoint once sessions exist (i.e. evaluate with accountId), or always report the anonymous view? The contract currently permits either, and T05/T26 must decide the caching headers if the answer becomes account-specific.; The  |
 | T03 | D1 global schema and repositories | merged | rd/t03-d1-schema | ses_dab79c846ffeiq9rCnJ0SvSP4Q | Open questions: One active username per account is still an application invariant, not a schema constraint (a partial unique index on `usernames(account_id) where status='active'` would enforce it). Left out to keep the DDL verbatim; T23 or T41 could propose it in its own migration.; `updateTokens`  |
-| T05 | Sessions and auth middleware | in progress | rd/t05-sessions | ses_dab4a4ba4ffegrSIvpxP0sn7wC |  |
+| T05 | Sessions and auth middleware | review | rd/t05-sessions | ses_dab4a4ba4ffegrSIvpxP0sn7wC |  |
 | T06 | UserStore Durable Object | merged | rd/t06-userstore | ses_dab79c892ffeMiZs58gvydBCSr | Open questions: ARCHITECTURE §4 should be updated to list `idx_plays_duplicate`; docs/redesign is off-limits for this task.; Anyone with pre-existing local `.cloudflare/state` from this branch should delete it: v1 changed in place, so an already-migrated local store keeps schema_version 1 without th |
 | T07 | Port stats queries to UserStore | in progress | rd/t07-stats-port | ses_dab40b255ffeP7Ic2t7dkwyWb2 |  |
 | T08 | UpstreamLimiter Durable Object | merged | rd/t08-limiter | ses_dab53ce16ffe6S4s51p2USEEHG | Open questions: Whether a provider-issued pause longer than 15 minutes should be persisted for its full duration is still a policy call; current behaviour clamps and re-pauses on the next 429.; No product/privacy choices were needed for this task. Not done: Live Durable Object run under miniflare (S |
-| T09 | Jobs API and JobHub live progress | todo | rd/t09-jobs |  |  |
+| T09 | Jobs API and JobHub live progress | in progress | rd/t09-jobs | ses_dab40006affedp2q78zTPiQMz0 |  |
 | T10 | Music service abstraction | todo | rd/t10-service-abstraction |  |  |
 | T11 | OAuth framework and identity linking | todo | rd/t11-oauth |  |  |
 | T12 | Spotify service | todo | rd/t12-spotify |  |  |
