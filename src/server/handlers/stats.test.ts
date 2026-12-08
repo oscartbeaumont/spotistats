@@ -16,7 +16,9 @@ import { JobGroupLive } from "../jobs/api";
 import { JobHubs } from "../jobs/hub";
 import { Jobs } from "../jobs/jobs";
 import { ConfigGroupLive } from "./config";
+import { ProfileGroupLive } from "./profiles";
 import { StatsGroupLive, type StatsAccountResolver } from "./stats";
+import { ProfileService } from "../profiles";
 import { Identities } from "../db/identities";
 import { Session } from "../session";
 import { Spotify } from "../spotify";
@@ -103,8 +105,10 @@ const handlerFor = (
     Layer.provide(SessionGroupLive({})),
     Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: "http://spotistats.test" })),
     Layer.provide(StatsGroupLive(resolveAccount).pipe(Layer.provide(userStores))),
+    Layer.provide(ProfileGroupLive({}, resolveAccount)),
     Layer.provide(
       Layer.mergeAll(
+        Layer.mock(ProfileService, {}),
         Layer.mock(Spotify, {}),
         Layer.mock(Tracking, {}),
         Layer.mock(Session, {}),

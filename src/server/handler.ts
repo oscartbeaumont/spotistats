@@ -9,15 +9,19 @@ import { AccountGroupLive, SessionGroupLive, withAccount } from "./api";
 import { DatabaseLive } from "./db";
 import { Accounts } from "./db/accounts";
 import { Identities } from "./db/identities";
+import { Profiles as ProfilesRepo } from "./db/profiles";
 import { Sessions } from "./db/sessions";
+import { Usernames } from "./db/usernames";
 import { CloudflareEnvLive, type Env } from "./env";
 import { ConfigGroupLive } from "./handlers/config";
+import { ProfileGroupLive } from "./handlers/profiles";
 import { StatsGroupLive } from "./handlers/stats";
 import { JobGroupLive } from "./jobs/api";
 import { JobHubsLive } from "./jobs/hub";
 import { JobsLive } from "./jobs/jobs";
 import { createJobLiveHandler } from "./jobs/live";
 import { JobWorkflowsLive } from "./jobs/workflows";
+import { ProfileService } from "./profiles";
 import { Session } from "./session";
 import { SpotifyLive } from "./spotify";
 import { TrackingLive } from "./tracking";
@@ -88,21 +92,47 @@ export const ServicesLive = Layer.mergeAll(
  * one response is always one account's view. `withAccount` turns a missing or
  * expired session into the declared 401 the client signs out on.
  */
-const statsAccount = (request: Parameters<typeof withAccount>[0]) =>
+const requestAccount = (request: Parameters<typeof withAccount>[0]) =>
   withAccount(request, ({ account }) => Effect.succeed(account.id));
+
+/**
+ * Profile settings and usernames run on the global repositories plus the
+ * account's UserStore for the public summary. The UserStore binding reaches
+ * this layer from the same place every other one does.
+ */
+const ProfileLive = ProfileService.layer.pipe(
+  Layer.provideMerge(Layer.mergeAll(ProfilesRepo.layer, Usernames.layer)),
+  Layer.provide(DatabaseLayer),
+);
+
+// T01 declares the Durable Objects by worker name, so the generated
+// `Cloudflare.Env` forgets their classes; `env.ts` carries the hand-written
+// shape the rest of the server compiles against.
+// oxlint-disable-next-line quality/no-chained-type-assertions -- generated bindings lose the DO classes
+const EnvLive = CloudflareEnvLive(env as unknown as Env);
+
+/**
+ * The queue and cron services. The 15-minute cron only needs tracking and the
+ * daily one only the profile sweep, but one layer carries both so the worker
+ * entry names a single dependency.
+ */
+export const MaintenanceLive = Layer.mergeAll(ServicesLive, ProfileLive).pipe(
+  Layer.provideMerge(UserStoresLive),
+  Layer.provideMerge(EnvLive),
+);
 
 const AppLive = HttpApiBuilder.layer(Api).pipe(
   Layer.provideMerge(AccountGroupLive),
   Layer.provideMerge(ConfigGroupLive(env)),
   Layer.provideMerge(SessionGroupLive(env)),
-  Layer.provideMerge(StatsGroupLive(statsAccount)),
+  Layer.provideMerge(ProfileGroupLive(env, requestAccount)),
+  Layer.provideMerge(ProfileLive),
+  Layer.provideMerge(StatsGroupLive(requestAccount)),
   Layer.provideMerge(JobGroupLive(workerEnv)),
   Layer.provideMerge(ServicesLive),
-  // T01 declares the Durable Objects by worker name, so the generated
-  // `Cloudflare.Env` forgets their classes; `env.ts` carries the hand-written
-  // shape the rest of the server compiles against.
+  // The DO namespaces are typed by `env.ts`, not the generated bindings.
   Layer.provideMerge(UserStoresLive),
-  Layer.provideMerge(CloudflareEnvLive(workerEnv)),
+  Layer.provideMerge(EnvLive),
   Layer.provideMerge(HttpServer.layerServices),
 );
 

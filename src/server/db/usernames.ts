@@ -87,7 +87,8 @@ const make = Effect.gen(function* () {
         redirect_to = NULL,
         hold_until = NULL
       WHERE
-        (usernames.status IN ('redirect', 'held') AND usernames.hold_until <= ${now})
+        (usernames.status IN ('redirect', 'held')
+          AND (usernames.hold_until IS NULL OR usernames.hold_until <= ${now}))
         OR (usernames.status = 'active' AND usernames.account_id = excluded.account_id)
       RETURNING ${sql.literal(columns)}
     `.pipe(
@@ -112,10 +113,12 @@ const make = Effect.gen(function* () {
    *
    * `claim` and a rename resolve the target the same way, so a name whose
    * hold has expired is reusable whether or not the nightly sweep has run yet.
-   * The claim and the redirect travel in one batch, which D1 runs as a
-   * transaction: when the name belongs to someone else the claim writes
-   * nothing, the redirect's `EXISTS` guard sees no active name and the
-   * account keeps its current one. Nothing throws in that case.
+   * The redirect runs before the claim because the partial unique index allows
+   * one active name per account: the old row has to stop being active before
+   * the new one starts. Both travel in one batch, which D1 runs as a
+   * transaction, and the redirect is guarded on the target being free, so a
+   * name another account holds changes nothing at all. Nothing throws in that
+   * case.
    */
   const rename = (
     accountId: string,
@@ -128,7 +131,20 @@ const make = Effect.gen(function* () {
 
       if (!from) return { _tag: "no-name" } as const;
 
-      const [claimed, redirected] = yield* sql.batch([
+      const [redirected, claimed] = yield* sql.batch([
+        sql<Username>`
+          UPDATE usernames
+          SET status = 'redirect', redirect_to = ${to}, hold_until = ${redirectUntil}
+          WHERE name = ${from.name}
+            AND account_id = ${accountId}
+            AND status = 'active'
+            AND name <> ${to}
+            AND NOT EXISTS (
+              SELECT 1 FROM usernames
+              WHERE name = ${to} AND (status = 'active' OR hold_until > ${now})
+            )
+          RETURNING ${sql.literal(columns)}
+        `,
         sql<Username>`
           INSERT INTO usernames (name, account_id, status, redirect_to, hold_until, created_at)
           VALUES (${to}, ${accountId}, 'active', NULL, NULL, ${now})
@@ -138,30 +154,18 @@ const make = Effect.gen(function* () {
             redirect_to = NULL,
             hold_until = NULL,
             created_at = excluded.created_at
-          WHERE usernames.status IN ('redirect', 'held') AND usernames.hold_until <= ${now}
-          RETURNING ${sql.literal(columns)}
-        `,
-        sql<Username>`
-          UPDATE usernames
-          SET status = 'redirect', redirect_to = ${to}, hold_until = ${redirectUntil}
-          WHERE name = ${from.name}
-            AND account_id = ${accountId}
-            AND status = 'active'
-            AND EXISTS (
-              SELECT 1 FROM usernames
-              WHERE name = ${to} AND account_id = ${accountId} AND status = 'active'
-            )
+          WHERE usernames.status IN ('redirect', 'held')
+            AND (usernames.hold_until IS NULL OR usernames.hold_until <= ${now})
           RETURNING ${sql.literal(columns)}
         `,
       ]).pipe(Effect.mapError(databaseError("Failed to rename the account")));
 
       const next = claimed[0];
 
+      // The redirect is the guard: when the target was not free it matched
+      // nothing, the claim wrote nothing and the account keeps its name.
       if (!next) return { _tag: "taken" } as const;
 
-      // The claim just wrote `to` for this account, so the guard holds; the
-      // pre-read row is only a fallback for a concurrent rename of the same
-      // account, which cannot happen through one session.
       return {
         _tag: "renamed",
         from: redirected[0] ?? from,
@@ -185,7 +189,8 @@ const make = Effect.gen(function* () {
   const releaseExpired = (now: number) =>
     sql<{ name: string }>`
       DELETE FROM usernames
-      WHERE status IN ('redirect', 'held') AND hold_until <= ${now}
+      WHERE status IN ('redirect', 'held')
+        AND (hold_until IS NULL OR hold_until <= ${now})
       RETURNING name
     `.pipe(
       Effect.mapError(databaseError("Failed to release the expired usernames")),

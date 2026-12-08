@@ -713,9 +713,138 @@ export const StatsGroup = HttpApiGroup.make("stats").add(
   }),
 );
 
+/**
+ * Why a username cannot be used (ARCHITECTURE §11). The form shows one line of
+ * help, so a rejected name names its single failing rule.
+ */
+export const UsernameReason = Schema.Literals([
+  "length",
+  "characters",
+  "reserved",
+  "impersonation",
+  "profanity",
+  "pattern",
+]);
+
+export type UsernameReason = typeof UsernameReason.Type;
+
+/** The profile settings Settings and the public page both read. */
+export const ProfileView = Schema.Struct({
+  username: Schema.NullOr(Schema.String),
+  isPublic: Schema.Boolean,
+  showTotals: Schema.Boolean,
+  showTopArtists: Schema.Boolean,
+  showTopTracks: Schema.Boolean,
+  showAvatar: Schema.Boolean,
+  period: PublicSummaryPeriod,
+  /** When the weekly rename cooldown ends; null when a rename is available. */
+  nextRenameAt: Schema.NullOr(Schema.Finite),
+});
+
+export type ProfileView = typeof ProfileView.Type;
+
+/** A partial update: an omitted field keeps its stored value. */
+export const ProfileSettingsPatch = Schema.Struct({
+  isPublic: Schema.optional(Schema.Boolean),
+  showTotals: Schema.optional(Schema.Boolean),
+  showTopArtists: Schema.optional(Schema.Boolean),
+  showTopTracks: Schema.optional(Schema.Boolean),
+  showAvatar: Schema.optional(Schema.Boolean),
+  period: Schema.optional(PublicSummaryPeriod),
+});
+
+export type ProfileSettingsPatch = typeof ProfileSettingsPatch.Type;
+
+/**
+ * The answer to "can I have this name?".
+ *
+ * `reason` is a validation problem; null with `available: false` means the name
+ * is well formed but somebody else holds it, which the UI words differently.
+ */
+export const UsernameAvailability = Schema.Struct({
+  available: Schema.Boolean,
+  reason: Schema.NullOr(UsernameReason),
+});
+
+export type UsernameAvailability = typeof UsernameAvailability.Type;
+
+/** A name the rules reject; 400. */
+export class UsernameInvalid extends Schema.TaggedError<UsernameInvalid, { readonly brand: unique symbol }>()(
+  "UsernameInvalid",
+  { reason: UsernameReason },
+) {}
+
+/** A well-formed name another account holds; 409. */
+export class UsernameTaken extends Schema.TaggedError<UsernameTaken, { readonly brand: unique symbol }>()(
+  "UsernameTaken",
+  {},
+) {}
+
+/** The weekly rename cooldown has not elapsed; 429 with the moment it does. */
+export class UsernameCooldown extends Schema.TaggedError<UsernameCooldown, { readonly brand: unique symbol }>()(
+  "UsernameCooldown",
+  { retryAt: Schema.Finite },
+) {}
+
+/** Too many availability checks from one address; 429. */
+export class RateLimited extends Schema.TaggedError<RateLimited, { readonly brand: unique symbol }>()(
+  "RateLimited",
+  { retryAfterMs: Schema.Finite },
+) {}
+
+const profileErrors = [
+  HttpApiError.Unauthorized,
+  HttpApiSchema.status(502)(UpstreamError),
+] as const;
+
+/**
+ * `feature-public-profiles` off makes the username routes 404, exactly as a
+ * disabled service 404s its auth routes: a client that has the feature cached
+ * must not learn why it went away (ARCHITECTURE §9).
+ */
+const usernameErrors = [
+  ...profileErrors,
+  HttpApiError.NotFound,
+  HttpApiSchema.status(429)(RateLimited),
+] as const;
+
+const claimUsernameErrors = [
+  ...usernameErrors,
+  HttpApiSchema.status(400)(UsernameInvalid),
+  HttpApiSchema.status(409)(UsernameTaken),
+  HttpApiSchema.status(429)(UsernameCooldown),
+] as const;
+
+/** Profile settings and the username claim (ARCHITECTURE §11, §12). */
+export const ProfileGroup = HttpApiGroup.make("profile").add(
+  HttpApiEndpoint.get("profile", "/api/profile", {
+    success: ProfileView,
+    error: profileErrors,
+  }),
+  HttpApiEndpoint.put("updateProfile", "/api/profile", {
+    payload: ProfileSettingsPatch,
+    success: ProfileView,
+    error: profileErrors,
+  }),
+  HttpApiEndpoint.post("claimUsername", "/api/profile/username", {
+    payload: Schema.Struct({
+      // Bounded before validation: a huge body is a bad request, not a name.
+      username: Schema.String.check(Schema.isMaxLength(64)),
+    }),
+    success: ProfileView,
+    error: claimUsernameErrors,
+  }),
+  HttpApiEndpoint.get("usernameAvailable", "/api/usernames/:name/available", {
+    params: { name: Schema.String.check(Schema.isMaxLength(64)) },
+    success: UsernameAvailability,
+    error: usernameErrors,
+  }),
+);
+
 export const Api = HttpApi.make("spotistats")
   .add(AccountGroup)
   .add(ConfigGroup)
+  .add(ProfileGroup)
   .add(SessionGroup)
   .add(StatsGroup)
   .add(JobGroup);

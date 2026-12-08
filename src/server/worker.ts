@@ -4,6 +4,7 @@ import type { ConfigError } from "effect/Config";
 import { isClientCredentialFailure, reauthMessage } from "~/lib/authorization";
 
 import { isMaintenanceOn } from "./maintenance";
+import { ProfileService } from "./profiles";
 import { Tracking } from "./tracking";
 
 /**
@@ -33,9 +34,15 @@ const syncUserId = (message: Message): string | null =>
  */
 const permanent = (status: number | null) => status === 401 || status === 403;
 
+/**
+ * The daily trigger's schedule, matching `cloudflare.config.ts`. `scheduled`
+ * runs for every trigger, so the pattern is how the handler tells them apart.
+ */
+export const dailyMaintenanceCron = "17 3 * * *";
+
 export interface WorkerDependencies {
-  /** Everything the handlers need; `Tracking` is the service they consume. */
-  readonly services: Layer.Layer<Tracking, ConfigError>;
+  /** Everything the handlers need: the sync loop and the daily sweep. */
+  readonly services: Layer.Layer<Tracking | ProfileService, ConfigError>;
   readonly handleRequest: (request: Request) => Promise<Response>;
   /** The raw `MAINTENANCE_MODE` var, read per handler call. */
   readonly maintenanceMode: () => string | undefined;
@@ -47,7 +54,7 @@ export function createWorker(dependencies: WorkerDependencies) {
       return dependencies.handleRequest(request);
     },
 
-    async scheduled(): Promise<void> {
+    async scheduled(controller: ScheduledController): Promise<void> {
       // A cutover is exactly the moment a sync would race the migration and
       // write to a database that is being exported, so the cron is a no-op
       // until the switch is back off.
@@ -55,6 +62,14 @@ export function createWorker(dependencies: WorkerDependencies) {
 
       await Effect.runPromise(
         Effect.gen(function* () {
+          if (controller.cron === dailyMaintenanceCron) {
+            const profiles = yield* ProfileService;
+
+            yield* profiles.releaseExpired;
+
+            return;
+          }
+
           const tracking = yield* Tracking;
           yield* tracking.disableInactive;
           yield* tracking.enqueueDue(100);

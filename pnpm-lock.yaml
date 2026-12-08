@@ -215,6 +215,9 @@ importers:
       jszip:
         specifier: ^3.10.2
         version: 3.10.2
+      obscenity:
+        specifier: ^0.4.6
+        version: 0.4.6
       posthog-js:
         specifier: ^1.457.11
         version: 1.457.11
@@ -1440,6 +1443,10 @@ packages:
     cpu: [x64, arm64]
     os: [win32]
 
+  obscenity@0.4.6:
+    resolution: {integrity: sha512-pHk7kNN7j3L3zGhhGnwxjvXIGsPpLrcZl2r58fqWh/V/rH6b/dafscj2sMmAY+A/9/wPsocLmimgGk2DKeKsFQ==}
+    engines: {node: '>=18.0.0'}
+
   obug@3.0.0:
     resolution: {integrity: sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw==}
     engines: {node: '>=12.20.0'}
@@ -2560,6 +2567,8 @@ snapshots:
 
   napi-windows-process-start-time@0.1.0:
     optional: true
+
+  obscenity@0.4.6: {}
 
   obug@3.0.0: {}
 

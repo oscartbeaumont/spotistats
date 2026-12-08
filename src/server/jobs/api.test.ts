@@ -15,7 +15,9 @@ import { Identities } from "../db/identities";
 import { Sessions } from "../db/sessions";
 import { createTestDatabase, type TestDatabase } from "../db/testDatabase";
 import { ConfigGroupLive } from "../handlers/config";
+import { ProfileGroupLive } from "../handlers/profiles";
 import { StatsGroupLive } from "../handlers/stats";
+import { ProfileService } from "../profiles";
 import { Session } from "../session";
 import { Spotify } from "../spotify";
 import { SqliteD1 } from "../sqliteD1";
@@ -114,9 +116,13 @@ beforeEach(async () => {
         Layer.provide(userStores),
       ),
     ),
+    Layer.provide(
+      ProfileGroupLive({}, () => Effect.succeed("account-1")),
+    ),
     Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: origin })),
     Layer.provide(
       Layer.mergeAll(
+        Layer.mock(ProfileService, {}),
         Layer.mock(Spotify, {}),
         Layer.mock(Tracking, {}),
         Layer.mock(Identities, {}),

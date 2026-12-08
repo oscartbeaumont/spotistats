@@ -14,7 +14,7 @@ import { SqliteD1 } from "../sqliteD1";
  * The repositories are only tested through the driver the Worker uses, so the
  * SQL is exactly what D1 would receive (the same reason `insights.test.ts`
  * runs on `node:sqlite`). Migrations are applied in order so the suite also
- * proves 0003 stacks on 0001 and 0002.
+ * proves each migration stacks on the ones before it.
  */
 export interface TestDatabase {
   readonly database: DatabaseSync;
@@ -29,6 +29,7 @@ const migrations = [
   "0001_spotify_tracking.sql",
   "0002_colossal_selene.sql",
   "0003_accounts.sql",
+  "0004_usernames_active_unique.sql",
 ] as const;
 
 export const createTestDatabase = (): TestDatabase => {

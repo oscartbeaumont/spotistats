@@ -19,6 +19,8 @@ import {
 } from "./flags";
 import { CAPABILITIES } from "./services/capabilities";
 import { ConfigGroupLive } from "./handlers/config";
+import { ProfileGroupLive } from "./handlers/profiles";
+import { ProfileService } from "./profiles";
 import { StatsGroupLive } from "./handlers/stats";
 import { JobGroupLive } from "./jobs/api";
 import { JobHubs } from "./jobs/hub";
@@ -284,14 +286,21 @@ const handlerFor = (source: FlagsSource) => {
     Layer.provide(ConfigGroupLive(source)),
     Layer.provide(SessionGroupLive(source)),
     Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: "http://spotistats.test" })),
-    // Config does not touch stats; this only completes the Api layer.
+    // Config touches neither stats nor profiles; these only complete the Api
+    // layer.
     Layer.provide(
       StatsGroupLive((request) =>
         withAccount(request, ({ account }) => Effect.succeed(account.id)),
       ).pipe(Layer.provide(userStores)),
     ),
     Layer.provide(
+      ProfileGroupLive(source, (request) =>
+        withAccount(request, ({ account }) => Effect.succeed(account.id)),
+      ),
+    ),
+    Layer.provide(
       Layer.mergeAll(
+        Layer.mock(ProfileService, {}),
         Layer.mock(Spotify, {}),
         Layer.mock(Tracking, {}),
         Layer.mock(Session, {}),

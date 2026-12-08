@@ -2,14 +2,17 @@ import { Effect, Layer } from "effect";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { UpstreamError } from "../api";
+import { ProfileService } from "./profiles";
 import { SpotifyAuthRejected, type SpotifyUnauthorized } from "./spotify";
 import { Tracking } from "./tracking";
-import { createWorker } from "./worker";
+import { createWorker, dailyMaintenanceCron } from "./worker";
 
 type SyncFailure = UpstreamError | SpotifyAuthRejected | SpotifyUnauthorized;
 
 /** Counts runs of the one service member that is an Effect rather than a call. */
 let disabledRuns = 0;
+/** Counts runs of the daily username sweep. */
+let sweeps = 0;
 
 const service = {
   sync: vi.fn((_spotifyUserId: string): Effect.Effect<void, SyncFailure> => Effect.void),
@@ -34,13 +37,30 @@ const service = {
   ),
 };
 
+const profiles = {
+  releaseExpired: Effect.sync(() => {
+    sweeps += 1;
+    return 0;
+  }),
+};
+
 /** A worker whose `MAINTENANCE_MODE` var reads `mode`. */
 const workerWithMaintenance = (mode: string) =>
   createWorker({
-    services: Layer.mock(Tracking, service),
+    services: Layer.mergeAll(
+      Layer.mock(Tracking, service),
+      Layer.mock(ProfileService, profiles),
+    ),
     handleRequest: async () => new Response(null, { status: 204 }),
     maintenanceMode: () => mode,
   });
+
+/** One cron trigger; `scheduled` receives one per configured schedule. */
+const cron = (schedule: string): ScheduledController => ({
+  cron: schedule,
+  scheduledTime: 0,
+  noRetry: () => {},
+});
 
 const worker = workerWithMaintenance("off");
 
@@ -49,6 +69,7 @@ beforeEach(() => {
   service.recordSyncFailure.mockReset();
   service.requireReauth.mockReset();
   disabledRuns = 0;
+  sweeps = 0;
   service.enqueueDue.mockClear();
   service.sync.mockReturnValue(Effect.void);
 });
@@ -166,17 +187,27 @@ it("keeps the account enabled when the app's own credentials are rejected", asyn
   expect(service.requireReauth).not.toHaveBeenCalled();
 });
 
-it("runs the cron while the site is up", async () => {
-  await worker.scheduled();
+it("runs the sync cron while the site is up", async () => {
+  await worker.scheduled(cron("*/15 * * * *"));
   expect(disabledRuns).toBe(1);
   expect(service.enqueueDue).toHaveBeenCalledWith(100);
+  expect(sweeps).toBe(0);
+});
+
+it("runs the username sweep on the daily cron only", async () => {
+  await worker.scheduled(cron(dailyMaintenanceCron));
+  expect(sweeps).toBe(1);
+  expect(disabledRuns).toBe(0);
+  expect(service.enqueueDue).not.toHaveBeenCalled();
 });
 
 it("does no cron work while the site is held", async () => {
   // Enqueueing during a cutover would start syncs against a database that is
   // being exported, so the cron has to sit the window out.
-  await workerWithMaintenance("on").scheduled();
+  await workerWithMaintenance("on").scheduled(cron("*/15 * * * *"));
+  await workerWithMaintenance("on").scheduled(cron(dailyMaintenanceCron));
   expect(disabledRuns).toBe(0);
+  expect(sweeps).toBe(0);
   expect(service.enqueueDue).not.toHaveBeenCalled();
 });
 

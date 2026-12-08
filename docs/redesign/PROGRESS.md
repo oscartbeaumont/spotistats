@@ -18,21 +18,21 @@ P0.2 to P0.4 and T40 (production cutover) are Oscar's; T41 runs 14 days after cu
 | T08 | UpstreamLimiter Durable Object | merged | rd/t08-limiter | ses_dab53ce16ffe6S4s51p2USEEHG | Open questions: Whether a provider-issued pause longer than 15 minutes should be persisted for its full duration is still a policy call; current behaviour clamps and re-pauses on the next 429.; No product/privacy choices were needed for this task. Not done: Live Durable Object run under miniflare (S |
 | T09 | Jobs API and JobHub live progress | merged | rd/t09-jobs | ses_dab40006affedp2q78zTPiQMz0 | Open questions: T05's `withAccount` should replace `src/server/jobs/session.ts`; until then the jobs routes do not roll session expiry or `accounts.last_seen_at`.; JobHub storage and `job_items` are not deleted when the nightly jobs cleanup removes the D1 row; this needs a retention decision and a c |
 | T10 | Music service abstraction | merged | rd/t10-service-abstraction | ses_dab3711e3ffeLi3N8VMwIvAYDt | Open questions: `IdentityTokens.get` still does not check `identity.status`, and a successful refresh does not reset `reauth_required` to `active`. T11/T33 should decide whether reconnect or a successful refresh clears the status.; A 401 from `serviceFetch` does not itself mark the identity `reauth_ |
-| T11 | OAuth framework and identity linking | in progress | rd/t11-oauth | ses_dab224583ffeskVcMIwTuu6T8u |  |
+| T11 | OAuth framework and identity linking | review | rd/t11-oauth | ses_daafa0255ffe8KyWACBTno0XJo |  |
 | T12 | Spotify service | todo | rd/t12-spotify |  |  |
 | T13 | Sync engine | todo | rd/t13-sync-engine |  |  |
 | T14 | Last.fm service and backfill | todo | rd/t14-lastfm |  |  |
 | T15 | Apple Music service | todo | rd/t15-apple-music |  |  |
 | T16 | YouTube Music service | todo | rd/t16-youtube-music |  |  |
 | T17 | SoundCloud service | todo | rd/t17-soundcloud |  |  |
-| T18 | File history imports | todo | rd/t18-file-imports |  |  |
-| T19 | Track matching engine | todo | rd/t19-matching |  |  |
+| T18 | File history imports | in progress | rd/t18-file-imports | ses_daafa0219ffebyutPUnIutXyHt |  |
+| T19 | Track matching engine | review | rd/t19-matching | ses_daafa01aeffe4LJNaJdCE5xv1u |  |
 | T20 | Transfer workflow | todo | rd/t20-transfers |  |  |
 | T21 | Backups and restore | todo | rd/t21-backups-restore |  |  |
 | T22 | Account merge | todo | rd/t22-account-merge |  |  |
-| T23 | Profiles and usernames | in progress | rd/t23-profiles-usernames | ses_dab2355eaffeE1SNIkoWthYcWs |  |
+| T23 | Profiles and usernames | merged | rd/t23-profiles-usernames | ses_daafa0243ffe0KIeYgpzcesILe | Open questions: Should the username availability limiter move to the Workers rate-limit binding when P0.4 adds it? Today it is per-isolate (20/min per cf-connecting-ip), which stops one colo but not a distributed spray.; Should GET /@:username itself check feature-public-profiles, and with which tar |
 | T24 | OG and share card images | todo | rd/t24-og-images |  |  |
-| T25 | Design system, tokens and motion primitives | in progress | rd/t25-design-system | ses_dab3444abffeSEfnJvqd2pcvYj |  |
+| T25 | Design system, tokens and motion primitives | todo | rd/t25-design-system | ses_dab3444abffeSEfnJvqd2pcvYj |  |
 | T26 | App shell, routing and navigation transitions | todo | rd/t26-app-shell |  |  |
 | T27 | Landing page | todo | rd/t27-landing |  |  |
 | T28 | Sign-in, connect and merge screens | todo | rd/t28-signin-connect |  |  |

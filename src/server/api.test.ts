@@ -11,11 +11,13 @@ import type { Account } from "./db/accounts";
 import { Identities, type Identity } from "./db/identities";
 import type { Session as SessionRow } from "./db/sessions";
 import { ConfigGroupLive } from "./handlers/config";
-import { CAPABILITIES } from "./services/capabilities";
+import { ProfileGroupLive } from "./handlers/profiles";
 import { StatsGroupLive } from "./handlers/stats";
 import { JobGroupLive } from "./jobs/api";
 import { JobHubs } from "./jobs/hub";
 import { Jobs } from "./jobs/jobs";
+import { ProfileService } from "./profiles";
+import { CAPABILITIES } from "./services/capabilities";
 import {
   Session,
   type SessionRequest,
@@ -148,8 +150,16 @@ const ApiLayer = HttpApiBuilder.layer(Api).pipe(
       withAccount(request, ({ account }) => Effect.succeed(account.id)),
     ).pipe(Layer.provide(userStores)),
   ),
+  // Profiles are not under test here either; the group is completed so the
+  // shared Api layer builds.
+  Layer.provide(
+    ProfileGroupLive({}, (request) =>
+      withAccount(request, ({ account }) => Effect.succeed(account.id)),
+    ),
+  ),
   Layer.provide(
     Layer.mergeAll(
+      Layer.mock(ProfileService, {}),
       Layer.mock(Spotify, spotify),
       Layer.mock(Tracking, tracking),
       Layer.mock(Session, session),

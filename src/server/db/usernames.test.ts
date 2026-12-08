@@ -24,6 +24,13 @@ const withUsernames = withService(Usernames, Usernames.layer);
 const run = <A, E>(program: (usernames: UsernamesService) => Effect.Effect<A, E>) =>
   withUsernames(test, program);
 
+const createdAt = (name: string) =>
+  (
+    test.database
+      .prepare("SELECT created_at AS createdAt FROM usernames WHERE name = ?")
+      .get(name) as { createdAt: number } | undefined
+  )?.createdAt;
+
 const usernameCount = () =>
   (
     test.database
@@ -32,6 +39,28 @@ const usernameCount = () =>
   ).count;
 
 describe("Usernames", () => {
+  it("allows one active name per account, enforced by the schema", async () => {
+    const index = test.database
+      .prepare(
+        "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_usernames_active_account'",
+      )
+      .get() as { sql: string } | undefined;
+
+    expect(index?.sql).toContain("where status = 'active'");
+
+    await run((usernames) => usernames.claim("oscar", "account-1", 0));
+
+    const failure = await run((usernames) =>
+      usernames.claim("oscar-b", "account-1", 1_000).pipe(Effect.flip),
+    );
+
+    expect(failure._tag).toBe("UpstreamError");
+    expect(await run((usernames) => usernames.byAccount("account-1"))).toMatchObject(
+      { name: "oscar", status: "active" },
+    );
+    expect(usernameCount()).toBe(1);
+  });
+
   it("claims a free name", async () => {
     const claimed = await run((usernames) =>
       usernames.claim("oscar", "account-1", 1_000),
@@ -246,6 +275,34 @@ describe("Usernames", () => {
     expect(reused?.accountId).toBe("account-1");
     expect(reused?.holdUntil).toBeNull();
     expect(usernameCount()).toBe(3);
+  });
+
+  it("treats a name with no recorded hold as expired", async () => {
+    // A row from before a hold was recorded must not be stuck forever: the
+    // sweep, the availability check and the claim all read "no hold" as over.
+    test.database
+      .prepare(
+        "INSERT INTO usernames (name, account_id, status, redirect_to, hold_until, created_at) VALUES ('old', 'account-2', 'redirect', 'new', NULL, 0), ('held', NULL, 'held', NULL, NULL, 0)",
+      )
+      .run();
+
+    const available = await run((usernames) =>
+      usernames.isAvailable("old", 0),
+    );
+    const renamed = await run((usernames) =>
+      Effect.gen(function* () {
+        yield* usernames.claim("oscar", "account-1", 0);
+
+        return yield* usernames.rename("account-1", "old", 5, day);
+      }),
+    );
+    const swept = await run((usernames) => usernames.releaseExpired(0));
+
+    expect(available).toBe(true);
+    expect(renamed).toMatchObject({ _tag: "renamed", to: { name: "old" } });
+    expect(createdAt("old")).toBe(5);
+    expect(swept).toBe(1);
+    expect(await run((usernames) => usernames.byName("held"))).toBeNull();
   });
 
   it("answers no-name when an account without a name renames", async () => {

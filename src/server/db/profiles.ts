@@ -216,6 +216,9 @@ const make = Effect.gen(function* () {
     sql<ProfileRow>`
       UPDATE profiles
       SET
+        -- Any settings change can change what the public card shows, so the
+        -- cached OG version must be recomputed on the next page render.
+        summary_version = NULL,
         is_public = COALESCE(${flag(settings.isPublic)}, is_public),
         show_totals = COALESCE(${flag(settings.showTotals)}, show_totals),
         show_top_artists = COALESCE(${flag(settings.showTopArtists)}, show_top_artists),

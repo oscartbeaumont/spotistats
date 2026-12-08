@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 
 import { handleRequest } from "virtual:solid-ssr-handler";
 
-import { ServicesLive } from "./handler";
+import { MaintenanceLive } from "./handler";
 import { createWorker } from "./worker";
 
 /**
@@ -19,7 +19,7 @@ import { createWorker } from "./worker";
  * them, so they are re-exported here even while their bodies are stubs.
  */
 export default createWorker({
-  services: ServicesLive,
+  services: MaintenanceLive,
   handleRequest,
   maintenanceMode: () => env.MAINTENANCE_MODE,
 });
