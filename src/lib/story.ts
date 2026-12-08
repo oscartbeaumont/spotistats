@@ -205,15 +205,37 @@ export function storyMonthName(day: string): string {
   return monthNames[(month ?? 0) - 1] ?? day;
 }
 
-/** `12.6 days of non-stop music`, or `null` when under a whole day. */
-export function formatDaysLabel(ms: number): string | null {
+/** `3.5 days`, `1 day`, or `null` when under a whole day. */
+export function daysOfMusic(ms: number): string | null {
   if (ms < DAY_MS) return null;
 
   const days = Math.round((ms / DAY_MS) * 10) / 10;
   const label = Number.isInteger(days) ? `${days}` : days.toFixed(1);
-  const unit = days === 1 ? "day" : "days";
 
-  return `${label} ${unit} of non-stop music`;
+  return `${label} ${days === 1 ? "day" : "days"}`;
+}
+
+/**
+ * Listening a day: across the whole range, or across the days that had music
+ * when the range has no fixed length. `2h 48m`, or `null` when there is no
+ * day to divide by.
+ */
+export function averageDailyListening(
+  ms: number,
+  totalDays: number | null,
+  activeDays: number,
+): string | null {
+  const days = totalDays ?? activeDays;
+
+  if (days <= 0) return null;
+
+  const minutes = Math.round(ms / 60_000 / days);
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+
+  if (hours === 0) return `${minutes}m`;
+
+  return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`;
 }
 
 interface StoryCardBase {
@@ -236,9 +258,12 @@ export interface TimeCard extends StoryCardBase {
   readonly kind: "time";
   readonly headline: string;
   readonly unit: string;
-  readonly daysText: string | null;
+  /** The range's listening as `3.5 days`, or null under a day. */
+  readonly daysOfMusic: string | null;
   readonly activeDays: number;
   readonly totalDays: number | null;
+  /** The average day's listening, or null when there is no day to divide by. */
+  readonly averagePerDay: string | null;
 }
 
 export interface TopArtistCard extends StoryCardBase {
@@ -321,9 +346,11 @@ function tailRanks<T extends { name: string }>(
 }
 
 /**
- * Builds the story cards for a set of insights. Cards whose data is empty are
- * skipped; the intro and summary always survive, so a story has at least two
- * cards. Pure: no clock, no DOM, only the insights and range in.
+ * Builds the story cards for a set of insights. A range with no plays has no
+ * story at all: showing an intro and summary full of zeros would claim a
+ * listening history the account does not have. Otherwise cards whose data is
+ * empty are skipped, and the intro and summary always survive. Pure: no clock,
+ * no DOM, only the insights and range in.
  */
 export function buildStoryCards(
   insights: ListeningInsights,
@@ -331,6 +358,9 @@ export function buildStoryCards(
 ): StoryCard[] {
   const { totals } = insights;
   const totalDays = storyRangeDays(range);
+
+  if (totals.listens <= 0) return [];
+
   const cards: StoryCard[] = [];
 
   cards.push({
@@ -355,9 +385,14 @@ export function buildStoryCards(
       text: storyInk,
       headline: time.headline,
       unit: time.unit,
-      daysText: formatDaysLabel(totals.listeningMs),
+      daysOfMusic: daysOfMusic(totals.listeningMs),
       activeDays: totals.activeDays,
       totalDays,
+      averagePerDay: averageDailyListening(
+        totals.listeningMs,
+        totalDays,
+        totals.activeDays,
+      ),
     });
   }
 

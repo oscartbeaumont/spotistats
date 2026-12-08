@@ -26,7 +26,12 @@ import { useSession } from "~/client/session";
 import { CoverImage } from "~/components/CoverImage";
 import { staggerStyle } from "~/lib/motion";
 import { isCurrentPage } from "~/lib/paging";
-import { createShortcut, isEditableShortcutTarget } from "~/lib/shortcut";
+import {
+  createShortcut,
+  isEditableShortcutTarget,
+  shortcutBlocked,
+} from "~/lib/shortcut";
+import { externalHref } from "~/lib/url";
 import { Alert } from "~/ui/Alert";
 import { Button } from "~/ui/Button";
 import { Card } from "~/ui/Card";
@@ -92,10 +97,10 @@ const formatNumber = (value: number) => numberFormat.format(value);
 
 const rowId = (index: number) => `top-row-${index}`;
 
-/** `?` opens the shortcut help, except while typing in a field. */
+/** `?` opens the shortcut help, except while typing or inside a menu. */
 const helpListener = (open: () => void) => (event: KeyboardEvent) => {
   if (event.repeat || event.key !== "?") return;
-  if (isEditableShortcutTarget(event)) return;
+  if (isEditableShortcutTarget(event) || shortcutBlocked(event)) return;
 
   event.preventDefault();
   open();
@@ -141,7 +146,7 @@ function RowContent(props: {
         class="h-10 w-10 rounded-control bg-prev object-cover"
       />
       <span class="min-w-0">
-        <span class="block truncate text-body font-semibold text-ink">
+        <span class="block truncate text-body font-normal text-ink">
           {title()}
         </span>
         <span class="mt-0.5 block truncate text-small text-mute">
@@ -165,7 +170,7 @@ function RowContent(props: {
         </Show>
       </span>
       <span class="flex justify-end text-mute" aria-hidden="true">
-        <Show when={props.row.externalUrl}>
+        <Show when={externalHref(props.row.externalUrl)}>
           <svg
             class="size-4"
             viewBox="0 0 24 24"
@@ -394,9 +399,10 @@ export default function TopMusicPage() {
 
   const openActive = () => {
     const row = rows()[active()];
+    const href = externalHref(row?.externalUrl);
 
-    if (row?.externalUrl) {
-      window.open(row.externalUrl, "_blank", "noopener,noreferrer");
+    if (href !== undefined) {
+      window.open(href, "_blank", "noopener,noreferrer");
     }
   };
 
@@ -417,16 +423,25 @@ export default function TopMusicPage() {
     setRange(value);
   };
 
-  createShortcut(["j"], () => move(1));
-  createShortcut(["ArrowDown"], () => move(1));
-  createShortcut(["k"], () => move(-1));
-  createShortcut(["ArrowUp"], () => move(-1));
-  createShortcut(["Enter"], () => openActive());
-  createShortcut(["1"], () => chooseRange("30d"));
-  createShortcut(["2"], () => chooseRange("6m"));
-  createShortcut(["3"], () => chooseRange("1y"));
-  createShortcut(["4"], () => setRange("all"));
-  createShortcut(["t"], () => cycleKind());
+  /**
+   * The list shortcuts stand down while the help dialog is open, so its keys
+   * cannot move rows or change the range behind it.
+   */
+  const shortcut = (
+    keys: ReadonlyArray<string>,
+    handler: (event: KeyboardEvent) => void,
+  ) => createShortcut(keys, handler, { enabled: () => !helpOpen() });
+
+  shortcut(["j"], () => move(1));
+  shortcut(["ArrowDown"], () => move(1));
+  shortcut(["k"], () => move(-1));
+  shortcut(["ArrowUp"], () => move(-1));
+  shortcut(["Enter"], () => openActive());
+  shortcut(["1"], () => chooseRange("30d"));
+  shortcut(["2"], () => chooseRange("6m"));
+  shortcut(["3"], () => chooseRange("1y"));
+  shortcut(["4"], () => setRange("all"));
+  shortcut(["t"], () => cycleKind());
 
   onSettled(() => {
     const listener = helpListener(() => setHelpOpen(true));
@@ -560,21 +575,41 @@ export default function TopMusicPage() {
           <Show
             when={!firstLoading()}
             fallback={
-              <div class="p-pad" aria-hidden="true">
-                <Skeleton variant="text" lines={1} class="mb-4 w-24" />
-                <div class="flex flex-col gap-4">
-                  <For each={Array.from({ length: 8 }, (_, index) => index)}>
-                    {() => (
-                      <div class="flex items-center gap-3">
-                        <Skeleton class="h-4 w-6" />
-                        <Skeleton class="h-10 w-10" />
-                        <div class="min-w-0 flex-1">
-                          <Skeleton class="h-3.5 w-48 max-w-full" />
-                          <Skeleton class="mt-2 h-3 w-32 max-w-full" />
-                        </div>
+              // Shaped like the loaded card: the same column grid, twelve
+              // rows at the real row height, and the counting footer, so the
+              // list does not jump when the data replaces it.
+              <div aria-hidden="true">
+                <div class="hidden grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_4rem_7rem_1rem] items-center gap-3 border-b border-line px-pad py-2.5 text-small text-mute md:grid">
+                  <span>#</span>
+                  <span />
+                  <span>{kindInfo().heading}</span>
+                  <span class="text-right">Plays</span>
+                  <span>Service</span>
+                  <span />
+                </div>
+                <For each={Array.from({ length: pageSize }, (_, index) => index)}>
+                  {() => (
+                    <div
+                      class={`${rowClass} border-b border-line last:border-b-0`}
+                    >
+                      <Skeleton class="h-3.5 w-5" />
+                      <Skeleton class="h-10 w-10 rounded-control" />
+                      <div class="min-w-0">
+                        {/* The two text lines take the same height as the
+                            real body and small lines, so the row does not
+                            grow when the data lands. */}
+                        <Skeleton class="h-[22px] w-48 max-w-full" />
+                        <Skeleton class="mt-0.5 h-[19px] w-32 max-w-full" />
                       </div>
-                    )}
-                  </For>
+                      <Skeleton class="ml-auto h-3.5 w-8" />
+                      <Skeleton class="hidden h-3.5 w-16 md:block" />
+                      <Skeleton class="h-4 w-4 justify-self-end" />
+                    </div>
+                  )}
+                </For>
+                <div class="flex flex-wrap items-center justify-between gap-2 border-t border-line px-pad py-2">
+                  <Skeleton class="h-3.5 w-36" />
+                  <Skeleton class="h-8 w-24 rounded-control" />
                 </div>
               </div>
             }
@@ -627,8 +662,11 @@ export default function TopMusicPage() {
                     {(row, index) => {
                       const enters = () => index() < firstPageCount();
                       const style = () => (enters() ? staggerStyle(index()) : undefined);
-                      const label =
-                        row.externalUrl === null
+                      // A stored URL is upstream data, not a safe link: only
+                      // an http(s) one gets a link and an open action.
+                      const href = () => externalHref(row.externalUrl);
+                      const label = () =>
+                        href() === undefined
                           ? undefined
                           : `Open ${row.name}${
                               row.service === null
@@ -639,7 +677,7 @@ export default function TopMusicPage() {
                       return (
                         <li class="border-b border-line last:border-b-0">
                           <Show
-                            when={row.externalUrl}
+                            when={href()}
                             fallback={
                               <div
                                 id={rowId(index())}
@@ -657,7 +695,7 @@ export default function TopMusicPage() {
                                 href={url()}
                                 target="_blank"
                                 rel="noreferrer"
-                                aria-label={label}
+                                aria-label={label()}
                                 tabindex="-1"
                                 data-shortcut-row
                                 class={`${rowClass} outline-none transition-colors duration-[var(--dur-hover)] hover:bg-prev focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cobalt ${enters() ? "enter" : ""}`}

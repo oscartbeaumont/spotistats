@@ -156,12 +156,16 @@ const insights = {
 };
 
 /** Stubs the two reads the page makes, and records the top requests. */
-async function stubStats(page: any) {
+async function stubStats(page: any, delayMs = 0) {
   await page.route("**/api/stats/insights*", (route: any) =>
     route.fulfill({ json: insights }),
   );
 
   await page.route("**/api/stats/top/*", async (route: any) => {
+    if (delayMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+
     const url = new URL(route.request().url());
     const search = url.searchParams;
     const kind = url.pathname.split("/").pop() ?? "tracks";
@@ -205,6 +209,52 @@ export default {
         await stubStats(page);
         await signIn(page, { services: ["spotify"], at: "/top/tracks" });
         await page.getByRole("heading", { name: "Top music" }).waitFor();
+      },
+    },
+    {
+      name: "the loading card is shaped like the list it replaces",
+      run: async (page: any) => {
+        await page.unroute("**/api/stats/top/*");
+        await stubStats(page, 1_500);
+        await page.goto("/top/tracks");
+        await page.getByRole("heading", { name: "Top music" }).waitFor();
+
+        const skeletonRows = page.locator(
+          'section[aria-busy="true"] [aria-hidden="true"] > div.grid:not(.hidden)',
+        );
+
+        await skeletonRows.first().waitFor();
+        assert.equal(await skeletonRows.count(), 12);
+        assert.equal(
+          await page
+            .locator(
+              'section[aria-busy="true"] [aria-hidden="true"] > div.border-t',
+            )
+            .count(),
+          1,
+          "the skeleton carries the counting footer",
+        );
+
+        const skeletonHeight = await skeletonRows
+          .first()
+          .evaluate((row: HTMLElement) => row.getBoundingClientRect().height);
+
+        await page.waitForFunction(
+          () => document.querySelectorAll("ol > li").length === 12,
+        );
+
+        const loadedHeight = await page
+          .locator("ol > li")
+          .first()
+          .evaluate((row: HTMLElement) => row.getBoundingClientRect().height);
+
+        assert.ok(
+          Math.abs(skeletonHeight - loadedHeight) <= 2,
+          `skeleton row ${skeletonHeight}px, loaded row ${loadedHeight}px`,
+        );
+
+        await page.unroute("**/api/stats/top/*");
+        await stubStats(page);
       },
     },
     {
@@ -394,6 +444,16 @@ export default {
     {
       name: "? opens the keyboard shortcut help",
       run: async (page: any) => {
+        // A focused control has the keyboard first: the source combobox keeps
+        // "?" for itself, while the page itself opens the help.
+        await page.getByRole("combobox", { name: "Source" }).focus();
+        await page.keyboard.press("?");
+        assert.equal(
+          await page.getByRole("dialog", { name: "Keyboard shortcuts" }).count(),
+          0,
+        );
+
+        await page.getByRole("heading", { name: "Top music" }).click();
         await page.keyboard.press("?");
         await page.getByRole("dialog", { name: "Keyboard shortcuts" }).waitFor();
         await page.getByText("Next row").waitFor();
@@ -442,6 +502,53 @@ export default {
         );
 
         await assertNoHorizontalOverflow(page, "top 320 at 200%");
+      },
+    },
+    {
+      name: "an unsafe stored URL gets no link and no open action",
+      run: async (page: any) => {
+        await page.unroute("**/api/stats/top/*");
+        await page.route("**/api/stats/top/*", (route: any) =>
+          route.fulfill({
+            json: {
+              kind: "tracks",
+              source: "history",
+              rows: [
+                {
+                  type: "track",
+                  service: "spotify",
+                  trackId: "unsafe",
+                  name: "Unsafe Row",
+                  artistNames: "Mira Vale",
+                  album: null,
+                  imageUrl: null,
+                  externalUrl: "javascript:alert(1)",
+                  listens: 3,
+                },
+              ],
+              hasMore: false,
+              nextOffset: null,
+              total: 1,
+            },
+          }),
+        );
+
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.goto("/top/tracks");
+        await page.getByRole("heading", { name: "Top music" }).waitFor();
+        await page.getByText("Unsafe Row").waitFor();
+
+        assert.equal(await page.locator("ol > li a").count(), 0);
+
+        // Enter on the selected row must not open the stored value either.
+        await page.keyboard.press("j");
+
+        const popupPromise = page
+          .waitForEvent("popup", { timeout: 700 })
+          .catch(() => null);
+
+        await page.keyboard.press("Enter");
+        assert.equal(await popupPromise, null);
       },
     },
   ],

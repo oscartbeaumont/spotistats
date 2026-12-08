@@ -1,7 +1,7 @@
-import { createSignal, onCleanup, onSettled } from "solid-js";
+import { createSignal, onCleanup, onSettled, Show } from "solid-js";
 
 import { captureError, isUpstreamOutage } from "~/client/analytics";
-import { errorMessage } from "~/lib/errors";
+import { errorMessage, stackWithoutPaths } from "~/lib/errors";
 import { Alert } from "~/ui/Alert";
 import { Button, buttonStyles } from "~/ui/Button";
 
@@ -33,7 +33,8 @@ function ErrorPage(props: {
 
 /** The crash page, with the copyable error and the recovery actions. */
 function SystemErrorPage(props: {
-  errorText: string;
+  message: string;
+  details: string | null;
   copied: boolean;
   onRetry: () => void;
   onCopy: () => void;
@@ -59,10 +60,22 @@ function SystemErrorPage(props: {
         </a>
         . Include the details below.
       </p>
+      {/* The sentence is enough for most people; the stack is for a report
+          and stays one click away. */}
       <Alert tone="info" class="mt-4 max-w-3xl">
-        <pre class="overflow-auto whitespace-pre-wrap break-words text-xs">
-          {props.errorText}
-        </pre>
+        <p class="break-words text-small">{props.message}</p>
+        <Show when={props.details}>
+          {(details) => (
+            <details class="mt-3">
+              <summary class="cursor-pointer text-small font-semibold">
+                Show details
+              </summary>
+              <pre class="mt-2 overflow-auto whitespace-pre-wrap break-words text-xs">
+                {details()}
+              </pre>
+            </details>
+          )}
+        </Show>
       </Alert>
       <div class="mt-4 flex flex-wrap gap-3">
         <Button onClick={props.onRetry}>Retry</Button>
@@ -89,12 +102,14 @@ export function AppError(props: { error?: unknown; reset?: () => void }) {
 
   const retry = () => (props.reset ? props.reset() : window.location.reload());
 
-  const errorText = () => {
-    if (props.error instanceof Error) {
-      return `${props.error.message}\n\n${props.error.stack ?? ""}`;
-    }
+  const message = () => errorMessage(props.error);
+  const details = () => stackWithoutPaths(props.error);
 
-    return errorMessage(props.error);
+  /** What the copy button puts on the clipboard: message and clean stack. */
+  const errorText = () => {
+    const stack = details();
+
+    return stack === null ? message() : `${message()}\n\n${stack}`;
   };
 
   const copyError = async () => {
@@ -119,7 +134,8 @@ export function AppError(props: { error?: unknown; reset?: () => void }) {
 
   return (
     <SystemErrorPage
-      errorText={errorText()}
+      message={message()}
+      details={details()}
       copied={copied()}
       onRetry={retry}
       onCopy={() => void copyError()}

@@ -20,7 +20,6 @@ import { CoverImage } from "~/components/CoverImage";
 import { formatHour } from "~/lib/insights";
 import { prefersReducedMotion } from "~/lib/motion";
 import {
-  activeDaysLabel,
   buildStoryCards,
   statsRangeFromParam,
   storyMonthName,
@@ -149,16 +148,29 @@ function TimeSlide(props: { card: TimeCard }) {
         <p class="story-value">{props.card.headline}</p>
         <p class="story-unit mt-1">{props.card.unit}</p>
       </div>
-      <div class="mt-6 space-y-1 text-[15px]">
-        <Show when={props.card.daysText}>
-          {(days) => <p class="opacity-85">{days()}</p>}
-        </Show>
-        <p class="font-semibold">
-          {activeDaysLabel(props.card.activeDays, props.card.totalDays)}
-        </p>
-      </div>
-      <div class="mt-auto pt-6">
-        <Wordmark />
+      <div class="mt-auto">
+        <dl>
+          <StatRow
+            label="Days of music"
+            value={props.card.daysOfMusic ?? "Under a day"}
+          />
+          <StatRow
+            label="Active days"
+            value={
+              props.card.totalDays === null
+                ? number(props.card.activeDays)
+                : `${number(props.card.activeDays)} of ${number(props.card.totalDays)}`
+            }
+          />
+          <Show when={props.card.averagePerDay}>
+            {(average) => (
+              <StatRow label="Average per day" value={average()} />
+            )}
+          </Show>
+        </dl>
+        <div class="mt-4">
+          <Wordmark />
+        </div>
       </div>
     </>
   );
@@ -492,18 +504,33 @@ export default function StoryPage() {
   const count = () => cards().length;
   const index = () => Math.min(nav().index, Math.max(0, count() - 1));
 
-  const slide = createMemo<SlideView | undefined>(() => {
-    const card = cards()[index()];
+  const slide = createMemo<SlideView | undefined>(
+    () => {
+      const card = cards()[index()];
 
-    if (card === undefined) return undefined;
+      if (card === undefined) return undefined;
 
-    return {
-      card,
-      index: index(),
-      revision: nav().revision,
-      direction: nav().direction,
-    };
-  });
+      return {
+        card,
+        index: index(),
+        revision: nav().revision,
+        direction: nav().direction,
+      };
+    },
+    {
+      /**
+       * Pause, resume and hold change `nav` without moving the story. Keeping
+       * the same view stops the keyed `<Show>` remounting the card and
+       * replaying its entrance. A new card (a range change recomputes the
+       * cards) still updates the view.
+       */
+      equals: (a, b) =>
+        a?.card === b?.card &&
+        a?.index === b?.index &&
+        a?.revision === b?.revision &&
+        a?.direction === b?.direction,
+    },
+  );
 
   const load = async () => {
     setState({ status: "loading" });
@@ -785,6 +812,7 @@ export default function StoryPage() {
           fallback={
             <StoryPlaceholder
               state={state()}
+              empty={count() === 0}
               onRetry={() => void load()}
               onClose={close}
             />
@@ -838,7 +866,7 @@ export default function StoryPage() {
         </Show>
       </div>
 
-      <Show when={state().status === "ready"}>
+      <Show when={state().status === "ready" && count() > 0}>
         <div class="absolute bottom-4 right-4 z-20 flex gap-2 md:bottom-6 md:right-6">
           <button
             type="button"
@@ -886,44 +914,78 @@ export default function StoryPage() {
   );
 }
 
-/** The loading card, and the error card with a way back. */
+/**
+ * The loading, empty and error card. An empty range is not a failed read: it
+ * says there is nothing to tell and points at the setting that starts history.
+ */
 function StoryPlaceholder(props: {
   state: StoryState;
+  empty: boolean;
   onRetry: () => void;
   onClose: () => void;
 }) {
+  const filled = () => props.state.status === "ready" && props.empty;
+
   return (
     <div
       class="story-frame flex flex-col items-center justify-center gap-4 overflow-hidden bg-white/5 p-6 text-center text-paper"
     >
       <Show
-        when={props.state.status === "error"}
+        when={filled()}
         fallback={
-          <p class="story-label" role="status">
-            Loading your story…
-          </p>
+          <Show
+            when={props.state.status === "error"}
+            fallback={
+              <p class="story-label" role="status">
+                Loading your story…
+              </p>
+            }
+          >
+            <div class="w-full rounded-tile bg-surface p-6 text-ink">
+              <h2 class="text-card-title font-semibold">The story didn't load</h2>
+              <p class="mt-2 text-small text-mute">
+                {props.state.status === "error" ? props.state.message : ""}
+              </p>
+              <div class="mt-5 flex flex-col gap-2">
+                <button
+                  type="button"
+                  class="h-10 rounded-control bg-cobalt px-4 text-small font-semibold text-white"
+                  onClick={props.onRetry}
+                >
+                  Try again
+                </button>
+                <button
+                  type="button"
+                  class="h-10 rounded-control border border-line px-4 text-small font-semibold text-ink"
+                  onClick={props.onClose}
+                >
+                  Back to Spotistats
+                </button>
+              </div>
+            </div>
+          </Show>
         }
       >
         <div class="w-full rounded-tile bg-surface p-6 text-ink">
-          <h2 class="text-card-title font-semibold">The story didn't load</h2>
+          <h2 class="text-card-title font-semibold">Nothing to tell yet</h2>
           <p class="mt-2 text-small text-mute">
-            {props.state.status === "error" ? props.state.message : ""}
+            Turn on history for a service, and your next listens become a
+            story.
           </p>
           <div class="mt-5 flex flex-col gap-2">
             <button
               type="button"
               class="h-10 rounded-control bg-cobalt px-4 text-small font-semibold text-white"
-              onClick={props.onRetry}
-            >
-              Try again
-            </button>
-            <button
-              type="button"
-              class="h-10 rounded-control border border-line px-4 text-small font-semibold text-ink"
               onClick={props.onClose}
             >
               Back to Spotistats
             </button>
+            <a
+              href="/settings/connections"
+              class="inline-flex h-10 items-center justify-center rounded-control border border-line px-4 text-small font-semibold text-ink no-underline"
+            >
+              Open Connections
+            </a>
           </div>
         </div>
       </Show>

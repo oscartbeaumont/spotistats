@@ -141,7 +141,14 @@ export default {
         if ((page.viewportSize()?.width ?? 0) >= 768) await nextSlide(page);
         else await page.keyboard.press("ArrowRight");
         await page.getByText("83.9").waitFor();
-        await page.getByText(/3.5 days of non-stop music/).waitFor();
+        await page.getByText("Days of music").waitFor();
+        await page.getByText("3.5 days").waitFor();
+        await page.getByText("Average per day").waitFor();
+        await page.getByText("2h 48m").waitFor();
+        assert.match(
+          await page.locator("article").innerText(),
+          /Active days[\s\S]*28 of 30/,
+        );
         assert.equal(await slideLabel(page), "2 of 8");
       },
     },
@@ -227,10 +234,24 @@ export default {
 
         // The story has been paused since the first step: resume it, then
         // pause again so the elapsed-time path is what the check exercises.
+        // A probe on the card survives both transitions only if neither
+        // remounts it, which would replay the slide's entrance.
+        await page.evaluate(() => {
+          document
+            .querySelector('article[aria-roledescription="slide"]')
+            ?.setAttribute("data-probe", "kept");
+        });
+
         await page.getByRole("button", { name: "Resume story" }).click();
         await pauseStory(page);
         await page.waitForTimeout(1_200);
         assert.equal(await slideLabel(page), "7 of 8");
+        assert.equal(
+          await page
+            .locator('article[aria-roledescription="slide"]')
+            .getAttribute("data-probe"),
+          "kept",
+        );
         await page.getByRole("button", { name: "Resume story" }).click();
         await page.getByRole("button", { name: "Pause story" }).waitFor();
       },
@@ -304,6 +325,56 @@ export default {
         await setFontScale(page, 200);
         await assertNoHorizontalOverflow(page, "story 390 200%");
         await setFontScale(page, 100);
+      },
+    },
+    {
+      name: "an empty range says there is nothing to tell",
+      run: async (page: any) => {
+        await page.unroute("**/api/stats/insights*");
+        await page.route("**/api/stats/insights*", (route: any) =>
+          route.fulfill(
+            json({
+              ...insights,
+              totals: {
+                ...insights.totals,
+                listens: 0,
+                tracks: 0,
+                artists: 0,
+                listeningMs: 0,
+                activeDays: 0,
+                newTracks: 0,
+              },
+              streak: { current: 0, longest: 0, longestEndedOn: null },
+              hours: Array.from({ length: 24 }, () => 0),
+              topTracks: [],
+              topArtists: [],
+              onePlayTracks: 0,
+              lateNightListens: 0,
+              busiestDay: null,
+            }),
+          ),
+        );
+
+        await page.goto("/story?range=30d");
+        await page.getByRole("heading", { name: "Nothing to tell yet" }).waitFor();
+        await page.getByRole("button", { name: "Back to Spotistats" }).waitFor();
+        assert.equal(
+          await page
+            .getByRole("link", { name: "Open Connections" })
+            .getAttribute("href"),
+          "/settings/connections",
+        );
+        assert.equal(
+          await page.locator('article[aria-roledescription="slide"]').count(),
+          0,
+        );
+        assert.equal(await page.locator(".story-progress-track").count(), 0);
+
+        // Restore the month's numbers for the range fallback that follows.
+        await page.unroute("**/api/stats/insights*");
+        await page.route("**/api/stats/insights*", (route: any) =>
+          route.fulfill(json(insights)),
+        );
       },
     },
     {

@@ -4,9 +4,10 @@ import type { ListeningInsights } from "~/api";
 
 import {
   activeDaysLabel,
+  averageDailyListening,
   buildStoryCards,
+  daysOfMusic,
   storyMonthName,
-  formatDaysLabel,
   listeningTimeHeadline,
   statsRangeFromParam,
   storyRangeDays,
@@ -95,16 +96,33 @@ describe("listeningTimeHeadline", () => {
   });
 });
 
-describe("formatDaysLabel", () => {
+describe("daysOfMusic", () => {
   it("is null under a whole day", () => {
-    expect(formatDaysLabel(0)).toBeNull();
-    expect(formatDaysLabel(86_399_999)).toBeNull();
+    expect(daysOfMusic(0)).toBeNull();
+    expect(daysOfMusic(86_399_999)).toBeNull();
   });
 
   it("reports whole and fractional days", () => {
-    expect(formatDaysLabel(86_400_000)).toBe("1 day of non-stop music");
-    expect(formatDaysLabel(2 * 86_400_000)).toBe("2 days of non-stop music");
-    expect(formatDaysLabel(1.5 * 86_400_000)).toBe("1.5 days of non-stop music");
+    expect(daysOfMusic(86_400_000)).toBe("1 day");
+    expect(daysOfMusic(2 * 86_400_000)).toBe("2 days");
+    expect(daysOfMusic(1.5 * 86_400_000)).toBe("1.5 days");
+  });
+});
+
+describe("averageDailyListening", () => {
+  it("divides the listening across the range's length", () => {
+    expect(averageDailyListening(30 * 60_000, 1, 1)).toBe("30m");
+    expect(averageDailyListening(3 * 3_600_000, 1, 1)).toBe("3h");
+    expect(averageDailyListening(83.9 * 3_600_000, 30, 28)).toBe("2h 48m");
+  });
+
+  it("falls back to the days with music when the range is open-ended", () => {
+    expect(averageDailyListening(2 * 3_600_000, null, 2)).toBe("1h");
+  });
+
+  it("is null when there is no day to divide by", () => {
+    expect(averageDailyListening(3_600_000, null, 0)).toBeNull();
+    expect(averageDailyListening(0, 0, 0)).toBeNull();
   });
 });
 
@@ -153,6 +171,28 @@ describe("buildStoryCards", () => {
 
     expect(topTrack.ranks.map((rank) => rank.rank)).toEqual([2, 3, 4, 5]);
     expect(topTrack.ranks[0]?.name).toBe("Song Two");
+  });
+
+  it("has no story at all when the range has no plays", () => {
+    const empty = patch({
+      totals: {
+        ...makeInsights().totals,
+        listens: 0,
+        listeningMs: 0,
+        tracks: 0,
+        artists: 0,
+        activeDays: 0,
+      },
+      topArtists: [],
+      topTracks: [],
+      hours: Array.from({ length: 24 }, () => 0),
+      streak: { current: 0, longest: 0, longestEndedOn: null },
+      busiestDay: null,
+      onePlayTracks: 0,
+      lateNightListens: 0,
+    });
+
+    expect(buildStoryCards(empty, "month")).toEqual([]);
   });
 
   it("skips every card whose data is empty", () => {
@@ -234,6 +274,17 @@ describe("story ranges", () => {
 });
 
 describe("the cards' derived numbers", () => {
+  it("gives the time card its days of music and average day", () => {
+    const time = buildStoryCards(makeInsights(), "month").find(
+      (card) => card.kind === "time",
+    ) as Extract<StoryCard, { kind: "time" }>;
+
+    expect(time.daysOfMusic).toBeNull();
+    expect(time.activeDays).toBe(5);
+    expect(time.totalDays).toBe(30);
+    expect(time.averagePerDay).toBe("10m");
+  });
+
   it("carries the intro's hours and active-day count", () => {
     const intro = buildStoryCards(makeInsights(), "month")[0] as Extract<
       StoryCard,

@@ -672,7 +672,10 @@ export default {
           page.getByRole("button", { name: "Download JSON" }).click(),
         ]);
         assert.ok(jsonDownload, "the JSON download starts");
-        assert.equal(jsonDownload.suggestedFilename(), "spotistats-plays.json");
+        assert.match(
+          jsonDownload.suggestedFilename(),
+          /^spotistats-plays-\d{4}-\d{2}-\d{2}\.json$/,
+        );
 
         const exported = JSON.parse(
           await readFile(await jsonDownload.path(), "utf8"),
@@ -693,7 +696,10 @@ export default {
           page.getByRole("button", { name: "Download CSV" }).click(),
         ]);
         assert.ok(csvDownload, "the CSV download starts");
-        assert.equal(csvDownload.suggestedFilename(), "spotistats-plays.csv");
+        assert.match(
+          csvDownload.suggestedFilename(),
+          /^spotistats-plays-\d{4}-\d{2}-\d{2}\.csv$/,
+        );
         assert.match(
           await readFile(await csvDownload.path(), "utf8"),
           /^played_at,track/,
@@ -704,8 +710,56 @@ export default {
       },
     },
     {
+      name: "a failed profile read keeps deletion available and says why",
+      run: async (page: any) => {
+        await page.unroute(/\/api\/profile$/);
+        await page.route(/\/api\/profile$/, (route: any) =>
+          route.fulfill({
+            status: 502,
+            json: {
+              _tag: "UpstreamError",
+              service: "database",
+              message: "The profile is unavailable.",
+              status: null,
+            },
+          }),
+        );
+
+        await page.goto("/settings/data");
+        await page.getByRole("heading", { name: "Delete account" }).waitFor();
+
+        // The failure belongs to the section, not to the delete card.
+        const alert = page
+          .getByRole("alert")
+          .filter({ hasText: "Couldn't read your profile" });
+
+        await alert.waitFor();
+        assert.equal(await alert.getByRole("button", { name: "Retry" }).count(), 1);
+        await page
+          .getByText(/couldn't load your username to check against/i)
+          .waitFor();
+
+        const confirm = page.getByLabel(/Type delete to confirm/);
+
+        await confirm.fill("delete");
+        assert.equal(
+          await page.getByRole("button", { name: "Delete my account" }).isDisabled(),
+          false,
+        );
+      },
+    },
+    {
       name: "deletes the account only on a matching name",
       run: async (page: any) => {
+        // Restore the working profile read and reload, so deletion starts
+        // from the loaded state rather than the failure the previous step
+        // deliberately left on screen.
+        await page.unroute(/\/api\/profile$/);
+        await stubSettings(page);
+        await page.goto("/settings/data");
+        await page
+          .getByLabel(/Type your username or delete to confirm/)
+          .waitFor();
         await page.getByRole("heading", { name: "Delete account" }).waitFor();
 
         const remove = page.getByRole("button", { name: "Delete my account" });

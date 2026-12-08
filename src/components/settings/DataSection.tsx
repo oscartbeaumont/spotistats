@@ -4,11 +4,11 @@ import { createSignal, onSettled, Show } from "solid-js";
 import type { ProfileView } from "~/api";
 import { resetAnalytics } from "~/client/analytics";
 import { api, apiFailureMessage } from "~/client/api";
+import { downloadPlays } from "~/client/library";
 import { useSession } from "~/client/session";
-import { downloadTextFile } from "~/lib/download";
 import { accountConfirmMatches } from "~/lib/settings";
 import { Alert } from "~/ui/Alert";
-import { Button, buttonStyles } from "~/ui/Button";
+import { Button } from "~/ui/Button";
 import { Card } from "~/ui/Card";
 import { Skeleton } from "~/ui/Skeleton";
 import { toast } from "~/ui/Toast";
@@ -73,19 +73,9 @@ export function DataSection() {
     setExporting(format);
 
     try {
-      if (format === "json") {
-        const data = await api.exportJson();
-
-        downloadTextFile(
-          "spotistats-plays.json",
-          JSON.stringify(data, null, 2),
-          "application/json;charset=utf-8",
-        );
-      } else {
-        const csv = await api.exportCsv();
-
-        downloadTextFile("spotistats-plays.csv", csv);
-      }
+      // The Library's download names the file for the day, so two exports do
+      // not overwrite each other in the browser's downloads folder.
+      await downloadPlays(format);
 
       toast("Export ready", {
         description: `Your ${format.toUpperCase()} download has started.`,
@@ -101,8 +91,9 @@ export function DataSection() {
 
   const username = () => profile()?.username ?? null;
 
-  const matches = () =>
-    profile() !== null && accountConfirmMatches(confirm(), username());
+  // "delete" is always enough, so a failed profile read cannot take away the
+  // way out; when the username is known, it is accepted too.
+  const matches = () => accountConfirmMatches(confirm(), username());
 
   const deleteAccount = async () => {
     if (!matches() || deleting()) return;
@@ -136,6 +127,24 @@ export function DataSection() {
       }
     >
       <div class="space-y-gap">
+        {/* One read feeds both the export and the delete check, so its
+            failure is stated once, above everything it affects. */}
+        <Show when={error()}>
+          {(message) => (
+            <Alert tone="danger" title="Couldn't read your profile">
+              <p>{message()}</p>
+              <Button
+                variant="secondary"
+                size="sm"
+                class="mt-3"
+                onClick={() => void load()}
+              >
+                Retry
+              </Button>
+            </Alert>
+          )}
+        </Show>
+
         <Card title="Export your plays">
           <p class="text-body text-mute">
             Every play you have, with the track, artist, service and timestamp.
@@ -170,29 +179,19 @@ export function DataSection() {
             Nothing can be restored.
           </p>
 
-          <Show when={error()}>
-            {(message) => (
-              <Alert tone="danger" class="mt-3">
-                <p>{message()}</p>
-                <button
-                  type="button"
-                  class={`${buttonStyles("secondary", "sm")} mt-3`}
-                  onClick={() => void load()}
-                >
-                  Retry
-                </button>
-              </Alert>
-            )}
+          <Show when={error() !== null && profile() === null}>
+            <p class="mt-3 text-small text-mute">
+              We couldn't load your username to check against, so type{" "}
+              <span class="font-mono">delete</span> to confirm.
+            </p>
           </Show>
 
           <Show
-            when={profile() !== null}
+            when={profile() !== null || error() !== null}
             fallback={
-              <Show when={error() === null}>
-                <div class="mt-4">
-                  <Skeleton class="h-11 w-80 max-w-full" />
-                </div>
-              </Show>
+              <div class="mt-4">
+                <Skeleton class="h-11 w-80 max-w-full" />
+              </div>
             }
           >
             <div class="mt-4">

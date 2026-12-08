@@ -304,7 +304,7 @@ export default function PublicProfilePage() {
                               {(artist) => (
                                 <li>
                                   <div class="flex items-baseline justify-between gap-3">
-                                    <span class="truncate text-body font-medium text-ink">
+                                    <span class="truncate text-body font-normal text-ink">
                                       {artist.name}
                                     </span>
                                     <span class="shrink-0 font-mono text-[11px] text-mute">
@@ -363,7 +363,7 @@ export default function PublicProfilePage() {
                                   class={`size-9 shrink-0 rounded-control bg-linear-to-br ${gradient(index())}`}
                                 />
                                 <div class="min-w-0 flex-1">
-                                  <p class="truncate text-body font-medium leading-tight text-ink">
+                                  <p class="truncate text-body font-normal leading-tight text-ink">
                                     {track.name}
                                   </p>
                                   <p class="truncate text-small text-mute">
