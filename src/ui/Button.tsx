@@ -1,29 +1,106 @@
 import { Button as SdkButton } from "@ui-sdk/solid/button";
 
-export type ButtonVariant = "outline" | "solid" | "primary" | "ghost" | "danger";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+export type ButtonSize = "sm" | "md" | "lg";
 
-/** The classes that give a button or a link the app's button look. */
-export function buttonClass(
-  variant: ButtonVariant = "outline",
+/** The old brutalist variants still passed by the pages T26 to T36 replace. */
+export type LegacyButtonVariant = "outline" | "solid";
+
+/** The design system's button classes, for an anchor that has to look like one. */
+export function buttonStyles(
+  variant: ButtonVariant = "secondary",
+  size: ButtonSize = "md",
   extra?: string,
 ): string {
-  return ["btn", variant === "outline" ? "" : `btn-${variant}`, extra]
+  return [buttonClasses(variant, size), extra].filter(Boolean).join(" ");
+}
+
+/**
+ * The pre-redesign `.btn` classes.
+ *
+ * Kept until the last old page moves over (T36); new code uses `Button` or
+ * `buttonStyles`.
+ */
+export function buttonClass(
+  variant: ButtonVariant | LegacyButtonVariant = "secondary",
+  extra?: string,
+): string {
+  const legacy =
+    variant === "primary" || variant === "solid" ? "btn-primary"
+    : variant === "secondary" || variant === "outline" ? "btn-outline"
+    : `btn-${variant}`;
+
+  return ["btn", variant === "secondary" || variant === "outline" ? "" : legacy, extra]
     .filter(Boolean)
     .join(" ");
 }
 
+const tones: Record<ButtonVariant, string> = {
+  primary: "border border-cobalt bg-cobalt text-white hover:bg-cobalt/90",
+  secondary:
+    "border border-line bg-surface text-ink hover:border-mute/40 hover:bg-prev/50",
+  ghost: "border border-transparent bg-transparent text-ink hover:bg-prev/60",
+  danger: "border border-down bg-down text-white hover:bg-down/90",
+};
+
+const sizes: Record<ButtonSize, string> = {
+  sm: "h-9 gap-1.5 rounded-control px-3 text-small",
+  md: "h-11 gap-2 rounded-control px-4 text-body",
+  lg: "h-12 gap-2 rounded-control px-6 text-body",
+};
+
+function buttonClasses(variant: ButtonVariant, size: ButtonSize): string {
+  return [
+    "ui-button press inline-flex select-none items-center justify-center whitespace-nowrap font-sans font-semibold",
+    "transition-[background-color,border-color,color,opacity] duration-[var(--dur-hover)] ease-[var(--ease-out)]",
+    "disabled:cursor-not-allowed disabled:opacity-45 aria-disabled:cursor-not-allowed",
+    tones[variant],
+    sizes[size],
+  ].join(" ");
+}
+
 type SdkButtonProps = Parameters<typeof SdkButton>[0];
 
-export type ButtonProps = Omit<SdkButtonProps, "class"> & {
-  variant?: ButtonVariant;
+export type ButtonProps = Omit<SdkButtonProps, "class" | "variant"> & {
+  variant?: ButtonVariant | LegacyButtonVariant;
+  size?: ButtonSize;
+  /** Shows a spinner and blocks presses while an action runs. */
+  loading?: boolean;
   class?: string;
 };
 
+const modernVariant = (variant: ButtonProps["variant"]): ButtonVariant => {
+  if (variant === "outline") return "secondary";
+  if (variant === "solid") return "primary";
+
+  return variant ?? "secondary";
+};
+
 export function Button(props: ButtonProps) {
+  const busy = () => props.loading === true;
+
   return (
     <SdkButton
       {...props}
-      class={buttonClass(props.variant, props.class)}
-    />
+      class={buttonStyles(modernVariant(props.variant), props.size, props.class)}
+      disabled={props.disabled || busy()}
+      focusableWhenDisabled={busy() || props.focusableWhenDisabled}
+      aria-busy={busy() ? "true" : undefined}
+    >
+      {props.children}
+      {busy() && (
+        <svg
+          class="size-4 animate-spin motion-reduce:animate-none"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.5"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+        </svg>
+      )}
+    </SdkButton>
   );
 }

@@ -1,6 +1,6 @@
 <h1 align="center">Spotistats</h1>
 <p align="center">
-    <img width="156" height="156" src="public/assets/logo-256.png"></img>
+    <img width="298" height="92" src="docs/redesign/design/logo/logo-lockup@2x.png" alt="Spotistats"></img>
 </p>
 <p align="center">
     Spotistats is a tool designed to analyse and backup your music on Spotify!

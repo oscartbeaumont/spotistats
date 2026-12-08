@@ -30,6 +30,7 @@
     "@ui-sdk/solid": "0.1.0-beta.24",
     "effect": "^4.2.0",
     "jszip": "^3.10.2",
+    "motion": "^15.0.1",
     "obscenity": "^0.4.6",
     "posthog-js": "^1.457.11",
     "solid-js": "2.0.4"

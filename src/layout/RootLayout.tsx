@@ -20,6 +20,7 @@ import { Seo } from "~/components/Seo";
 import { hasSpotifyCallbackResult, logout } from "~/client/auth";
 import { authReady, authStore } from "~/client/storage";
 import { isContentPath, isNotFoundPath, isPublicPath, titleForPath } from "~/lib/seo";
+import { isDevPath } from "~/lib/routes";
 import { createShortcut } from "~/lib/shortcut";
 import LoginPage from "~/pages/Login";
 import NotFoundPage from "~/pages/NotFound";
@@ -127,6 +128,9 @@ export function RootLayout(props: { children?: JSX.Element }) {
   const publicPage = () => isPublicPath(location.pathname);
   const contentPage = () => isContentPath(location.pathname);
   const notFoundPage = () => isNotFoundPath(location.pathname);
+  // The design system gallery is a development tool: it renders without a
+  // session, without SEO tags and without the app chrome.
+  const devPage = () => import.meta.env.DEV && isDevPath(location.pathname);
 
   const canonicalPath = () =>
     location.pathname === "/login" ? "/" : location.pathname;
@@ -147,7 +151,8 @@ export function RootLayout(props: { children?: JSX.Element }) {
       if (
         status === "authenticated" ||
         isPublicPath(path) ||
-        isNotFoundPath(path)
+        isNotFoundPath(path) ||
+        devPage()
       ) {
         return;
       }
@@ -165,7 +170,7 @@ export function RootLayout(props: { children?: JSX.Element }) {
   }
 
   return (
-    <>
+    <Show when={!devPage()} fallback={props.children}>
       <Seo
         title={titleForPath(location.pathname)}
         path={canonicalPath()}
@@ -216,6 +221,6 @@ export function RootLayout(props: { children?: JSX.Element }) {
       >
         {props.children}
       </Show>
-    </>
+    </Show>
   );
 }

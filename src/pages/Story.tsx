@@ -308,7 +308,7 @@ function HoursCardView(props: { card: StoryCard & { kind: "hours" } }) {
               <div
                 class="story-bar h-full w-full"
                 style={`animation-delay:${index() * 20}ms;background:${
-                  index() === props.card.peakHour ? storyPalette.green : "currentColor"
+                  index() === props.card.peakHour ? storyPalette.coral : "currentColor"
                 }`}
               />
             </div>

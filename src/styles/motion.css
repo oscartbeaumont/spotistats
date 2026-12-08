@@ -1,0 +1,213 @@
+/*
+ * Motion primitives from DESIGN.md → Motion.
+ *
+ * Everything here animates `transform` and `opacity` only, and every rule has
+ * a reduced-motion counterpart at the end of the file.
+ */
+
+/* Page load: sections arrive in order. Set `--i` on each sibling that
+   carries `.enter`; tiles get 0, charts 1, lists 2. */
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.enter {
+  animation: enter var(--dur-enter) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * var(--stagger));
+}
+
+/* Charts: bars grow from the baseline, left to right. The height itself is
+   never animated, so a new range only changes the target height. */
+@keyframes bar-grow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.bar {
+  transform-origin: bottom;
+  animation: bar-grow var(--dur-chart) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 12ms);
+}
+
+.spark-bar {
+  transform-origin: bottom;
+  animation: bar-grow calc(var(--dur-chart) * 0.66) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 8ms);
+}
+
+/* The busiest bar pulses once when it becomes the highlighted one. */
+@keyframes pulse {
+  50% {
+    opacity: 0.7;
+  }
+}
+
+.pulse {
+  animation: pulse 900ms var(--ease-in-out) 1;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+.skeleton {
+  background-image: linear-gradient(
+    90deg,
+    var(--color-prev) 0%,
+    color-mix(in srgb, var(--color-prev) 55%, var(--color-surface)) 50%,
+    var(--color-prev) 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.2s linear infinite;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.fade-in {
+  animation: fade var(--dur-hover) var(--ease-out) both;
+}
+
+/* Hover is for devices with a pointer: tiles and cards lift 2px, rows tint. */
+@media (hover: hover) and (pointer: fine) {
+  .lift {
+    transition:
+      transform var(--dur-hover) var(--ease-out),
+      box-shadow var(--dur-hover) var(--ease-out);
+  }
+
+  .lift:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 28px rgb(18 18 18 / 0.1);
+  }
+}
+
+/* Press: buttons shrink for 100ms. */
+.press {
+  transition: transform var(--dur-press) var(--ease-out);
+}
+
+.press:active {
+  transform: scale(0.97);
+}
+
+/* The now-playing equaliser, paused when nothing is playing. */
+@keyframes equalise {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.equaliser-bar {
+  transform-origin: bottom;
+  animation: equalise 900ms var(--ease-in-out) infinite;
+}
+
+.equaliser-bar:nth-child(2) {
+  animation-delay: 150ms;
+}
+
+.equaliser-bar:nth-child(3) {
+  animation-delay: 300ms;
+}
+
+.equaliser-bar:nth-child(4) {
+  animation-delay: 450ms;
+}
+
+/* Page changes. The top bar and tab bar carry `view-transition-name:
+   app-chrome` so they stay put while the page itself moves. */
+@keyframes page-out {
+  to {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+::view-transition-old(root) {
+  animation: page-out var(--dur-page) var(--ease-out) both;
+}
+
+::view-transition-new(root) {
+  animation: page-in var(--dur-page) var(--ease-out) both;
+}
+
+::view-transition-group(app-chrome) {
+  animation: none;
+  z-index: 100;
+}
+
+::view-transition-old(app-chrome),
+::view-transition-new(app-chrome) {
+  animation: none;
+}
+
+/* The shared element that slides between tabs and segments. */
+::view-transition-group(nav-pill) {
+  animation-duration: var(--dur-page);
+  animation-timing-function: var(--ease-in-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .enter,
+  .fade-in {
+    animation: fade 100ms linear both;
+    animation-delay: 0ms;
+  }
+
+  .bar,
+  .spark-bar,
+  .skeleton,
+  .equaliser-bar,
+  .pulse {
+    animation: none;
+  }
+
+  .lift,
+  .lift:hover,
+  .press,
+  .press:active {
+    transform: none;
+    box-shadow: inherit;
+    transition: none;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

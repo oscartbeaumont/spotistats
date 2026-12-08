@@ -14,7 +14,7 @@ export default function Document(props: { children?: JSX.Element }) {
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="theme-color" content="#1DB954" />
+        <meta name="theme-color" content="#F4F1EA" />
         <meta name="color-scheme" content="light" />
         <meta name="application-name" content="Spotistats" />
         <meta name="apple-mobile-web-app-title" content="Spotistats" />
@@ -24,11 +24,26 @@ export default function Document(props: { children?: JSX.Element }) {
           name="google-site-verification"
           content="MTlWOXe7tGo0JJtX_8kPy0dSA6OOP8UasZF2X-L1Y-M"
         />
-        <link rel="icon" href="/favicon.ico?v=2" />
-        <link rel="apple-touch-icon" href="/assets/logo-256.png" />
+        <link rel="icon" href="/favicon.ico" sizes="48x48" />
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <link rel="manifest" href="/manifest.webmanifest" />
-        <link rel="preconnect" href="https://api.spotify.com" />
-        <link rel="dns-prefetch" href="https://api.spotify.com" />
+        {/* The two weights every page renders with, so the first paint is not
+            a swap from the fallback. */}
+        <link
+          rel="preload"
+          href="/fonts/schibsted-grotesk-latin-400.woff2"
+          as="font"
+          type="font/woff2"
+          crossorigin=""
+        />
+        <link
+          rel="preload"
+          href="/fonts/schibsted-grotesk-latin-700.woff2"
+          as="font"
+          type="font/woff2"
+          crossorigin=""
+        />
         {/* Must run before the async client entry, which start mode injects here. */}
         <HydrationScript />
       </head>
@@ -41,9 +56,8 @@ export default function Document(props: { children?: JSX.Element }) {
                 Spotistats needs JavaScript
               </p>
               <p class="prose">
-                This app connects to Spotify in your browser and uses
-                JavaScript to load your music data. Enable JavaScript, then
-                refresh the page.
+                Spotistats loads your listening history with JavaScript. Enable
+                JavaScript, then refresh the page.
               </p>
             </section>
           </main>

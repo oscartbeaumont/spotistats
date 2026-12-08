@@ -1,6 +1,6 @@
 import type { Schema } from "effect";
 
-import { isAppPath, routeKey } from "./routes";
+import { isAppPath, isDevPath, routeKey } from "./routes";
 
 export const siteUrl = "https://spotistats.otbeaumont.me";
 
@@ -170,7 +170,7 @@ export const isContentPath = (path: string) => contentPathSet.has(routeKey(path)
  * the router, so the server can answer 404 exactly when the client renders the
  * 404 page.
  */
-export const isNotFoundPath = (path: string) => !isAppPath(path);
+export const isNotFoundPath = (path: string) => !isAppPath(path) && !isDevPath(path);
 
 /** One node of the JSON-LD graph: JSON values the crawler can read. */
 type JsonLdNode = Readonly<Record<string, Schema.Json>>;

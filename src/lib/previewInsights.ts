@@ -24,7 +24,7 @@ const previewTopTracks = [
     trackId: "preview-1",
     name: "Neon Skyline",
     artistNames: "Aurora Vale",
-    imageUrl: cover("#1DB954", "#0a0a0a", "NEON"),
+    imageUrl: cover("#FF6B4A", "#0a0a0a", "NEON"),
     externalUrl: "https://open.spotify.com",
     listens: 148,
   },

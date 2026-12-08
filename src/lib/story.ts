@@ -12,7 +12,7 @@ import {
  * colours and paper on the dark ink one, which keeps every pair at AA.
  */
 export const storyPalette = {
-  green: "#1DB954",
+  coral: "#FF6B4A",
   yellow: "#ffe14d",
   paper: "#f0ede8",
   ink: "#0a0a0a",
@@ -171,7 +171,7 @@ export function buildStoryCards(
 
   cards.push({
     kind: "intro",
-    background: storyPalette.green,
+    background: storyPalette.coral,
     text: storyInk,
     rangeLabel: storyRangeLabel(range),
     listens: totals.listens,
@@ -269,7 +269,7 @@ export function buildStoryCards(
 
   cards.push({
     kind: "summary",
-    background: storyPalette.green,
+    background: storyPalette.coral,
     text: storyInk,
     topArtist: topArtist?.name ?? null,
     topSong: topTrack?.name ?? null,

@@ -4,6 +4,7 @@ import { onSettled } from "solid-js";
 import { bootstrapClient } from "./client/bootstrap";
 import { RootLayout } from "./layout/RootLayout";
 import { Router } from "./router";
+import { Toaster } from "./ui/Toast";
 import "./app.css";
 
 /**
@@ -22,6 +23,7 @@ export default function App() {
         {(props) => <RootLayout>{props.children}</RootLayout>}
       </Router>
       <OverlayHost />
+      <Toaster />
     </>
   );
 }
