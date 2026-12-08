@@ -57,7 +57,11 @@ export function TrackLine(props: {
       when={props.track}
       fallback={
         <div class={`flex min-w-0 items-center gap-3 ${props.class ?? ""}`}>
-          <span class="size-10 shrink-0 rounded-[6px] bg-prev" aria-hidden="true" />
+          <CoverImage
+            src={null}
+            alt=""
+            class="size-10 shrink-0 rounded-control bg-prev object-cover"
+          />
           <div class="min-w-0">
             <p class="text-body font-medium text-mute">No match yet</p>
             <p class="text-small text-mute">Nothing scored high enough</p>
@@ -70,7 +74,7 @@ export function TrackLine(props: {
           <CoverImage
             src={track().imageUrl}
             alt=""
-            class="size-10 shrink-0 rounded-[6px] bg-prev object-cover"
+            class="size-10 shrink-0 rounded-control bg-prev object-cover"
           />
           <div class="min-w-0">
             <p class="truncate text-body font-medium text-ink">{track().title}</p>

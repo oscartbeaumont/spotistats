@@ -12,7 +12,7 @@ const sizes = {
   lg: "size-16 text-body",
 } as const;
 
-/** A rounded avatar that falls back to cobalt initials. */
+/** A rounded avatar that falls back to ink initials on the lilac tile. */
 export function Avatar(props: {
   name: string;
   src?: string | null;
@@ -21,7 +21,7 @@ export function Avatar(props: {
 }) {
   return (
     <SdkAvatar
-      class={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-pill bg-cobalt font-semibold text-white ${
+      class={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-pill bg-lilac font-semibold text-ink ${
         sizes[props.size ?? "md"]
       } ${props.class ?? ""}`}
     >

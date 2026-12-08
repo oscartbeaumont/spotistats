@@ -289,10 +289,14 @@ export default {
           await page.getByRole("heading", { name: label, exact: true }).waitFor();
         }
 
-        // The tiles count up from zero; wait for the tween to land.
+        // The tiles count up from zero; wait for the animated layer to land.
+        // The invisible width reserve also carries the final text, so reading
+        // the tile's textContent would pass before the tween had started.
         await page.waitForFunction(
           () =>
-            document.querySelector("main")?.textContent?.includes("1,734") === true,
+            document
+              .querySelector("[data-tile-value]")
+              ?.textContent?.includes("1,734") === true,
         );
         const tileText = await page.locator("main").innerText();
         assert.match(tileText, /83\.9h/);
@@ -336,9 +340,11 @@ export default {
         assert.match(body, /Top artists/);
         assert.match(body, /Busiest day · 21 Nov/);
         // The last screenshot of this state shows the two ranked lists.
-        // The app scrolls inside `body`, not the document, so this is the
-        // element that has to move for the ranked lists to be in view.
-        await page.evaluate(() => document.body.scrollTo(0, document.body.scrollHeight));
+        // The document is the app's scroll container, so scrolling it brings
+        // the ranked lists into view.
+        await page.evaluate(() =>
+          document.scrollingElement?.scrollTo(0, document.scrollingElement.scrollHeight),
+        );
       },
     },
     {
@@ -353,7 +359,7 @@ export default {
         await page.waitForTimeout(400);
         assert.equal(await page.locator("[data-mini-player]").count(), 1);
 
-        await page.evaluate(() => document.body.scrollTo(0, 0));
+        await page.evaluate(() => document.scrollingElement?.scrollTo(0, 0));
         await page.waitForTimeout(400);
         assert.equal(
           await page.locator("[data-mini-player]").count(),
@@ -658,9 +664,9 @@ export default {
         });
         assert.equal(sticky, "sticky");
 
-        // Scrolling the body (the app's scroll container) pins it under the
-        // 56px phone header.
-        await page.evaluate(() => document.body.scrollTo(0, 420));
+        // Scrolling the document (the app's scroll container) pins it under
+        // the 56px phone header.
+        await page.evaluate(() => document.scrollingElement?.scrollTo(0, 420));
         await page.waitForTimeout(150);
         const pinned = await page.evaluate(() => {
           const control = document.querySelector(
@@ -675,7 +681,7 @@ export default {
           pinned !== null && pinned >= 55 && pinned <= 58,
           `the range control is pinned under the header (${pinned})`,
         );
-        await page.evaluate(() => document.body.scrollTo(0, 0));
+        await page.evaluate(() => document.scrollingElement?.scrollTo(0, 0));
 
         const tiles = await page.evaluate(() => {
           const sections = [...document.querySelectorAll("main section")].filter(
@@ -842,7 +848,9 @@ export default {
         await page.getByRole("region", { name: "Now playing" }).waitFor();
 
         // Scroll the card away so the mini strip is the visible player.
-        await page.evaluate(() => document.body.scrollTo(0, document.body.scrollHeight));
+        await page.evaluate(() =>
+          document.scrollingElement?.scrollTo(0, document.scrollingElement.scrollHeight),
+        );
         await page.waitForTimeout(400);
         assert.equal(await page.locator("[data-mini-player]").count(), 1);
 

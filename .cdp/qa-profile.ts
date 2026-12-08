@@ -94,7 +94,9 @@ export default {
         await heading(page).waitFor();
         // The app scrolls inside body rather than the document, so this is the
         // element that has to move for the CTA to be on screen.
-        await page.evaluate(() => document.body.scrollTo(0, document.body.scrollHeight));
+        await page.evaluate(() =>
+          document.scrollingElement?.scrollTo(0, document.scrollingElement.scrollHeight),
+        );
         await page.waitForTimeout(250);
         await pageMain(page)
           .getByRole("heading", { name: "Make your own on Spotistats" })

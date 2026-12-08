@@ -248,13 +248,16 @@ export default {
         await page.goto("/__ui");
         await page.getByRole("heading", { name: "Design system" }).waitFor();
         await assertNoHorizontalOverflow(page, "gallery 390");
-        const range = await page.getByRole("radiogroup", { name: "Range" }).evaluate((element: Element) => ({
-          scroll: element.scrollWidth,
-          client: element.clientWidth,
-        }));
+        const range = await page
+          .getByRole("radiogroup", { name: "Range" })
+          .evaluate((element: Element) => ({
+            scroll: element.scrollWidth,
+            client: element.clientWidth,
+            overflow: element.hasAttribute("data-overflow"),
+          }));
         assert.ok(
-          range.scroll <= range.client + 1,
-          `the range control clips on a phone (${range.scroll} > ${range.client})`,
+          range.scroll <= range.client + 1 || range.overflow,
+          `the range control clips without an affordance (${range.scroll} > ${range.client})`,
         );
         const columns = await page.evaluate(() => {
           const tiles = [...document.querySelectorAll("[class*='rounded-tile']")].filter(

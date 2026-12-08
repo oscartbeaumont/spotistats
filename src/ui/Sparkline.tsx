@@ -37,12 +37,15 @@ export function Sparkline(props: {
   const highlighted = () => props.highlight ?? props.values.length - 1;
 
   return (
-    <div aria-hidden="true" class={`flex h-10 items-end gap-[2px] ${props.class ?? ""}`}>
+    <div
+      aria-hidden="true"
+      class={`flex h-10 items-end justify-start gap-[2px] ${props.class ?? ""}`}
+    >
       <For keyed={false} each={heights()}>
         {(height, index) => (
           <span
             ref={(element: HTMLSpanElement) => (bars[index] = element)}
-            class={`spark-bar min-h-[2px] flex-1 rounded-[2px] ${
+            class={`spark-bar min-h-[2px] w-full max-w-[10px] flex-1 rounded-[2px] ${
               index === highlighted() ? "opacity-100" : "opacity-40"
             } bg-current`}
             style={{ height: `${height()}%`, "--i": index }}

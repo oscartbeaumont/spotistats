@@ -179,13 +179,29 @@ html[data-page-enter] .page-enter > * {
 }
 
 /* Press: buttons and tiles shrink for 100ms, on their own property so a
-   lifted tile keeps its hover transition. */
+   lifted tile keeps its hover transition. Only the scale's timing lives here;
+   a control that also fades its colours adds them in its own rule, because a
+   transition shorthand here is unlayered and would replace Tailwind's list. */
 .press {
-  transition: scale var(--dur-press) var(--ease-out);
+  transition-property: scale;
+  transition-duration: var(--dur-press);
+  transition-timing-function: var(--ease-out);
 }
 
 .press:active {
   scale: 0.97;
+}
+
+/* A button changes colour on hover and scales on press. The full list is in
+   one unlayered rule so both survive: the scale from `.press` and the colours
+   from Tailwind's utilities would otherwise replace each other. */
+.ui-button {
+  transition:
+    background-color var(--dur-hover) var(--ease-out),
+    border-color var(--dur-hover) var(--ease-out),
+    color var(--dur-hover) var(--ease-out),
+    opacity var(--dur-hover) var(--ease-out),
+    scale var(--dur-press) var(--ease-out);
 }
 
 /* A tile is both: it needs all three transitions, since the last single-class
@@ -278,10 +294,11 @@ html[data-vt="page-forward"]::view-transition-new(page) {
   animation: page-in var(--dur-page) var(--ease-out) both;
 }
 
-/* The shared element that slides between tabs and segments. */
+/* The shared element that slides between tabs and segments. It matches the
+   segmented control's FLIP, so a tab and a range pill move at the same pace. */
 ::view-transition-group(nav-pill) {
-  animation-duration: var(--dur-page);
-  animation-timing-function: var(--ease-in-out);
+  animation-duration: var(--dur-enter);
+  animation-timing-function: var(--ease-out);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -306,8 +323,14 @@ html[data-vt="page-forward"]::view-transition-new(page) {
   .press:active {
     translate: none;
     scale: none;
-    box-shadow: inherit;
     transition: none;
+  }
+
+  /* A document load still marks its sections, but reduced motion swaps the
+     8px entrance for the short opacity fade DESIGN.md allows. */
+  html[data-page-enter] .page-enter > * {
+    animation: fade 100ms linear both !important;
+    animation-delay: 0ms !important;
   }
 
   /* Without movement the line would simply appear under the pointer, so

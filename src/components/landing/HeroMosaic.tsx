@@ -35,6 +35,7 @@ export function HeroMosaic() {
           tone="cobalt"
           label="Listens"
           value={<AnimatedNumber value={1734} />}
+          valueTarget="1,734"
           sub="about 8 a day"
           delta={{ value: "+12.4%", direction: "up", label: "12.4 percent more than last month" }}
           bars={listensBars}
@@ -46,6 +47,7 @@ export function HeroMosaic() {
           tone="butter"
           label="Streak"
           value={<AnimatedNumber value={12} format={(value) => `${Math.round(value)} days`} />}
+          valueTarget="12 days"
           sub="since 26 Nov"
           delta={{ value: "best 31", direction: "flat" }}
           bars={streakBars}
@@ -70,6 +72,7 @@ export function HeroMosaic() {
           tone="coral"
           label="Listening time"
           value={<AnimatedNumber value={83.9} format={(value) => `${value.toFixed(1)}h`} />}
+          valueTarget="83.9h"
           sub="3m per track"
           delta={{ value: "+8.1%", direction: "up" }}
           bars={listeningBars}
@@ -81,6 +84,7 @@ export function HeroMosaic() {
           tone="lilac"
           label="Artists"
           value={<AnimatedNumber value={96} />}
+          valueTarget="96"
           sub="412 tracks"
           delta={{ value: "−3.0%", direction: "down" }}
           bars={artistBars}

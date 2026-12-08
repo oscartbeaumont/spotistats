@@ -43,7 +43,9 @@ const sizes: Record<ButtonSize, string> = {
 function buttonClasses(variant: ButtonVariant, size: ButtonSize): string {
   return [
     "ui-button press no-underline inline-flex select-none items-center justify-center whitespace-nowrap font-sans font-semibold",
-    "transition-[background-color,border-color,color,opacity] duration-[var(--dur-hover)] ease-[var(--ease-out)]",
+    // The colour and scale transitions live in motion.css's .ui-button rule:
+    // an unlayered transition there is the only way to keep both the colours
+    // and the press's scale on one property list.
     "disabled:cursor-not-allowed disabled:opacity-45 aria-disabled:cursor-not-allowed",
     tones[variant],
     sizes[size],

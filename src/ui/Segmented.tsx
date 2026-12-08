@@ -3,9 +3,11 @@ import {
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from "@ui-sdk/solid/segmented-control";
-import { For } from "solid-js";
+import { For, createSignal, onCleanup, onSettled } from "solid-js";
 
-import { flipFrom } from "~/lib/motion";
+import { flipFrom, motionTokens, scrollBehavior } from "~/lib/motion";
+
+import { segmentedOverflows } from "./segmentOverflow";
 
 export interface SegmentedOption<T extends string> {
   readonly value: T;
@@ -30,10 +32,41 @@ export function Segmented<T extends string>(props: {
   class?: string;
 }) {
   let control: HTMLDivElement | undefined;
+  let observer: ResizeObserver | undefined;
+  const [overflowing, setOverflowing] = createSignal(false);
 
   const pill = () =>
     control?.querySelector<HTMLElement>('[data-slot="segmented-control-indicator"]') ??
     null;
+
+  /** Keeps the edge fade honest: it only shows while there is more to scroll. */
+  const measure = () => {
+    if (control === undefined) return;
+
+    setOverflowing(segmentedOverflows(control.scrollWidth, control.clientWidth));
+  };
+
+  onSettled(() => {
+    measure();
+
+    if (control === undefined || typeof ResizeObserver === "undefined") return;
+
+    observer = new ResizeObserver(measure);
+    observer.observe(control);
+  });
+
+  onCleanup(() => observer?.disconnect());
+
+  /** Brings a newly chosen item into view without scrolling the page. */
+  const revealChecked = () => {
+    control
+      ?.querySelector<HTMLElement>("[data-checked]")
+      ?.scrollIntoView({
+        inline: "nearest",
+        block: "nearest",
+        behavior: scrollBehavior(),
+      });
+  };
 
   const choose = (value: T | null) => {
     if (value === null || value === props.value) return;
@@ -44,17 +77,19 @@ export function Segmented<T extends string>(props: {
 
     props.onValueChange?.(value);
 
-    if (before === null || before.width === 0) return;
-
-    // ui-sdk repositions the pill in the same update; the next frame has the
-    // final box to measure against.
+    // ui-sdk repositions the pill and the checked item in the same update;
+    // the next frame has the final boxes to measure and scroll against.
     requestAnimationFrame(() => {
+      revealChecked();
+
+      if (before === null || before.width === 0) return;
+
       const element = pill();
       const after = element?.getBoundingClientRect();
 
       if (element === null || after === undefined || after.width === 0) return;
 
-      flipFrom(element, before, after);
+      flipFrom(element, before, after, motionTokens.enter);
     });
   };
 
@@ -66,6 +101,7 @@ export function Segmented<T extends string>(props: {
       defaultValue={props.defaultValue}
       onValueChange={choose}
       disabled={props.disabled}
+      data-overflow={overflowing() ? "true" : undefined}
       class={props.class}
     >
       <SegmentedControlIndicator />

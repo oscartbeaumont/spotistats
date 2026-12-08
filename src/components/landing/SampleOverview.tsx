@@ -72,6 +72,7 @@ export function SampleOverview(props: { enabled: readonly ServiceId[] }) {
           tone="cobalt"
           label="Listens"
           value={<AnimatedNumber value={insights.totals.listens} format={formatCount} />}
+          valueTarget={formatCount(insights.totals.listens)}
           sub="this year"
           delta={{
             value: listensChange().value,
@@ -90,6 +91,7 @@ export function SampleOverview(props: { enabled: readonly ServiceId[] }) {
               format={(value) => `${Math.round(value)} days`}
             />
           }
+          valueTarget={`${insights.streak.current} days`}
           sub="current run"
           delta={{ value: `best ${insights.streak.longest}`, direction: "flat" }}
           bars={insights.weekdays}
@@ -104,6 +106,7 @@ export function SampleOverview(props: { enabled: readonly ServiceId[] }) {
               format={formatHours}
             />
           }
+          valueTarget={formatHours(insights.totals.listeningMs)}
           sub="this year"
           delta={{
             value: timeChange().value,
@@ -116,6 +119,7 @@ export function SampleOverview(props: { enabled: readonly ServiceId[] }) {
           tone="lilac"
           label="Artists"
           value={<AnimatedNumber value={insights.totals.artists} format={formatCount} />}
+          valueTarget={formatCount(insights.totals.artists)}
           sub={`${formatCount(insights.totals.tracks)} tracks`}
           bars={insights.topArtists.map((artist) => artist.listens)}
           compact

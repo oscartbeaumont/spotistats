@@ -25,16 +25,32 @@ export function Tile(props: {
   label: JSX.Element;
   /** Usually an `AnimatedNumber`, or a formatted string. */
   value: JSX.Element;
+  /**
+   * The final, formatted value as text. A hidden pseudo-element draws it
+   * underneath `value`, so the row already has its finished width while the
+   * number counts up and the sub text and unit never move. A string `value`
+   * is its own target.
+   */
+  valueTarget?: string;
   sub?: JSX.Element;
   delta?: { value: string; direction: DeltaDirection; label?: string };
   bars?: readonly number[];
   highlight?: number;
   compact?: boolean;
+  /**
+   * A tile is a picture of a number, not a control: only a tile that acts like
+   * a link or button should lift and press.
+   */
+  interactive?: boolean;
   class?: string;
 }) {
+  const lifts = () => props.interactive === true;
+  const target = () =>
+    props.valueTarget ?? (typeof props.value === "string" ? props.value : undefined);
+
   return (
     <section
-      class={`lift press relative flex min-w-0 flex-col overflow-hidden rounded-tile p-3.5 md:p-[18px] ${
+      class={`${lifts() ? "lift press " : ""}relative flex min-w-0 flex-col overflow-hidden rounded-tile p-3.5 md:p-[18px] ${
         tones[props.tone]
       } ${props.class ?? ""}`}
     >
@@ -57,7 +73,27 @@ export function Tile(props: {
       </div>
 
       <p class="mt-2 flex flex-wrap items-baseline gap-x-2 font-sans">
-        <span class="text-tile-value">{props.value}</span>
+        {/* One grid cell, two layers: the pseudo-element's final value
+            reserves the width and the animated value sits on top of it. The
+            target is a pseudo-element, not a hidden copy, so it never adds a
+            second number to the DOM's text. */}
+        <span
+          class={`${target() === undefined ? "" : "relative "}grid text-tile-value`}
+          data-value-target={target()}
+        >
+          {/* With a target, it alone sizes the box and the animated layer is
+              painted over it, so a number that starts wider than it ends (a
+              range change downwards) cannot push the sub text either. A
+              compound value without one still sizes the box itself. */}
+          <span
+            data-tile-value
+            class={`${
+              target() === undefined ? "col-start-1 row-start-1" : "absolute inset-0"
+            } whitespace-nowrap`}
+          >
+            {props.value}
+          </span>
+        </span>
         {/* Compact only hides the sub on a phone; the desktop tile keeps it,
             which is how the reference draws the result and landing tiles. */}
         <Show when={props.sub}>

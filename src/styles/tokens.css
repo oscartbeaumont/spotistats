@@ -90,6 +90,11 @@
   --radius-control: 8px;
   --radius-pill: 999px;
 
+  /* DESIGN.md's desktop grid starts at 1200px, not Tailwind's default 1280px.
+     Every `xl:` page grid then lands on the design's breakpoint without each
+     page carrying a custom media query. */
+  --breakpoint-xl: 75rem;
+
   --spacing-gap: var(--space-gap);
   --spacing-pad: var(--space-pad);
   --spacing-page: var(--space-page);
@@ -146,4 +151,7 @@
   font-weight: 700;
   line-height: 1;
   letter-spacing: -0.035em;
+  /* The count-up rewrites the number every frame; fixed-width figures stop the
+     digits shuffling sideways while it runs. */
+  font-variant-numeric: tabular-nums;
 }

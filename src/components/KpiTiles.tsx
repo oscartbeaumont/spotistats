@@ -73,6 +73,7 @@ export function KpiTiles(props: { insights: ListeningInsights }) {
             format={(value) => Math.round(value).toLocaleString()}
           />
         }
+        valueTarget={totals().listens.toLocaleString()}
         sub={totals().listens === 0 ? undefined : `about ${perDay()} a day`}
         delta={delta(totals().listens, previous()?.listens)}
         bars={sparkline(trend().map((bucket) => bucket.listens))}
@@ -87,6 +88,7 @@ export function KpiTiles(props: { insights: ListeningInsights }) {
             format={(value) => `${formatHours(value * 3_600_000)}h`}
           />
         }
+        valueTarget={`${formatHours(totals().listeningMs)}h`}
         sub={perPlay() === null ? undefined : `${perPlay()}m per track`}
         delta={delta(totals().listeningMs, previous()?.listeningMs)}
         bars={sparkline(trend().map((bucket) => bucket.listeningMs))}
@@ -100,6 +102,7 @@ export function KpiTiles(props: { insights: ListeningInsights }) {
             format={(value) => Math.round(value).toLocaleString()}
           />
         }
+        valueTarget={totals().artists.toLocaleString()}
         sub={totals().tracks === 0 ? undefined : `${totals().tracks.toLocaleString()} tracks`}
         delta={delta(totals().artists, previous()?.artists)}
       />
@@ -108,7 +111,17 @@ export function KpiTiles(props: { insights: ListeningInsights }) {
         label="Streak"
         value={
           <span class="inline-flex items-baseline gap-1.5">
-            <AnimatedNumber value={props.insights.streak.current} />
+            {/* The unit is a sibling of the reserved number, so the hidden
+                target matches the number's own type size and the unit never
+                moves as the count-up gains a digit. */}
+            <span
+              class="relative grid"
+              data-value-target={props.insights.streak.current.toLocaleString()}
+            >
+              <span class="absolute inset-0">
+                <AnimatedNumber value={props.insights.streak.current} />
+              </span>
+            </span>
             <span class="text-[0.62em]">
               {props.insights.streak.current === 1 ? "day" : "days"}
             </span>

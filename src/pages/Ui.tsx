@@ -245,6 +245,14 @@ export default function UiPage() {
                 </For>
               </ul>
             </Card>
+            <a href="/" class="min-w-0 no-underline">
+              <Card interactive title="Interactive card" action="Open →" class="h-full">
+                <p class="text-small text-mute">
+                  A card that acts like a link lifts 2px on hover. A plain card
+                  stays still.
+                </p>
+              </Card>
+            </a>
             <Card title="Flush card" flush class="lg:col-span-2">
               <p class="p-pad pt-0 text-small text-mute">
                 A card with `flush` removes its own padding so a table or list

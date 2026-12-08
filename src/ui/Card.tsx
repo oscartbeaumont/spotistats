@@ -10,12 +10,22 @@ export function Card(props: {
   heading?: CardHeading;
   /** Removes the padding when the card holds a full-bleed table or list. */
   flush?: boolean;
+  /**
+   * A panel that acts like a link or button lifts on hover. A card that only
+   * holds content must stay still, or the hover promises a press it cannot
+   * take.
+   */
+  interactive?: boolean;
   class?: string;
   children: JSX.Element;
 }) {
+  const lifts = () => props.interactive === true;
+
   return (
     <section
-      class={`lift min-w-0 rounded-tile bg-surface ${props.flush ? "" : "p-pad"} ${props.class ?? ""}`}
+      class={`${lifts() ? "lift " : ""}min-w-0 rounded-tile bg-surface ${
+        props.flush ? "" : "p-pad"
+      } ${props.class ?? ""}`}
     >
       <Show when={props.title !== undefined || props.action !== undefined}>
         <header

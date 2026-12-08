@@ -226,7 +226,9 @@ const tileValue = (page: any, label: string) =>
       (section) => section.querySelector("h2")?.textContent === name,
     );
 
-    return (tile?.querySelector(".text-tile-value")?.textContent ?? "").trim();
+    // The tile layers an invisible final value under the animated one; read
+    // only the animated layer.
+    return (tile?.querySelector("[data-tile-value]")?.textContent ?? "").trim();
   }, label);
 
 const digits = (value: string) => Number(value.replace(/[^0-9.]/g, ""));
@@ -315,7 +317,7 @@ export default {
           !/top|left|width|height/.test(transitions.property),
           `the pill does not transition its box (${transitions.property})`,
         );
-        assert.match(transitions.origin, /^0px 1[0-9]px|^0px 50%|left/);
+        assert.match(transitions.origin, /^0px (\d+(\.\d+)?px|50%)|left/);
 
         await recordAnimations(page);
         await page.getByRole("radio", { name: "30 days" }).click();
@@ -334,7 +336,7 @@ export default {
         );
 
         assert.ok(slide !== undefined, "the pill is animated with a transform");
-        assert.equal(slide.duration, 160, "the pill moves in the hover duration");
+        assert.equal(slide.duration, 280, "the pill moves in the enter duration, like a nav pill");
       },
     },
     {
@@ -447,7 +449,7 @@ export default {
       },
     },
     {
-      name: "hover lifts a tile and slides a footer underline",
+      name: "only an interactive card lifts, and a button transitions its colours",
       run: async (page: any) => {
         if ((page.viewportSize()?.width ?? 0) < 1000) return;
 
@@ -455,6 +457,8 @@ export default {
         await page.getByRole("region", { name: "Now playing" }).waitFor();
         await page.waitForTimeout(900);
 
+        // A KPI tile is a picture of a number, not a control: it must not
+        // promise a press it cannot take.
         const tile = page.locator("main section").filter({ hasText: "Listens" }).first();
         const box = await tile.boundingBox();
 
@@ -464,7 +468,7 @@ export default {
         );
         await page.waitForTimeout(250);
 
-        const lifted = await page.evaluate(() => {
+        const staticTile = await page.evaluate(() => {
           const card = [...document.querySelectorAll("main section")].find(
             (section) => section.querySelector("h2")?.textContent === "Listens",
           );
@@ -472,17 +476,81 @@ export default {
           return card === undefined
             ? null
             : {
-                // The lift writes `translate` and the press writes `scale`, so
-                // a tile can be both and each keeps its own duration.
                 translate: getComputedStyle(card).translate,
                 scale: getComputedStyle(card).scale,
-                transition: getComputedStyle(card).transitionProperty,
               };
         });
 
-        assert.notEqual(lifted, null);
-        assert.match(lifted.translate, /0px -2px/, "a tile lifts 2px");
-        assert.equal(lifted.scale, "none", "a resting tile is not scaled");
+        assert.notEqual(staticTile, null);
+        assert.equal(staticTile.translate, "none", "a static tile does not lift");
+        assert.equal(staticTile.scale, "none", "a static tile is not scaled");
+
+        // A button's colour fade and its press scale share one transition
+        // list; the unlayered `.press` rule must not replace it.
+        const button = await page
+          .getByRole("link", { name: /Play your month/ })
+          .first()
+          .evaluate((element: Element) => {
+            const style = getComputedStyle(element);
+
+            return {
+              property: style.transitionProperty,
+              duration: style.transitionDuration,
+            };
+          });
+
+        for (const property of [
+          "background-color",
+          "border-color",
+          "color",
+          "opacity",
+          "scale",
+        ]) {
+          assert.ok(
+            button.property.includes(property),
+            `a button transitions ${property} (${button.property})`,
+          );
+        }
+        assert.ok(
+          /0\.1s|100ms/.test(button.duration),
+          `the press keeps its own duration (${button.duration})`,
+        );
+
+        // The gallery demonstrates the interactive card the app uses for a
+        // panel that acts like a link.
+        await page.goto("/__ui");
+        await page.getByRole("heading", { name: "Design system" }).waitFor();
+        // `hasText` matches the outer Cards section too; the card itself is
+        // the innermost match.
+        const interactive = page
+          .locator("main section")
+          .filter({ hasText: "A card that acts like a link" })
+          .last();
+
+        await interactive.evaluate((element: Element) => {
+          element.scrollIntoView({ block: "center" });
+        });
+        await page.waitForTimeout(150);
+        const interactiveBox = await interactive.boundingBox();
+
+        await page.mouse.move(
+          (interactiveBox?.x ?? 0) + (interactiveBox?.width ?? 0) / 2,
+          (interactiveBox?.y ?? 0) + (interactiveBox?.height ?? 0) / 2,
+        );
+        await page.waitForTimeout(250);
+
+        const lifted = await interactive.evaluate((element: Element) => {
+          const style = getComputedStyle(element);
+
+          return {
+            translate: style.translate,
+            scale: style.scale,
+            transition: style.transitionProperty,
+          };
+        });
+
+        assert.match(lifted.translate, /0px -2px/, "an interactive card lifts 2px");
+        assert.equal(lifted.scale, "none", "a resting card is not scaled");
         assert.ok(
           /translate/.test(lifted.transition) && /box-shadow/.test(lifted.transition),
           `a lift transitions its translate and shadow (${lifted.transition})`,
@@ -522,7 +590,22 @@ export default {
       name: "reduced motion keeps the result and drops the movement",
       run: async (page: any) => {
         await page.emulateMedia({ reducedMotion: "reduce" });
-        await page.goto("/");
+        // Read the entrance before the layout clears the first-load marker,
+        // which happens 700ms after hydration.
+        await page.goto("/", { waitUntil: "domcontentloaded" });
+
+        const entrance = await page.evaluate(() => ({
+          names: [...document.querySelectorAll("main > *")]
+            .slice(0, 2)
+            .map((section) => getComputedStyle(section).animationName),
+        }));
+
+        assert.deepEqual(
+          entrance.names,
+          ["fade", "fade"],
+          `a reduced-motion page load fades rather than sliding (${entrance.names.join(", ")})`,
+        );
+
         await page.getByRole("region", { name: "Now playing" }).waitFor();
         await page.waitForTimeout(900);
 
@@ -658,6 +741,104 @@ export default {
 
         assert.equal(focused.name, "true", "focus moves with the selection");
         assert.equal(focused.outline, "2px", "the focus ring is the cobalt one");
+      },
+    },
+    {
+      name: "a phone range control is a 40px target that reveals its checked range",
+      run: async (page: any) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await setFontScale(page, 100);
+        await page.goto("/");
+        await page.getByRole("region", { name: "Now playing" }).waitFor();
+        await page.waitForTimeout(600);
+
+        const before = await page.evaluate(() => {
+          const control = document.querySelector(
+            'main [data-slot="segmented-control"]',
+          );
+          const item = control?.querySelector(
+            '[data-slot="segmented-control-item"]',
+          );
+
+          return control === null || item === null || item === undefined
+            ? null
+            : {
+                height: Math.round(item.getBoundingClientRect().height),
+                overflow: control.hasAttribute("data-overflow"),
+                scroll: control.scrollWidth,
+                client: control.clientWidth,
+              };
+        });
+
+        assert.notEqual(before, null);
+        assert.equal(before.height, 40, "a phone item is a full touch target");
+        assert.equal(
+          before.overflow,
+          before.scroll > before.client,
+          "the edge fade matches the strip's actual overflow",
+        );
+        // The phone keeps Custom out of the six-item row and opens it from
+        // this button instead.
+        await page.getByRole("button", { name: "Choose dates" }).waitFor();
+
+        // A 320px phone genuinely overflows, so choosing the last range has
+        // to bring it into view rather than leaving it past the edge.
+        await page.setViewportSize({ width: 320, height: 844 });
+        await page.waitForTimeout(300);
+
+        const narrow = await page.evaluate(() => {
+          const control = document.querySelector(
+            'main [data-slot="segmented-control"]',
+          ) as HTMLElement | null;
+
+          return control === null
+            ? null
+            : {
+                overflow: control.hasAttribute("data-overflow"),
+                scroll: control.scrollWidth,
+                client: control.clientWidth,
+              };
+        });
+
+        assert.notEqual(narrow, null);
+        assert.ok(
+          narrow.scroll > narrow.client,
+          `the ranges are wider than a 320px phone (${narrow.scroll} > ${narrow.client})`,
+        );
+        assert.equal(narrow.overflow, true, "the strip advertises its overflow");
+
+        await page.getByRole("radio", { name: "All time" }).click();
+        await page.waitForTimeout(500);
+
+        const after = await page.evaluate(() => {
+          const control = document.querySelector(
+            'main [data-slot="segmented-control"]',
+          ) as HTMLElement | null;
+          const checked = control?.querySelector("[data-checked]");
+          const controlBox = control?.getBoundingClientRect();
+          const checkedBox = checked?.getBoundingClientRect();
+
+          return control === null ||
+            controlBox === undefined ||
+            checkedBox === undefined ||
+            checked === null ||
+            checked === undefined
+            ? null
+            : {
+                label: checked.textContent?.trim(),
+                scrollLeft: control.scrollLeft,
+                left: checkedBox.left - controlBox.left,
+                right: controlBox.right - checkedBox.right,
+              };
+        });
+
+        assert.notEqual(after, null);
+        assert.equal(after.label, "All time", "the chosen range is checked");
+        assert.ok(after.scrollLeft > 0, "the strip scrolls the chosen range into view");
+        assert.ok(
+          after.left >= -1 && after.right >= -1,
+          `the chosen range is scrolled into view (left ${after.left}, right ${after.right})`,
+        );
       },
     },
   ],
