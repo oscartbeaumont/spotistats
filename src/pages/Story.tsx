@@ -67,7 +67,7 @@ const isInteractive = (target: EventTarget | null): boolean =>
 
 function StatRow(props: { label: string; value: JSX.Element }) {
   return (
-    <div class="story-rule flex items-baseline justify-between gap-4 py-3 text-[13px]">
+    <div class="story-rule flex items-baseline justify-between gap-4 py-3 text-[0.8125rem]">
       <dt class="opacity-70">{props.label}</dt>
       <dd class="text-right font-semibold">{props.value}</dd>
     </div>
@@ -114,7 +114,7 @@ function IntroSlide(props: { card: IntroCard }) {
       <div class="story-reveal mt-5">
         <p class="story-value">{number(props.card.listens)}</p>
         <p class="story-unit mt-1">plays</p>
-        <p class="mt-5 text-[15px] opacity-80">
+        <p class="mt-5 text-[0.9375rem] opacity-80">
           {number(props.card.tracks)} tracks · {number(props.card.artists)} artists ·{" "}
           {props.card.hours} hours
         </p>
@@ -182,21 +182,21 @@ function TopArtistSlide(props: { card: TopArtistCard }) {
       <p class="story-label">Top artist</p>
       <div class="story-reveal mt-4">
         <h2 class="story-name line-clamp-2">{props.card.name}</h2>
-        <p class="mt-2 text-[15px] opacity-85">
+        <p class="mt-2 text-[0.9375rem] opacity-85">
           {number(props.card.listens)} plays · {props.card.share}% of your plays
         </p>
       </div>
       <ol class="mt-8">
         <For each={props.card.ranks}>
           {(rank) => (
-            <li class="story-rule flex items-baseline gap-3 py-3 text-[15px]">
-              <span class="w-4 shrink-0 font-mono text-[12px] opacity-60">
+            <li class="story-rule flex items-baseline gap-3 py-3 text-[0.9375rem]">
+              <span class="w-4 shrink-0 font-mono text-[0.75rem] opacity-60">
                 {rank.rank}
               </span>
               <span class="min-w-0 flex-1 truncate" title={rank.name}>
                 {rank.name}
               </span>
-              <span class="shrink-0 font-mono text-[12px]">
+              <span class="shrink-0 font-mono text-[0.75rem]">
                 {number(rank.listens)}
               </span>
             </li>
@@ -222,20 +222,20 @@ function TopTrackSlide(props: { card: TopTrackCard }) {
       <h2 class="story-name story-name--song mt-4 line-clamp-2">
         {props.card.name}
       </h2>
-      <p class="mt-1 text-[15px] opacity-85">
+      <p class="mt-1 text-[0.9375rem] opacity-85">
         {props.card.artistNames} · {number(props.card.listens)} plays
       </p>
       <ol class="mt-4">
         <For each={props.card.ranks}>
           {(rank) => (
-            <li class="story-rule flex items-baseline gap-3 py-3 text-[15px]">
-              <span class="w-4 shrink-0 font-mono text-[12px] opacity-60">
+            <li class="story-rule flex items-baseline gap-3 py-3 text-[0.9375rem]">
+              <span class="w-4 shrink-0 font-mono text-[0.75rem] opacity-60">
                 {rank.rank}
               </span>
               <span class="min-w-0 flex-1 truncate" title={rank.name}>
                 {rank.name}
               </span>
-              <span class="shrink-0 font-mono text-[12px]">
+              <span class="shrink-0 font-mono text-[0.75rem]">
                 {number(rank.listens)}
               </span>
             </li>
@@ -278,7 +278,7 @@ function HoursSlide(props: { card: HoursCard }) {
           )}
         </For>
       </div>
-      <div class="mt-2 flex justify-between font-mono text-[10px] opacity-55">
+      <div class="mt-2 flex justify-between font-mono text-[0.625rem] opacity-55">
         <span>12am</span>
         <span>4am</span>
         <span>8am</span>
@@ -289,7 +289,7 @@ function HoursSlide(props: { card: HoursCard }) {
       </div>
       <Show when={props.card.lateNightShare}>
         {(share) => (
-          <p class="mt-5 text-[15px]">
+          <p class="mt-5 text-[0.9375rem]">
             {share()}% of your plays happen after 10pm
           </p>
         )}
@@ -317,7 +317,7 @@ function StreakSlide(props: { card: StreakCard }) {
       </div>
       <Show when={month()}>
         {(value) => (
-          <p class="mt-4 text-[15px] opacity-80">
+          <p class="mt-4 text-[0.9375rem] opacity-80">
             Longest: {props.card.longest} days, in {value()}
           </p>
         )}
@@ -829,7 +829,7 @@ export default function StoryPage() {
               onPointerCancel={onPointerCancel}
             >
               <div
-                class={`flex h-full flex-col p-6 ${view.direction === 1 ? "story-card-enter" : "story-card-enter--back"}`}
+                class={`flex h-full flex-col px-6 pb-[max(1.5rem,var(--safe-bottom))] pt-[calc(1.5rem+var(--safe-top))] ${view.direction === 1 ? "story-card-enter" : "story-card-enter--back"}`}
               >
                 <Progress
                   count={count()}
@@ -867,7 +867,7 @@ export default function StoryPage() {
       </div>
 
       <Show when={state().status === "ready" && count() > 0}>
-        <div class="absolute bottom-4 right-4 z-20 flex gap-2 md:bottom-6 md:right-6">
+        <div class="absolute bottom-[calc(1rem+var(--safe-bottom))] right-[calc(1rem+var(--safe-right))] z-20 flex gap-2 md:bottom-[max(1.5rem,var(--safe-bottom))] md:right-[max(1.5rem,var(--safe-right))]">
           <button
             type="button"
             class="grid size-10 place-items-center rounded-full bg-paper text-ink shadow-sm transition-opacity duration-[var(--dur-hover)] hover:opacity-85"

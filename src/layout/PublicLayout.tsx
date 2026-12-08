@@ -5,6 +5,7 @@ import type { JSX } from "@solidjs/web";
 import { useSession } from "~/client/session";
 import { isSignInPath, matchedRoute, routeKey } from "~/lib/routes";
 import { isNotFoundPath } from "~/lib/seo";
+import { SkipLink } from "~/components/SkipLink";
 import { LogoLockup, LogoWordmark } from "~/ui/Logo";
 
 /** The policy pages, which name themselves in the header. */
@@ -49,12 +50,11 @@ export function PublicLayout(props: { children?: JSX.Element }) {
 
   return (
     <div class="flex min-h-dvh flex-col bg-paper">
+      <SkipLink />
       <header
-        class={
-          signIn() || profile()
-            ? "public-chrome"
-            : "public-chrome border-b border-line"
-        }
+        class={`public-chrome pt-[var(--safe-top)] ${
+          signIn() || profile() ? "" : "border-b border-line"
+        }`}
       >
         <Switch>
           {/* A public profile: the wordmark and one action. */}
@@ -204,7 +204,9 @@ export function PublicLayout(props: { children?: JSX.Element }) {
         </Switch>
       </header>
 
-      <div class="page-content flex-1">{props.children}</div>
+      <div id="main-content" tabindex="-1" class="page-content flex-1">
+        {props.children}
+      </div>
 
       {/* Sign-in, the policies and the 404 end on their own content in the
           reference; the site footer would be a second ending. A public profile

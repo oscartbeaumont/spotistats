@@ -37,13 +37,13 @@ export function PrivacySection() {
         <div class="max-w-[520px]">
           <p class="font-mono text-small text-butter">Privacy</p>
           <h2 class="mt-3 text-h2 text-white">Your history is yours.</h2>
-          <p class="mt-5 text-[18px] leading-[1.5] text-white/70">
+          <p class="mt-5 text-[1.125rem] leading-[1.5] text-white/70">
             Spotistats only stores your plays if you switch history on, and you
             can take it all with you or wipe it at any time.
           </p>
           <a
             href="/privacy"
-            class="no-underline mt-5 inline-flex items-center gap-1.5 text-[15px] font-semibold text-white hover:underline"
+            class="no-underline mt-5 inline-flex items-center gap-1.5 text-[0.9375rem] font-semibold text-white hover:underline"
           >
             Read the privacy policy
             <ArrowRightIcon class="size-4" />
@@ -57,10 +57,10 @@ export function PrivacySection() {
                 <span class={`grid size-10 place-items-center rounded-[12px] ${point.tone}`}>
                   <point.icon class="size-5" />
                 </span>
-                <h3 class="text-[19px] font-bold tracking-[-0.02em] text-white">
+                <h3 class="text-[1.1875rem] font-bold tracking-[-0.02em] text-white">
                   {point.title}
                 </h3>
-                <p class="text-[15px] leading-[1.45] text-white/70">{point.copy}</p>
+                <p class="text-[0.9375rem] leading-[1.45] text-white/70">{point.copy}</p>
               </li>
             )}
           </For>

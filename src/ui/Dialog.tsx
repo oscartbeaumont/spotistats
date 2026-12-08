@@ -75,7 +75,7 @@ export function DialogContent(props: {
           </div>
           <SdkDialogClose
             aria-label="Close"
-            class="-mr-2 -mt-2 inline-flex size-10 shrink-0 items-center justify-center rounded-control border-0 bg-transparent p-0 text-mute hover:bg-prev hover:text-ink"
+            class="touch-target -mr-2 -mt-2 inline-flex size-10 shrink-0 items-center justify-center rounded-control border-0 bg-transparent p-0 text-mute hover:bg-prev hover:text-ink"
           >
             <svg
               class="size-4"

@@ -34,10 +34,12 @@ const tones: Record<ButtonVariant, string> = {
     "border border-white/60 bg-transparent text-white hover:border-white",
 };
 
+/* `min-h` rather than a fixed height: a button has to grow with the
+   reader's text size instead of clipping its label. */
 const sizes: Record<ButtonSize, string> = {
-  sm: "h-9 gap-1.5 rounded-control px-3 text-small",
-  md: "h-11 gap-2 rounded-control px-4 text-body",
-  lg: "h-12 gap-2 rounded-control px-6 text-body",
+  sm: "min-h-9 gap-1.5 rounded-control px-3 text-small",
+  md: "min-h-11 gap-2 rounded-control px-4 text-body",
+  lg: "min-h-12 gap-2 rounded-control px-6 text-body",
 };
 
 function buttonClasses(variant: ButtonVariant, size: ButtonSize): string {

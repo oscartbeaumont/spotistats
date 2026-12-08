@@ -124,7 +124,7 @@ export function HourChart(props: {
         </For>
       </div>
 
-      <div class="mt-2 flex justify-between font-mono text-[11px] text-mute">
+      <div class="mt-2 flex justify-between font-mono text-[0.6875rem] text-mute">
         <For each={[0, 6, 12, 18, 23]}>
           {(hour) => <span>{hourLabel(hour)}</span>}
         </For>

@@ -40,7 +40,7 @@ export function MiniPlayer() {
           </Show>
           <span class="min-w-0 flex-1">
             <span class="block truncate text-small font-semibold">{info().title}</span>
-            <span class="block truncate text-[11px] text-white/70">
+            <span class="block truncate text-[0.6875rem] text-white/70">
               {info().artists.join(", ")}
             </span>
           </span>

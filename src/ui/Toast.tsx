@@ -19,7 +19,13 @@ const actionClass =
  */
 export function Toaster() {
   return (
-    <ToastRegion side="bottom" align="end" shortcut="alt+t">
+    <ToastRegion
+      side="bottom"
+      align="end"
+      shortcut="alt+t"
+      aria-label="Notifications"
+      aria-live="polite"
+    >
       {() => (
         <Toast>
           <div class="min-w-0 flex-1">
@@ -29,7 +35,7 @@ export function Toaster() {
           <ToastAction class={actionClass} />
           <ToastClose
             aria-label="Dismiss"
-            class="inline-flex size-8 shrink-0 items-center justify-center rounded-control text-mute hover:bg-prev hover:text-ink"
+            class="touch-target inline-flex size-8 shrink-0 items-center justify-center rounded-control text-mute hover:bg-prev hover:text-ink"
           >
             <svg
               class="size-4"

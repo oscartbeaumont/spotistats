@@ -36,7 +36,7 @@ export function TopArtistsList(props: {
                   <span class="truncate text-body font-normal text-ink">
                     {artist.name}
                   </span>
-                  <span class="font-mono text-[11px] text-mute">
+                  <span class="font-mono text-[0.6875rem] text-mute">
                     {artist.listens.toLocaleString()}
                   </span>
                 </div>

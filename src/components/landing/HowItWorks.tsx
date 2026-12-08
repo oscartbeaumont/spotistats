@@ -40,13 +40,13 @@ export function HowItWorks() {
           {(step) => (
             <li class="reveal border-t-2 border-ink pt-6">
               <div class="flex items-center justify-between gap-4">
-                <span class="font-mono text-[14px] text-cobalt">{step.number}</span>
+                <span class="font-mono text-[0.875rem] text-cobalt">{step.number}</span>
                 <step.icon class="size-[22px]" />
               </div>
-              <h3 class="mt-3 text-[26px] font-bold tracking-[-0.035em] text-ink">
+              <h3 class="mt-3 text-[1.625rem] font-bold tracking-[-0.035em] text-ink">
                 {step.title}
               </h3>
-              <p class="mt-2 text-[16px] leading-[1.5] text-mute">{step.copy}</p>
+              <p class="mt-2 text-[1rem] leading-[1.5] text-mute">{step.copy}</p>
             </li>
           )}
         </For>

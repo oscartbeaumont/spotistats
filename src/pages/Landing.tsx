@@ -16,6 +16,7 @@ import { PrivacySection } from "~/components/landing/PrivacySection";
 import { SampleOverview } from "~/components/landing/SampleOverview";
 import { ServicePills } from "~/components/landing/ServicePills";
 import { StartActions } from "~/components/landing/StartActions";
+import { SkipLink } from "~/components/SkipLink";
 
 const trust = [
   "Free and open source",
@@ -93,17 +94,18 @@ export default function LandingPage() {
 
   return (
     <div class="flex min-h-dvh flex-col bg-paper">
+      <SkipLink />
       <LandingNav />
 
       <Show
         when={sample()}
         fallback={
-          <main class="page-enter flex-1">
+          <main id="main-content" tabindex="-1" class="page-enter flex-1">
             <section class="mx-auto w-full max-w-[1440px] px-page pb-14 pt-8 md:pb-20 md:pt-14">
               <div class="grid items-center gap-12 lg:gap-14 xl:grid-cols-[minmax(0,1fr)_640px]">
                 <div class="min-w-0">
                   <p class="inline-flex items-center gap-2 rounded-pill border border-line bg-surface py-1.5 pl-1.5 pr-3 text-small text-ink">
-                    <span class="rounded-pill bg-butter px-2 py-0.5 text-[12px] font-bold">
+                    <span class="rounded-pill bg-butter px-2 py-0.5 text-[0.75rem] font-bold">
                       New
                     </span>
                     Weekly stats and a story for every month
@@ -113,7 +115,7 @@ export default function LandingPage() {
                     Your listening, kept and explained.
                   </h1>
 
-                  <p class="mt-6 max-w-[560px] text-[15px] leading-[1.5] text-ink/80 md:text-[20px]">
+                  <p class="mt-6 max-w-[560px] text-[0.9375rem] leading-[1.5] text-ink/80 md:text-[1.25rem]">
                     Streaming apps only remember your last few plays. Spotistats
                     keeps the whole story, then turns it into stats you'll
                     actually want to look at.

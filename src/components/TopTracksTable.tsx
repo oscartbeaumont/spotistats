@@ -40,7 +40,7 @@ export function TopTracksTable(props: {
           <For each={rows()}>
             {(track, index) => (
               <li class="flex items-center gap-3 border-t border-line px-pad py-2.5 transition-colors duration-[var(--dur-hover)] first:border-t-0 hover:bg-prev/50">
-                <span class="w-5 shrink-0 font-mono text-[11px] text-mute">
+                <span class="w-5 shrink-0 font-mono text-[0.6875rem] text-mute">
                   {String(index() + 1).padStart(2, "0")}
                 </span>
                 <CoverImage
@@ -56,7 +56,7 @@ export function TopTracksTable(props: {
                     {track.artistNames ?? "Unknown artist"}
                   </p>
                 </div>
-                <span class="shrink-0 font-mono text-[11px] text-mute">
+                <span class="shrink-0 font-mono text-[0.6875rem] text-mute">
                   {track.listens.toLocaleString()} plays
                 </span>
               </li>

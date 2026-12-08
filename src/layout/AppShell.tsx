@@ -16,6 +16,7 @@ import { nowPlaying, nowPlayingVisible } from "~/client/nowPlaying";
 import { loadProfileUsername, profileUsername } from "~/client/profile";
 import { useSession } from "~/client/session";
 import { MiniPlayer } from "~/components/MiniPlayer";
+import { SkipLink } from "~/components/SkipLink";
 import { UnseenJobs } from "~/components/UnseenJobs";
 import { unseenCount } from "~/client/unseen";
 import { Avatar } from "~/ui/Avatar";
@@ -275,7 +276,7 @@ function SearchButton() {
           description: "For now, use the tabs to move around.",
         })
       }
-      class="hidden h-10 w-72 items-center gap-2 rounded-control border border-line bg-surface px-3 text-left text-small text-mute transition-colors duration-[var(--dur-hover)] hover:border-mute/40 hover:text-ink lg:flex"
+      class="hidden min-h-10 w-72 items-center gap-2 rounded-control border border-line bg-surface px-3 py-2 text-left text-small text-mute transition-colors duration-[var(--dur-hover)] hover:border-mute/40 hover:text-ink lg:flex"
     >
       <SearchIcon />
       <span class="flex-1 truncate">Search, jump or run…</span>
@@ -362,16 +363,17 @@ export function AppShell(props: { children?: JSX.Element }) {
   const pageBottom = () =>
     !focused()
       ? miniPlayerVisible()
-        ? "pb-[calc(128px+env(safe-area-inset-bottom))]"
-        : "pb-[calc(64px+env(safe-area-inset-bottom))]"
+        ? "pb-[calc(128px+var(--safe-bottom))]"
+        : "pb-[calc(64px+var(--safe-bottom))]"
       : location.pathname.startsWith("/library")
         ? "pb-0"
         : "pb-8";
 
   return (
     <div class="flex min-h-dvh flex-col bg-paper">
-      <header class="app-chrome-desktop sticky top-0 z-40 hidden border-b border-line bg-paper/95 backdrop-blur-sm md:block">
-        <div class="mx-auto flex h-[72px] w-full max-w-[1440px] items-center gap-6 px-page">
+      <SkipLink />
+      <header class="app-chrome-desktop sticky top-0 z-40 hidden border-b border-line bg-paper/95 pt-[var(--safe-top)] backdrop-blur-sm md:block">
+        <div class="mx-auto flex min-h-[72px] w-full max-w-[1440px] items-center gap-6 px-page">
           <a href="/" aria-label="Spotistats home" class="no-underline shrink-0">
             <LogoLockup size={34} />
           </a>
@@ -391,7 +393,7 @@ export function AppShell(props: { children?: JSX.Element }) {
       </header>
 
       {/* The phone's top bar keeps only the wordmark and the avatar. */}
-      <header class="app-chrome-mobile sticky top-0 z-40 flex h-14 items-center justify-between border-b border-line bg-paper/95 px-page backdrop-blur-sm md:hidden">
+      <header class="app-chrome-mobile sticky top-0 z-40 flex min-h-14 items-center justify-between border-b border-line bg-paper/95 px-page pt-[var(--safe-top)] backdrop-blur-sm md:hidden">
         <a href="/" aria-label="Spotistats home" class="no-underline">
           <LogoLockup size={26} />
         </a>
@@ -410,19 +412,23 @@ export function AppShell(props: { children?: JSX.Element }) {
 
       <UnseenJobs />
 
-      <div class={`page-content flex-1 md:pb-0 ${pageBottom()}`}>
+      <div
+        id="main-content"
+        tabindex="-1"
+        class={`page-content flex-1 md:pb-0 ${pageBottom()}`}
+      >
         {props.children}
       </div>
 
       <Show when={!focused()}>
-        <div class="fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] z-40 md:hidden">
+        <div class="fixed inset-x-0 bottom-[calc(60px+var(--safe-bottom))] z-40 pl-[var(--safe-left)] pr-[var(--safe-right)] md:hidden">
           <MiniPlayer />
         </div>
       </Show>
 
       <nav
         aria-label="Main"
-        class={`app-tabbar fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-paper pb-[env(safe-area-inset-bottom)] md:hidden ${
+        class={`app-tabbar fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-paper pb-[var(--safe-bottom)] pl-[var(--safe-left)] pr-[var(--safe-right)] md:hidden ${
           focused() ? "hidden" : ""
         }`}
       >
@@ -435,7 +441,7 @@ export function AppShell(props: { children?: JSX.Element }) {
                 href={tab.href}
                 aria-current={active() ? "page" : undefined}
                 aria-label={badgeLabel(tab.section === "library" ? unseenCount() : 0)}
-                class={`no-underline relative flex min-h-[60px] flex-col items-center justify-center gap-1 text-[11px] leading-none transition-colors duration-[var(--dur-hover)] ${
+                class={`no-underline relative flex min-h-[60px] flex-col items-center justify-center gap-1 text-[0.6875rem] leading-none transition-colors duration-[var(--dur-hover)] ${
                   active() ? "text-ink" : "text-mute"
                 }`}
               >

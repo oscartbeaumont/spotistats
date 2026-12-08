@@ -79,7 +79,7 @@ function ArrowRight() {
 
 function ProfileAvatar(props: { name: string; src: string | null }) {
   return (
-    <span class="grid size-14 shrink-0 place-items-center overflow-hidden rounded-pill bg-lilac text-[18px] font-bold text-ink md:size-[72px] md:text-[22px]">
+    <span class="grid size-14 shrink-0 place-items-center overflow-hidden rounded-pill bg-lilac text-[1.125rem] font-bold text-ink md:size-[72px] md:text-[1.375rem]">
       <Show when={props.src} fallback={initialsFor(props.name)}>
         {(src) => <img src={src()} alt="" class="size-full object-cover" />}
       </Show>
@@ -179,14 +179,14 @@ export default function PublicProfilePage() {
                   src={profile().avatarUrl}
                 />
                 <div class="min-w-0">
-                  <h1 class="break-words text-[30px] font-bold leading-[1.02] tracking-[-0.035em] text-ink md:text-[40px]">
+                  <h1 class="break-words text-[1.875rem] font-bold leading-[1.02] tracking-[-0.035em] text-ink md:text-[2.5rem]">
                     {profile().displayName}
                   </h1>
                   <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span class="break-all text-small text-mute md:text-body">
                       @{profile().username}
                     </span>
-                    <span class="rounded-pill bg-prev px-2 py-0.5 text-[12px] font-medium leading-[1.4] text-ink">
+                    <span class="rounded-pill bg-prev px-2 py-0.5 text-[0.75rem] font-medium leading-[1.4] text-ink">
                       <span class="hidden md:inline">
                         {profilePeriodLabel(profile().period)}
                       </span>
@@ -307,7 +307,7 @@ export default function PublicProfilePage() {
                                     <span class="truncate text-body font-normal text-ink">
                                       {artist.name}
                                     </span>
-                                    <span class="shrink-0 font-mono text-[11px] text-mute">
+                                    <span class="shrink-0 font-mono text-[0.6875rem] text-mute">
                                       {artist.listens.toLocaleString()}
                                     </span>
                                   </div>
@@ -355,7 +355,7 @@ export default function PublicProfilePage() {
                           <For each={tracks()}>
                             {(track, index) => (
                               <li class="flex items-center gap-3 border-t border-line px-pad py-2.5 first:border-t-0">
-                                <span class="w-5 shrink-0 font-mono text-[11px] text-mute">
+                                <span class="w-5 shrink-0 font-mono text-[0.6875rem] text-mute">
                                   {String(index() + 1).padStart(2, "0")}
                                 </span>
                                 <span
@@ -383,7 +383,7 @@ export default function PublicProfilePage() {
 
             <section class="mt-gap rounded-tile bg-ink p-pad text-white md:flex md:items-center md:justify-between md:gap-8 md:px-6 md:py-5">
               <div>
-                <h2 class="text-[22px] font-bold leading-[1.1] tracking-[-0.03em] md:text-[26px]">
+                <h2 class="text-[1.375rem] font-bold leading-[1.1] tracking-[-0.03em] md:text-[1.625rem]">
                   Make your own on Spotistats
                 </h2>
                 <p class="mt-1.5 text-small text-white/70">

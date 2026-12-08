@@ -18,7 +18,7 @@ const sections = [
  */
 export function LandingNav() {
   return (
-    <header class="relative z-10">
+    <header class="relative z-10 pt-[var(--safe-top)]">
       <div class="mx-auto flex min-h-[72px] w-full max-w-[1440px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-page py-3 md:h-[72px] md:flex-nowrap md:py-0">
         <a href="/" aria-label="Spotistats home" class="no-underline shrink-0">
           <LogoLockup size={28} class="max-md:gap-2" />

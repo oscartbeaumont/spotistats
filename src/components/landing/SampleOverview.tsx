@@ -43,7 +43,11 @@ export function SampleOverview(props: { enabled: readonly ServiceId[] }) {
   };
 
   return (
-    <main class="mx-auto w-full max-w-[1440px] flex-1 px-page py-8 md:py-10">
+    <main
+      id="main-content"
+      tabindex="-1"
+      class="mx-auto w-full max-w-[1440px] flex-1 px-page py-8 md:py-10"
+    >
       <div
         role="status"
         class="flex flex-wrap items-center justify-between gap-3 rounded-tile bg-butter p-4 text-ink"
@@ -209,10 +213,10 @@ export function SampleOverview(props: { enabled: readonly ServiceId[] }) {
 
       <section class="mt-10 flex flex-col gap-5 rounded-tile bg-ink p-7 text-white md:flex-row md:items-center md:justify-between md:p-10">
         <div>
-          <h2 class="text-[26px] font-bold tracking-[-0.035em]">
+          <h2 class="text-[1.625rem] font-bold tracking-[-0.035em]">
             This could be your year.
           </h2>
-          <p class="mt-2 max-w-[52ch] text-[15px] text-white/70">
+          <p class="mt-2 max-w-[52ch] text-[0.9375rem] text-white/70">
             Connect a service and turn on history; the sample replaces itself
             with your own plays.
           </p>

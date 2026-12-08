@@ -15,7 +15,7 @@ const pillTones: Record<PillTone, string> = {
 export function Pill(props: { tone?: PillTone; children: JSX.Element }) {
   return (
     <span
-      class={`inline-flex shrink-0 items-center rounded-pill px-1.5 py-0.5 text-[11px] font-medium ${pillTones[props.tone ?? "quiet"]}`}
+      class={`inline-flex shrink-0 items-center rounded-pill px-1.5 py-0.5 text-[0.6875rem] font-medium ${pillTones[props.tone ?? "quiet"]}`}
     >
       {props.children}
     </span>

@@ -28,8 +28,8 @@ export function FinalCta(props: { enabled: readonly ServiceId[] }) {
               <li
                 class={`flex items-center justify-between gap-4 rounded-[16px] px-5 py-4 ${tile.tone}`}
               >
-                <span class="text-[15px] font-semibold">{tile.label}</span>
-                <span class="font-sans text-[30px] font-bold tracking-[-0.035em]">
+                <span class="text-[0.9375rem] font-semibold">{tile.label}</span>
+                <span class="font-sans text-[1.875rem] font-bold tracking-[-0.035em]">
                   {tile.value}
                 </span>
               </li>

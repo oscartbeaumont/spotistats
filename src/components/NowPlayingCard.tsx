@@ -107,7 +107,7 @@ export function NowPlayingCard(props: {
           </Show>
           Now playing
         </p>
-        <span class="rounded-pill border border-white/20 px-2 py-0.5 text-[11px] text-white/70">
+        <span class="rounded-pill border border-white/20 px-2 py-0.5 text-[0.6875rem] text-white/70">
           via {serviceLabel(props.service)}
         </span>
       </header>
@@ -130,12 +130,13 @@ export function NowPlayingCard(props: {
                 <CoverImage
                   src={src()}
                   alt=""
+                  priority
                   class="size-14 shrink-0 rounded-control object-cover"
                 />
               )}
             </Show>
             <div class="min-w-0 flex-1">
-              <p class="truncate text-[17px] font-bold tracking-[-0.02em]">
+              <p class="truncate text-[1.0625rem] font-bold tracking-[-0.02em]">
                 {props.title}
               </p>
               <p class="mt-0.5 truncate text-small text-white/70">
@@ -155,7 +156,7 @@ export function NowPlayingCard(props: {
         linear
         class="mt-3.5"
       />
-      <div class="mt-1.5 flex justify-between font-mono text-[11px] text-white/50">
+      <div class="mt-1.5 flex justify-between font-mono text-[0.6875rem] text-white/50">
         <span>{formatPlaybackTime(progress())}</span>
         <span>{formatPlaybackTime(duration())}</span>
       </div>

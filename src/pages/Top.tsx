@@ -517,7 +517,7 @@ export default function TopMusicPage() {
         </nav>
 
         <div class="flex w-full min-w-0 flex-col items-stretch gap-1 pb-1 min-[360px]:w-36 min-[360px]:shrink-0 min-[360px]:items-end sm:max-w-48 md:w-48">
-          <span class="hidden text-[11px] font-semibold leading-none tracking-[0.16em] text-mute md:block">
+          <span class="hidden text-[0.6875rem] font-semibold leading-none tracking-[0.16em] text-mute md:block">
             SOURCE
           </span>
           <Select

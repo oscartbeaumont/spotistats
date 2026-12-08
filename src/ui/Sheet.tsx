@@ -43,7 +43,7 @@ export function Sheet(props: {
           </div>
           <DrawerClose
             aria-label="Close"
-            class="-mr-2 -mt-2 inline-flex size-10 shrink-0 items-center justify-center rounded-control border-0 bg-transparent p-0 text-mute hover:bg-prev hover:text-ink"
+            class="touch-target -mr-2 -mt-2 inline-flex size-10 shrink-0 items-center justify-center rounded-control border-0 bg-transparent p-0 text-mute hover:bg-prev hover:text-ink"
           >
             <svg
               class="size-4"
@@ -59,7 +59,7 @@ export function Sheet(props: {
             </svg>
           </DrawerClose>
         </div>
-        <div class="mt-4 pb-[env(safe-area-inset-bottom)]">{props.children}</div>
+        <div class="mt-4 pb-[var(--safe-bottom)]">{props.children}</div>
       </DrawerContent>
     </Drawer>
   );

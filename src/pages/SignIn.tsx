@@ -225,7 +225,7 @@ export default function SignInPage() {
                       <Show when={service === lastUsed()}>
                         <span
                           class={
-                            "rounded-pill px-2 py-0.5 text-[11px] font-medium " +
+                            "rounded-pill px-2 py-0.5 text-[0.6875rem] font-medium " +
                             (primary()
                               ? "bg-white/15 text-white/80"
                               : "bg-prev text-mute")

@@ -12,7 +12,7 @@ import { ServiceIcon } from "~/ui/ServiceIcon";
 function Status(props: { enabled: boolean }) {
   return (
     <span
-      class={`ml-auto inline-flex shrink-0 items-center rounded-pill px-1.5 py-0.5 text-[11px] font-medium ${
+      class={`ml-auto inline-flex shrink-0 items-center rounded-pill px-1.5 py-0.5 text-[0.6875rem] font-medium ${
         props.enabled ? "bg-up-bg text-up" : "bg-prev text-mute"
       }`}
     >
@@ -32,7 +32,7 @@ function Pill(props: { id: ServiceId; enabled: boolean }) {
         tone={props.enabled ? "solid" : "quiet"}
       />
       <span class="min-w-0 flex-1">
-        <span class="block text-[14px] font-semibold md:inline">{name()}</span>
+        <span class="block text-[0.875rem] font-semibold md:inline">{name()}</span>
         <span class="block text-small text-mute md:hidden">{description()}</span>
       </span>
       <Status enabled={props.enabled} />
@@ -83,12 +83,12 @@ export function ServicePills(props: { enabled: readonly ServiceId[] }) {
             <div>
               <h2
                 id="landing-services"
-                class="text-[17px] font-bold tracking-[-0.02em] text-ink"
+                class="text-[1.0625rem] font-bold tracking-[-0.02em] text-ink"
               >
                 <span class="md:hidden">Works with what you already use</span>
                 <span class="hidden md:inline">Bring the services you listen on</span>
               </h2>
-              <p class="mt-1 hidden text-[14px] text-mute md:block">
+              <p class="mt-1 hidden text-[0.875rem] text-mute md:block">
                 {servicesSummary(props.enabled)}
               </p>
             </div>

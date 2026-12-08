@@ -54,14 +54,14 @@ export function LegalLayout(props: {
     <main class="page-enter mx-auto w-full max-w-[1440px] px-page pb-16 pt-4 md:pb-24 md:pt-8">
       <div class="md:grid md:grid-cols-[200px_minmax(0,1fr)] md:gap-12 xl:gap-24">
         <nav aria-label="Contents" class="hidden md:block">
-          <p class="font-mono text-[11px] uppercase tracking-[0.14em] text-mute">
+          <p class="font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-mute">
             Contents
           </p>
           <Contents sections={props.sections} class="mt-3" />
         </nav>
 
         <article class="min-w-0 max-w-[760px]">
-          <p class="font-mono text-[11px] uppercase tracking-[0.14em] text-mute">
+          <p class="font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-mute">
             Last updated {props.updated}
             <Show when={props.draft}>
               {" · "}
@@ -98,7 +98,7 @@ export function LegalLayout(props: {
                 <section class="border-t border-line py-7 md:py-8">
                   <h2
                     id={section.id}
-                    class="scroll-mt-24 text-[21px] font-semibold leading-tight tracking-[-0.02em] text-ink md:text-[27px]"
+                    class="scroll-mt-24 text-[1.3125rem] font-semibold leading-tight tracking-[-0.02em] text-ink md:text-[1.6875rem]"
                   >
                     {section.title}
                   </h2>

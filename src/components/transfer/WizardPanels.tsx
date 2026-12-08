@@ -741,7 +741,7 @@ export function SelectionRail(props: {
         </div>
         <div class="flex items-baseline justify-between gap-3 border-t border-line pt-2">
           <dt class="font-medium text-ink">Total</dt>
-          <dd class="text-tile-value text-[22px] text-ink">
+          <dd class="text-tile-value text-[1.375rem] text-ink">
             {props.counts.tracks.toLocaleString("en-GB")}{" "}
             <span class="text-small font-normal text-mute">tracks</span>
           </dd>

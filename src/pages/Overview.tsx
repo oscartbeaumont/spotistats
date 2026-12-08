@@ -633,7 +633,7 @@ export default function OverviewPage() {
             onTo={setCustomTo}
           />
         </Sheet>
-        <span class="font-mono text-[11px] text-mute">
+        <span class="font-mono text-[0.6875rem] text-mute">
           {formatDayShort(customFrom())} – {formatDayShort(customTo())}
         </span>
       </div>

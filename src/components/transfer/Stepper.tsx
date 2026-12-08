@@ -57,7 +57,7 @@ export function Stepper(props: {
                 <>
                   <span
                     aria-hidden="true"
-                    class={`grid size-6 shrink-0 place-items-center rounded-pill border text-[12px] font-medium ${circles[step.state]}`}
+                    class={`grid size-6 shrink-0 place-items-center rounded-pill border text-[0.75rem] font-medium ${circles[step.state]}`}
                   >
                     <Show when={step.state === "done"} fallback={index() + 1}>
                       <CheckIcon class="size-3.5" />

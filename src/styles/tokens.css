@@ -56,14 +56,23 @@
 }
 
 :root {
-  --space-gap: 16px;
-  --space-pad: 20px;
-  --space-page: 32px;
+  /* Safe-area insets, resolved once. Every edge-anchored bar consumes these,
+     so they keep working when iOS reports a zero inset (no notch, landscape,
+     or the standalone regression in WebKit 301994). */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+
+  /* Page rhythm is in `rem` so it grows with the reader's text size. */
+  --space-gap: 1rem;
+  --space-pad: 1.25rem;
+  --space-page: 2rem;
 }
 
-@media (max-width: 767px) {
+@media (width < 48rem) {
   :root {
-    --space-page: 16px;
+    --space-page: 1rem;
   }
 }
 
@@ -99,15 +108,17 @@
   --spacing-pad: var(--space-pad);
   --spacing-page: var(--space-page);
 
-  /* Body sizes. The display sizes need a mobile/desktop switch, so they are
+  /* Body sizes. `rem` rather than `px`: the browser's text-size setting and
+     the `text-scale` meta in Document.tsx move the root, and every size here
+     follows. The display sizes need a mobile/desktop switch, so they are
      utilities below rather than plain theme values. */
-  --text-body: 15px;
+  --text-body: 0.9375rem;
   --text-body--line-height: 1.45;
-  --text-small: 13px;
+  --text-small: 0.8125rem;
   --text-small--line-height: 1.45;
-  --text-mono-data: 12px;
+  --text-mono-data: 0.75rem;
   --text-mono-data--line-height: 1.4;
-  --text-card-title: 15px;
+  --text-card-title: 0.9375rem;
   --text-card-title--line-height: 1.3;
 
   /* Motion tokens, shared with src/lib/motion.ts. */

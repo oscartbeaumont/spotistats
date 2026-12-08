@@ -576,7 +576,7 @@ export default function TransferNewPage() {
         </Show>
       </div>
 
-      <div class="sticky bottom-0 z-20 mt-8 border-t border-line bg-paper/95 backdrop-blur-sm">
+      <div class="sticky bottom-0 z-20 mt-8 border-t border-line bg-paper/95 pb-[var(--safe-bottom)] backdrop-blur-sm">
         <div class="mx-auto flex w-full max-w-[1440px] items-center justify-between gap-4 px-page py-3">
           <div class="flex min-w-0 items-center gap-4">
             <Button

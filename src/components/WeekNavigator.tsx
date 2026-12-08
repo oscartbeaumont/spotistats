@@ -11,7 +11,7 @@ export function WeekNavigator(props: {
   onNewer?: (() => void) | undefined;
   class?: string;
 }) {
-  const button = "inline-flex size-8 items-center justify-center rounded-control border border-line bg-surface text-ink transition-colors duration-[var(--dur-hover)] hover:bg-prev disabled:cursor-not-allowed disabled:opacity-40";
+  const button = "touch-target inline-flex size-8 items-center justify-center rounded-control border border-line bg-surface text-ink transition-colors duration-[var(--dur-hover)] hover:bg-prev disabled:cursor-not-allowed disabled:opacity-40";
 
   return (
     <div class={`flex items-center gap-2 ${props.class ?? ""}`}>
@@ -26,7 +26,7 @@ export function WeekNavigator(props: {
           <path d="m15 18-6-6 6-6" />
         </svg>
       </button>
-      <span class="min-w-[10.5rem] text-center font-mono text-[11px] text-mute">
+      <span class="min-w-[10.5rem] text-center font-mono text-[0.6875rem] text-mute">
         {props.label}
         <Show when={props.isPartial}>
           <span class="text-mute"> · so far</span>

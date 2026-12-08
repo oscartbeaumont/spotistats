@@ -250,13 +250,13 @@ html[data-page-enter] .page-enter > * {
   view-transition-name: page;
 }
 
-@media (min-width: 768px) {
+@media (width >= 48rem) {
   .nav-pill-desktop {
     view-transition-name: nav-pill;
   }
 }
 
-@media (max-width: 767px) {
+@media (width < 48rem) {
   .nav-pill-mobile {
     view-transition-name: nav-pill;
   }

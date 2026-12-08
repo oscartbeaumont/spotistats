@@ -52,8 +52,11 @@
     font-weight: 400;
   }
 
+  /* `min-height` rather than `height`: at 200% text the line box is taller
+     than 44px, and a fixed height would clip the value. */
   [data-slot="input"] {
-    height: 44px;
+    min-height: 44px;
+    padding-block: 0;
     padding-inline: 14px;
     font-size: var(--text-body);
   }
@@ -68,7 +71,7 @@
   }
 
   [data-slot="select-trigger"] {
-    height: 44px;
+    min-height: 44px;
     padding-inline: 14px;
     font-size: var(--text-body);
   }
@@ -92,7 +95,8 @@
   }
 
   [data-slot="segmented-control-item"] {
-    height: 32px;
+    min-height: 32px;
+    padding-block: 4px;
     padding-inline: 14px;
     border: 0;
     border-radius: var(--radius-control);
@@ -163,9 +167,9 @@
     );
   }
 
-  @media (max-width: 767px) {
+  @media (width < 48rem) {
     [data-slot="segmented-control-item"] {
-      height: 40px;
+      min-height: 40px;
       padding-inline: 12px;
       font-size: var(--text-small);
     }
@@ -356,7 +360,7 @@
 
   [data-slot="alert-dialog-title"],
   [data-slot="dialog-title"] {
-    font-size: 24px;
+    font-size: 1.5rem;
     font-weight: 700;
     line-height: 1.15;
     letter-spacing: -0.02em;
@@ -375,14 +379,17 @@
 
   [data-slot="toast-region"] {
     margin: 16px;
-    margin-bottom: calc(60px + env(safe-area-inset-bottom) + 12px);
+    margin-bottom: calc(60px + var(--safe-bottom) + 12px);
+    /* Landscape notches sit on the inline edges; keep the toast clear. */
+    margin-left: max(16px, var(--safe-left));
+    margin-right: max(16px, var(--safe-right));
   }
 
   /* The mini player sits above the tab bar, so a toast clears both. The
      overview batch puts the marker on the strip when it is mounted. */
-  @media (max-width: 767px) {
+  @media (width < 48rem) {
     body:has([data-mini-player]) [data-slot="toast-region"] {
-      margin-bottom: calc(60px + env(safe-area-inset-bottom) + 12px + 64px);
+      margin-bottom: calc(60px + var(--safe-bottom) + 12px + 64px);
     }
   }
 
@@ -411,11 +418,11 @@
 
   /* Desktop toasts arrive under the 72px top bar, aligned with the page's
      right margin, and slide down rather than up. */
-  @media (min-width: 768px) {
+  @media (width >= 48rem) {
     /* The side qualifier matches ui-sdk's own rule's specificity, so this
        one wins on order rather than losing inset-inline-end: 0. */
     [data-slot="toast-region"][data-side="bottom"] {
-      top: calc(72px + 12px);
+      top: calc(72px + var(--safe-top) + 12px);
       bottom: auto;
       right: var(--space-page);
       margin: 0;
@@ -446,12 +453,34 @@ html {
   scrollbar-gutter: stable;
 }
 
+/* Only the app shell has chrome that can cover a focused control. Keep an
+   anchor, or a control focused by Tab, clear of the sticky top bar and the
+   fixed phone tab bar (WCAG 2.4.11). Public pages and the landing have no
+   sticky chrome, so their anchor jumps stay in place. */
+html:has(.app-chrome-mobile) {
+  scroll-padding-top: calc(3.5rem + var(--safe-top));
+  scroll-padding-bottom: calc(60px + var(--safe-bottom) + 8px);
+}
+
+@media (width >= 48rem) {
+  html:has(.app-chrome-desktop) {
+    scroll-padding-top: calc(72px + var(--safe-top));
+    scroll-padding-bottom: 1rem;
+  }
+}
+
 body {
   margin: 0;
   padding: 0;
   font-family: var(--font-sans);
   min-height: 100dvh;
   overflow-x: clip;
+  /* iOS must not inflate text on its own beyond the reader's setting. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* Match the fallback's x-height to Schibsted Grotesk while it loads, so the
+     swap does not reflow the page (CLS). */
+  font-size-adjust: from-font;
   /* The root clips horizontal overflow, so a word wider than the column must
      break rather than lose letters. `break-word` only breaks a word that
      cannot fit on a line, and leaves intrinsic sizing alone; `anywhere`
@@ -475,7 +504,7 @@ body {
   gap: var(--space-gap);
 }
 
-@media (min-width: 1200px) {
+@media (width >= 75rem) {
   .tile-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -521,9 +550,74 @@ body {
   background: transparent;
 }
 
+/* Headings are short enough to balance; body copy only needs orphan
+   control. Neither is applied to `*`, which would cost layout on every box. */
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p,
+li,
+figcaption,
+blockquote,
+dd {
+  text-wrap: pretty;
+}
+
+/* A tap on a control is a tap, not a double-tap zoom gesture. Pinch zoom
+   stays available because `manipulation` only removes the double-tap. */
+button,
+a,
+label,
+summary,
+[role="button"],
+[role="tab"] {
+  touch-action: manipulation;
+}
+
 button,
 a {
   cursor: pointer;
+}
+
+/* The first tab stop on every shell: off-screen until focused, then a real
+   control above the chrome. */
+.skip-link {
+  position: fixed;
+  inset-block-start: calc(0.5rem + var(--safe-top));
+  inset-inline-start: calc(0.5rem + var(--safe-left));
+  z-index: 60;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: var(--text-small);
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: 0 18px 40px rgb(18 18 18 / 0.18);
+  transform: translateY(calc(-100% - 1rem));
+  transition: transform var(--dur-hover) var(--ease-out);
+}
+
+.skip-link:focus-visible {
+  transform: none;
+}
+
+/* The skip target is a container, not a control, so it must not draw the
+   focus ring once focus lands there. */
+#main-content:focus {
+  outline: none;
+}
+
+/* WCAG 2.5.5: a fingertip needs 44px even where the drawn icon is smaller. */
+@media (pointer: coarse) {
+  .touch-target {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 /* DESIGN.md → focus: 2px cobalt ring with a 2px offset, never removed. */
@@ -549,7 +643,7 @@ html:has(.story-root) {
   height: 100dvh;
 }
 
-@media (min-width: 768px) {
+@media (width >= 48rem) {
   .story-frame {
     width: 390px;
     height: min(693px, calc(100dvh - 128px));
@@ -584,7 +678,7 @@ html:has(.story-root) {
 /* Labels are mono and quiet; the number is the slide's voice. */
 .story-label {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 400;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -606,7 +700,7 @@ html:has(.story-root) {
 }
 
 .story-unit--quiet {
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 500;
   line-height: 1.35;
   letter-spacing: 0;
@@ -626,7 +720,7 @@ html:has(.story-root) {
 
 .story-wordmark {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 0.625rem;
   letter-spacing: 0.02em;
   opacity: 0.5;
 }

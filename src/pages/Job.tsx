@@ -823,7 +823,7 @@ function ProgressView(props: {
 
           <div class="mt-5 flex items-end justify-between gap-4">
             <div class="min-w-0">
-              <p class="text-[28px] font-bold leading-tight tracking-[-0.03em] text-ink md:text-[34px]">
+              <p class="text-[1.75rem] font-bold leading-tight tracking-[-0.03em] text-ink md:text-[2.125rem]">
                 {progressHeadline(props.snapshot)}
               </p>
               <p class="mt-1 text-small text-mute">{progressDetail(props.snapshot, props.target)}</p>
@@ -987,8 +987,8 @@ function Counter(props: {
 
   return (
     <div class={`rounded-control px-3 py-2 ${look}`}>
-      <p class="text-[11px] leading-tight">{props.label}</p>
-      <p class="font-mono text-[20px] font-bold leading-tight">
+      <p class="text-[0.6875rem] leading-tight">{props.label}</p>
+      <p class="font-mono text-[1.25rem] font-bold leading-tight">
         {props.value === null
           ? "—"
           : Math.round(display()).toLocaleString("en-GB")}
@@ -1215,7 +1215,7 @@ function ReviewView(props: {
         </aside>
       </div>
 
-      <div class="sticky bottom-0 z-20 mt-6 border-t border-line bg-paper/95 backdrop-blur-sm">
+      <div class="sticky bottom-0 z-20 mt-6 border-t border-line bg-paper/95 pb-[var(--safe-bottom)] backdrop-blur-sm">
         <div class="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-3 px-page py-3">
           <div class="min-w-0">
             <p class="text-body font-semibold text-ink">

@@ -108,10 +108,10 @@ export function PublicCardPreview(props: {
             <div class="mt-3 grid grid-cols-3 gap-1.5">
               {values().map((value) => (
                 <div class={`min-w-0 rounded-[6px] p-2 ${value.tone}`}>
-                  <p class="truncate text-[10px] leading-tight opacity-90">
+                  <p class="truncate text-[0.625rem] leading-tight opacity-90">
                     {periodLabels[props.profile?.period ?? "30d"]}
                   </p>
-                  <p class="mt-1 truncate font-sans text-[19px] font-bold leading-none">
+                  <p class="mt-1 truncate font-sans text-[1.1875rem] font-bold leading-none">
                     {value.value}
                   </p>
                 </div>

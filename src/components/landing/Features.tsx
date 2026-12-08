@@ -48,11 +48,11 @@ function FeatureCard(props: {
 
   const text = (
     <div>
-      <h3 class="text-[26px] font-bold leading-[1.08] tracking-[-0.035em]">
+      <h3 class="text-[1.625rem] font-bold leading-[1.08] tracking-[-0.035em]">
         {props.title}
       </h3>
       <p
-        class={`mt-2 max-w-[46ch] text-[15px] leading-[1.45] ${
+        class={`mt-2 max-w-[46ch] text-[0.9375rem] leading-[1.45] ${
           props.tone === "ink" ? "text-white/70" : "text-ink/70"
         }`}
       >
@@ -118,12 +118,12 @@ function TopMusicCard() {
         <For each={topTracks}>
           {(track) => (
             <li class="flex items-center gap-2.5">
-              <span class="w-3.5 text-[16px] font-bold">{track.rank}</span>
+              <span class="w-3.5 text-[1rem] font-bold">{track.rank}</span>
               <span
                 aria-hidden="true"
                 class={`size-8 shrink-0 rounded-[6px] bg-linear-to-br ${track.gradient}`}
               />
-              <span class="truncate text-[15px] font-semibold">{track.name}</span>
+              <span class="truncate text-[0.9375rem] font-semibold">{track.name}</span>
             </li>
           )}
         </For>
@@ -170,7 +170,7 @@ function LibraryCard() {
               >
                 <CheckIcon class="size-3.5" />
               </span>
-              <span class="min-w-0 flex-1 truncate text-[15px] font-semibold">
+              <span class="min-w-0 flex-1 truncate text-[0.9375rem] font-semibold">
                 {row.name}
               </span>
               <span class="shrink-0 text-small text-mute">{row.tracks}</span>
@@ -217,7 +217,7 @@ export function Features() {
             Everything your streaming app forgets, on one page.
           </h2>
         </div>
-        <p class="max-w-[380px] text-[17px] leading-[1.5] text-mute">
+        <p class="max-w-[380px] text-[1.0625rem] leading-[1.5] text-mute">
           Stats that compare, explain and keep going for as long as you listen.
           Not just one recap a year.
         </p>

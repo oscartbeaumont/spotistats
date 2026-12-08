@@ -28,20 +28,37 @@ export default function Document(props: { children?: JSX.Element }) {
     <html lang="en" data-page-enter>
       <head>
         <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        {/* `viewport-fit=cover` is what makes the `env(safe-area-inset-*)`
+            values in the layout non-zero; without it the phone's tab bar and
+            toast sit under the home indicator. */}
+        <meta
+          name="viewport"
+          content="width=device-width, initial-scale=1, viewport-fit=cover"
+        />
+        {/* Opt into the OS text-size setting where the browser supports it.
+            Every type size is in `rem`, so the whole layout follows. */}
+        <meta name="text-scale" content="scale" />
         <meta name="theme-color" content="#F4F1EA" />
         <meta name="color-scheme" content="light" />
         <meta name="application-name" content="Spotistats" />
         <meta name="apple-mobile-web-app-title" content="Spotistats" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="mobile-web-app-capable" content="yes" />
+        {/* The app draws to the edges, so it keeps the inset-aware `default`
+            status bar rather than `black-translucent`: WebKit has regressed
+            the translucent top inset in several iOS 26 releases, and an
+            opaque bar is the layout that stays correct either way. */}
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        {/* Stats are full of long numbers; iOS must not turn them into phone
+            links on a long press. */}
+        <meta name="format-detection" content="telephone=no" />
         <meta
           name="google-site-verification"
           content="MTlWOXe7tGo0JJtX_8kPy0dSA6OOP8UasZF2X-L1Y-M"
         />
         <link rel="icon" href="/favicon.ico" sizes="48x48" />
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+        <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
         <link rel="manifest" href="/manifest.webmanifest" />
         {/* The two weights every page renders with, so the first paint is not
             a swap from the fallback. */}

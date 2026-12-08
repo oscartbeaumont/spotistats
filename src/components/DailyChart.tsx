@@ -117,7 +117,7 @@ export function DailyChart(props: {
           label={`${values().length} bars of listens, this period against the previous one`}
           class="mt-6"
         />
-        <div class="mt-2 flex justify-between font-mono text-[11px] text-mute">
+        <div class="mt-2 flex justify-between font-mono text-[0.6875rem] text-mute">
           <span>{label(0)}</span>
           <span class="hidden sm:inline">{label(Math.floor(last() / 4))}</span>
           <span>{label(middle())}</span>

@@ -264,7 +264,7 @@ export function ShareMenu(props: ShareMenuProps) {
               <button
                 type="button"
                 aria-label="Close"
-                class="-mr-2 inline-flex size-8 items-center justify-center rounded-control text-mute hover:bg-prev hover:text-ink"
+                class="touch-target -mr-2 inline-flex size-8 items-center justify-center rounded-control text-mute hover:bg-prev hover:text-ink"
                 onClick={() => menu.close()}
               >
                 <svg
@@ -281,7 +281,7 @@ export function ShareMenu(props: ShareMenuProps) {
                 </svg>
               </button>
             </div>
-            <p class="mt-3 truncate rounded-control bg-prev px-3 py-2 font-mono text-[12px] text-mute">
+            <p class="mt-3 truncate rounded-control bg-prev px-3 py-2 font-mono text-[0.75rem] text-mute">
               {shareDisplayUrl(props.url)}
             </p>
           </div>
@@ -292,7 +292,7 @@ export function ShareMenu(props: ShareMenuProps) {
                 <CopyIcon />
               </MenuItemIcon>
               <span class="flex-1">Copy link</span>
-              <span class="font-mono text-[11px] text-mute">⌘C</span>
+              <span class="font-mono text-[0.6875rem] text-mute">⌘C</span>
             </MenuItem>
 
             <For each={shareTargets}>
@@ -324,7 +324,7 @@ export function ShareMenu(props: ShareMenuProps) {
                   <DownloadIcon />
                 </MenuItemIcon>
                 <span class="flex-1">Download image</span>
-                <span class="font-mono text-[11px] text-mute">PNG</span>
+                <span class="font-mono text-[0.6875rem] text-mute">PNG</span>
               </MenuItem>
             </Show>
           </div>
