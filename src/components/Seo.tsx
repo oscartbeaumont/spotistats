@@ -1,31 +1,44 @@
 import { Link, Meta, Title } from "@solidjs/meta";
+import { Show } from "solid-js";
 
 import {
   canonicalUrl,
   jsonLdFor,
-  siteDescription,
   siteImage,
   siteImageAlt,
   siteName,
+  type Breadcrumb,
+  type ProfileStructuredData,
 } from "~/lib/seo";
 
 /**
- * Site-wide SEO tags. Every route gets a title, description, canonical URL,
- * Open Graph and Twitter card. Only the public sign-in pages are indexable;
- * authenticated routes are canonicalised to the home page and marked noindex.
+ * Site-wide SEO tags.
+ *
+ * Every route gets a unique title, description, canonical URL, Open Graph and
+ * Twitter card. Public pages are indexable and carry the structured-data
+ * graph; authenticated routes are canonicalised to the home page, marked
+ * noindex and emit no JSON-LD.
+ *
+ * The `description`, `breadcrumbs` and `profile` props come from the page's
+ * own metadata, so the tags and the visible page cannot drift apart.
  */
 export function Seo(props: {
   title: string;
+  /** Where the canonical tag points, relative to the site origin. */
   path: string;
+  description: string;
   publicPage: boolean;
-  description?: string;
   /** The share image; a profile publishes its own versioned card. */
   image?: string;
   imageAlt?: string;
-  /** Emit the FAQ structured data. Only the sign-in screen has the FAQ copy. */
+  /** Emit FAQPage structured data. Requires a visible FAQ on the page. */
   faq?: boolean;
+  /** The trail shown in the page's header and emitted as BreadcrumbList. */
+  breadcrumbs?: readonly Breadcrumb[];
+  /** A public profile's facts, for the ProfilePage node. */
+  profile?: ProfileStructuredData;
 }) {
-  const description = () => props.description ?? siteDescription;
+  const description = () => props.description;
   const image = () => props.image ?? siteImage;
   const imageAlt = () => props.imageAlt ?? siteImageAlt;
   const canonical = () => canonicalUrl(props.path);
@@ -35,6 +48,17 @@ export function Seo(props: {
       ? "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
       : "noindex, nofollow";
 
+  const structuredData = () =>
+    props.publicPage
+      ? JSON.stringify(
+          jsonLdFor({
+            faq: props.faq,
+            breadcrumbs: props.breadcrumbs,
+            profile: props.profile,
+          }),
+        )
+      : null;
+
   return (
     <>
       <Title>{props.title}</Title>
@@ -42,8 +66,17 @@ export function Seo(props: {
       <Meta name="author" content="Oscar Beaumont" />
       <Meta name="robots" content={robots()} />
       <Link rel="canonical" href={canonical()} />
+      {/* The app is English-only; the pair tells crawlers there is no other
+          translation to look for and gives the default an explicit URL. */}
+      <Link key="hreflang-en" rel="alternate" hreflang="en" href={canonical()} />
+      <Link
+        key="hreflang-x-default"
+        rel="alternate"
+        hreflang="x-default"
+        href={canonical()}
+      />
 
-      <Meta property="og:type" content="website" />
+      <Meta property="og:type" content={props.profile === undefined ? "website" : "profile"} />
       <Meta property="og:site_name" content={siteName} />
       <Meta property="og:title" content={props.title} />
       <Meta property="og:description" content={description()} />
@@ -61,10 +94,11 @@ export function Seo(props: {
       <Meta name="twitter:image" content={image()} />
       <Meta name="twitter:image:alt" content={imageAlt()} />
 
-      <script
-        type="application/ld+json"
-        innerHTML={JSON.stringify(jsonLdFor(props.faq ?? props.publicPage))}
-      />
+      <Show when={structuredData()}>
+        {(data) => (
+          <script type="application/ld+json" innerHTML={data()} />
+        )}
+      </Show>
     </>
   );
 }

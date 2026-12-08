@@ -97,7 +97,7 @@ describe("profileDescription", () => {
 describe("profileSeo", () => {
   it("builds the title, versioned card and canonical URL", () => {
     expect(profileSeo(view())).toMatchObject({
-      title: "Dana Lopez on Spotistats",
+      title: "Dana Lopez (@danalopez) — Spotistats listening stats",
       description: "83.9 hours, 1,734 plays and top artists, updated live.",
       image: expect.stringMatching(/\/@danalopez\/og\.png\?v=abc\.def$/),
       canonical: "https://spotistats.otbeaumont.me/@danalopez",

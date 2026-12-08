@@ -2,6 +2,8 @@ import jetBrainsMonoMedium from "./fonts/JetBrainsMono-Medium.ttf?inline";
 import schibstedGroteskBold from "./fonts/SchibstedGrotesk-Bold.ttf?inline";
 import schibstedGroteskRegular from "./fonts/SchibstedGrotesk-Regular.ttf?inline";
 
+import { decodeBase64 } from "../base64";
+
 /**
  * The fonts the share cards draw with, bundled as TTF.
  *
@@ -28,7 +30,7 @@ const decode = (dataUrl: string): ArrayBuffer => {
   const comma = dataUrl.indexOf(",");
   const payload = comma < 0 ? "" : dataUrl.slice(comma + 1);
 
-  return Uint8Array.fromBase64(payload).buffer;
+  return decodeBase64(payload).buffer;
 };
 
 /** Schibsted Grotesk is the card's sans; JetBrains Mono labels the lists. */

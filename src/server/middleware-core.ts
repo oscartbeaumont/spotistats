@@ -128,6 +128,12 @@ export interface MiddlewareRoutes {
    * matched there.
    */
   devSession?(request: Request): Promise<Response | null>;
+  /**
+   * `GET /sitemap.xml`: the public pages plus every published profile.
+   * Optional so a worker or test without the profile lookup still serves
+   * every page.
+   */
+  handleSitemap?(request: Request): Promise<Response | null>;
   /** The canonical origin: OAuth redirects and the CSRF check both use it. */
   publicOrigin: string;
   /** Development accepts any localhost port, because worktrees can collide. */
@@ -432,6 +438,13 @@ export function createMiddleware(
 
       return withSecurityHeaders(held);
     }
+
+    // The sitemap is generated rather than a static file so a published
+    // profile is discoverable without a deploy. It sits after the maintenance
+    // switch, which already lets `/sitemap.xml` through during a cutover.
+    const sitemap = routes.handleSitemap ? await routes.handleSitemap(request) : null;
+
+    if (sitemap !== null) return withSecurityHeaders(sitemap);
 
     if (pathname === announcementPath) {
       const response = announcementResponse(options.announcement?.());

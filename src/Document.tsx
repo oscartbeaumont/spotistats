@@ -60,11 +60,29 @@ export default function Document(props: { children?: JSX.Element }) {
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
         <link rel="manifest" href="/manifest.webmanifest" />
-        {/* The two weights every page renders with, so the first paint is not
-            a swap from the fallback. */}
+        {/* The machine-readable product summary. Answer engines and agents
+            look for this next to robots.txt; see public/llms.txt. */}
+        <link
+          rel="alternate"
+          type="text/plain"
+          href="/llms.txt"
+          title="llms.txt"
+        />
+        {/* Album art comes from this CDN on every signed-in page. Warming the
+            connection keeps the first cover off the critical path. */}
+        <link rel="preconnect" href="https://i.scdn.co" />
+        {/* The weights every page renders with, so the first paint is not a
+            swap from the fallback. */}
         <link
           rel="preload"
           href="/fonts/schibsted-grotesk-latin-400.woff2"
+          as="font"
+          type="font/woff2"
+          crossorigin=""
+        />
+        <link
+          rel="preload"
+          href="/fonts/schibsted-grotesk-latin-600.woff2"
           as="font"
           type="font/woff2"
           crossorigin=""

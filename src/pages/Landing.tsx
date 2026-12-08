@@ -5,6 +5,7 @@ import type { ServiceId } from "~/api";
 import { api } from "~/client/api";
 import { enabledServices } from "~/lib/landing";
 
+import { Faq } from "~/components/landing/Faq";
 import { Features } from "~/components/landing/Features";
 import { FinalCta } from "~/components/landing/FinalCta";
 import { HeroMosaic } from "~/components/landing/HeroMosaic";
@@ -143,6 +144,7 @@ export default function LandingPage() {
             <Features />
             <HowItWorks />
             <PrivacySection />
+            <Faq />
             <FinalCta enabled={enabled()} />
           </main>
         }

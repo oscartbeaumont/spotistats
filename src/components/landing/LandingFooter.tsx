@@ -24,6 +24,12 @@ export function LandingFooter() {
           <a href="/security" class="link-slide hover:text-ink">
             Security
           </a>
+          <a href="/terms" class="link-slide hover:text-ink">
+            Terms
+          </a>
+          <a href="/#faq" class="link-slide hover:text-ink">
+            FAQ
+          </a>
           <a
             href="https://github.com/oscartbeaumont/spotistats"
             rel="external"

@@ -1,5 +1,7 @@
 import { Effect, Schema } from "effect";
 
+import { decodeBase64 } from "./base64";
+
 /**
  * Sealing, hashing and signing for server-side secrets.
  *
@@ -41,9 +43,7 @@ const fromBase64Url = (value: string): Uint8Array<ArrayBuffer> | null => {
     .padEnd(Math.ceil(value.length / 4) * 4, "=");
 
   try {
-    const binary = atob(padded);
-
-    return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+    return decodeBase64(padded);
   } catch {
     return null;
   }
@@ -68,9 +68,7 @@ const fromBase64 = (value: string): Uint8Array<ArrayBuffer> | null => {
   const padded = unpadded.padEnd(Math.ceil(unpadded.length / 4) * 4, "=");
 
   try {
-    const binary = atob(padded);
-
-    return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+    return decodeBase64(padded);
   } catch {
     return null;
   }

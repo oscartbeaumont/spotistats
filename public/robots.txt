@@ -1,8 +1,31 @@
+# Spotistats — https://spotistats.otbeaumont.me
+# Public pages are server-rendered and open to search engines and answer
+# engines. Private app pages redirect to sign-in when signed out, and carry
+# noindex when signed in.
+
 User-agent: *
 Allow: /
+# The JSON API, the OAuth handshake and the local QA route are not content.
 Disallow: /api/
-Disallow: /account
-Disallow: /export
-Disallow: /favourites/
+Disallow: /account/stats/
+Disallow: /__dev/
+Disallow: /ph_ed90f8/
 
 Sitemap: https://spotistats.otbeaumont.me/sitemap.xml
+
+# AI assistants and answer engines are welcome to read and cite the public
+# pages. The same excludes apply so they do not crawl the API.
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: ClaudeBot
+User-agent: Claude-Web
+User-agent: PerplexityBot
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: CCBot
+User-agent: Bingbot
+Allow: /
+Disallow: /api/
+Disallow: /account/stats/
+Disallow: /__dev/

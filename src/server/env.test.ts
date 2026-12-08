@@ -85,6 +85,16 @@ describe("flags override", () => {
     expect(bindingNames(development)).toContain("FLAGS_OVERRIDE");
     expect(bindingNames(production)).not.toContain("FLAGS_OVERRIDE");
   });
+
+  it("stays out of a preview built in development mode", () => {
+    // A preview deploy without `--mode production` is evaluated as
+    // development, but it still shares the production D1 database, so the
+    // local override and the dev sign-in secret must not be bound there.
+    const names = bindingNames({ isPreview: true, mode: "development" });
+
+    expect(names).not.toContain("FLAGS_OVERRIDE");
+    expect(names).not.toContain("DEV_SESSION");
+  });
 });
 
 const schedules = (context: ConfigContext) =>

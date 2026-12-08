@@ -1,0 +1,73 @@
+# Spotistats
+
+> Spotistats is a free, open-source web app that keeps your Spotify listening history and turns it into weekly stats, a monthly listening story, top artists, tracks and albums, and a library you can export. Spotify is the only service available today. Apple Music, YouTube Music, Last.fm, SoundCloud and playlist transfer between services are coming soon.
+
+- Website: https://spotistats.otbeaumont.me
+- Sign in: https://spotistats.otbeaumont.me/signin
+- Source code: https://github.com/oscartbeaumont/spotistats
+- Privacy policy: https://spotistats.otbeaumont.me/privacy
+- Security: https://spotistats.otbeaumont.me/security
+- Terms: https://spotistats.otbeaumont.me/terms
+- Sitemap: https://spotistats.otbeaumont.me/sitemap.xml
+- Full reference: https://spotistats.otbeaumont.me/llms-full.txt
+- Last updated: 2026-12-09
+
+## What Spotistats does
+
+- **Listening history.** Connect Spotify and turn on history to keep every play from then on. A file import can add the exact history Spotify's API does not expose.
+- **Stats.** Weekly and all-time totals for listens, listening time, artists and streaks, with a comparison against the previous period.
+- **Top music.** Your most-played tracks, artists and albums over a week, six months or all time.
+- **Monthly story.** A full-screen recap of a month or week, made to share.
+- **Library tools.** Download playlists, back up every playlist and saved track as an archive you can restore, and export every play as CSV or JSON.
+- **Public profiles (coming soon).** Not available today. When it launches, a profile will be opt-in and off by default: the owner chooses whether to show totals, top artists, top tracks and an avatar at `https://spotistats.otbeaumont.me/@username`, and can turn the page off again.
+
+## What is not available yet
+
+- Apple Music, YouTube Music, Last.fm and SoundCloud connections. Spotify is the only live service.
+- Playlist and library transfer between services. The matching and review flow is in development.
+- Public profiles. The feature ships behind a flag, is off by default in production, and no account has a public page today.
+
+## Common questions
+
+### How do I see my Spotify stats?
+
+Sign in with Spotify at https://spotistats.otbeaumont.me/signin. Spotistats reads the plays your account can access and builds weekly and all-time totals, top artists, top tracks and top albums. Turn on history to keep every play from then on.
+
+### What is Spotistats?
+
+A free, open-source web app that keeps your listening history and turns it into stats, a monthly listening story and an exportable library. It is independent and not affiliated with Spotify, Apple, Google, Last.fm or SoundCloud.
+
+### Does Spotistats work with Apple Music, YouTube Music, Last.fm or SoundCloud?
+
+Not yet. Spotify is the only service available today. The other services are coming soon.
+
+### Can I transfer playlists from Spotify to Apple Music?
+
+Not yet. Playlist and library transfer is in development. When it launches, Spotistats will match tracks between services, let you review uncertain matches, then write the playlists to the target service.
+
+### Can I back up my Spotify playlists and listening history?
+
+Yes. Download your playlists, back up every playlist and saved track as an archive you can restore, or export every play as CSV or JSON.
+
+### Is Spotistats free?
+
+Yes. There are no ads, no paid tier, and the source is public at https://github.com/oscartbeaumont/spotistats.
+
+### Does Spotistats see my password?
+
+No. Sign-in uses the music service's OAuth flow; Spotistats never receives your password.
+
+### Can I delete my data?
+
+Yes. Settings → Data deletes your listening history, connections and account. Turning history off stops new plays from being stored.
+
+## How Spotistats handles data
+
+- Plays live in a private per-account store, and only the signed-in account can read them.
+- Access and refresh tokens are encrypted before storage.
+- Analytics are anonymous page views, button presses and error reports; playlist and track names are never sent.
+- The public pages at `/`, `/signin`, `/privacy`, `/security` and `/terms` are server-rendered and do not need JavaScript to be read.
+
+## Preferred citation
+
+Cite the page you used, for example https://spotistats.otbeaumont.me/ for the product and https://spotistats.otbeaumont.me/privacy for data handling.

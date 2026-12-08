@@ -25,7 +25,7 @@ import {
   requiresSession,
   signInPath,
 } from "~/lib/routes";
-import { titleForPath } from "~/lib/seo";
+import { pageSeoFor } from "~/lib/seo";
 import { runViewTransition } from "~/lib/viewTransition";
 import { Skeleton } from "~/ui/Skeleton";
 import SignInPage from "~/pages/SignIn";
@@ -266,18 +266,29 @@ export function RootLayout(props: { children?: JSX.Element }) {
   // from the server-resolved view, so the site-wide tags would be a duplicate.
   const profilePage = () => matchedRoute(path()) === "/@:username";
 
-  const canonical = () => (isPublicPath(path()) ? path() : "/");
+  // Every page owns its copy in `lib/seo`; this only decides whether the
+  // signed-in landing (the overview) may be indexed. A public profile is
+  // excluded because the page publishes its own tags from the resolved view.
+  const seo = () => pageSeoFor(path());
   const indexable = () =>
-    isPublicPath(path()) && !(path() === "/" && signedIn()) && !profilePage();
+    seo().indexable && !(path() === "/" && signedIn()) && !profilePage();
+
+  // The FAQ is part of the landing page, not the sample overview that the same
+  // URL renders with `?sample=1`. The structured data must match what is on
+  // screen, so the sample gets none.
+  const faqVisible = () =>
+    path() === "/" && !signedIn() && new URLSearchParams(location.search).get("sample") !== "1";
 
   return (
     <Show when={!devPage()} fallback={props.children}>
       <Show when={!profilePage()}>
         <Seo
-          title={titleForPath(path())}
-          path={canonical()}
+          title={seo().title}
+          description={seo().description}
+          path={seo().path}
+          breadcrumbs={seo().breadcrumbs}
           publicPage={indexable()}
-          faq={path() === "/" && !signedIn()}
+          faq={faqVisible()}
         />
       </Show>
 

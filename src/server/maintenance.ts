@@ -84,6 +84,8 @@ const rootAssets: ReadonlySet<string> = new Set([
   "/manifest.webmanifest",
   "/robots.txt",
   "/sitemap.xml",
+  "/llms.txt",
+  "/llms-full.txt",
 ]);
 
 export function isAssetRequest(pathname: string): boolean {

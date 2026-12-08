@@ -109,7 +109,9 @@ export function profileDescription(view: PublicProfile): string {
 
 /** Everything the page's meta tags need, in one place. */
 export const profileSeo = (view: PublicProfile) => ({
-  title: `${view.displayName} on Spotistats`,
+  // The username keeps two owners who share a display name from producing the
+  // same title, and names the page's subject in a search result.
+  title: `${view.displayName} (@${view.username}) — Spotistats listening stats`,
   description: profileDescription(view),
   image: profileImage(view.username, view.summaryVersion),
   imageAlt: profileImageAlt(view.displayName),

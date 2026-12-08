@@ -165,12 +165,18 @@ export default defineConfig(({ isPreview, mode }) => ({
     // inject their own layer, so local runs read an override instead (T02). It
     // is absent from production so a stale override can never ship.
     //
+    // A preview is not development even when it is built with the default
+    // mode: `cf previews deploy` evaluates the config as "development" unless
+    // CI passes `--mode production`, and a preview shares the production D1
+    // database. The `!isPreview` guard keeps the local flag override and the
+    // dev sign-in secret out of it either way.
+    //
     // Public profiles are the one opt-in feature a local run needs: their page
     // is server-rendered, so a browser scenario cannot stub it at the network
     // boundary, and T33/T34 need the real username and summary flow. Production
     // keeps the documented default (off) until launch.
     env:
-      mode === "development"
+      mode === "development" && !isPreview
         ? {
             ...env,
             // A local run can turn any flag on for QA without editing this

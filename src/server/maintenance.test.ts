@@ -64,6 +64,8 @@ describe("isAssetRequest", () => {
       "/favicon.ico",
       "/robots.txt",
       "/sitemap.xml",
+      "/llms.txt",
+      "/llms-full.txt",
       "/manifest.webmanifest",
       "/ROBOTS.TXT",
     ]) {

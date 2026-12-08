@@ -40,6 +40,12 @@ export interface ProfileSettings {
   readonly period?: ProfilePeriod;
 }
 
+/** One entry in the public sitemap: only a published, active name. */
+export interface PublicProfileEntry {
+  readonly username: string;
+  readonly updatedAt: number;
+}
+
 export interface PublicProfileAccount {
   readonly id: string;
   readonly displayName: string;
@@ -274,6 +280,28 @@ const make = Effect.gen(function* () {
       Effect.map((rows) => rows.length > 0),
     );
 
+  /**
+   * Every published profile, for `/sitemap.xml`.
+   *
+   * The query is deliberately narrow: an active name, a public profile and a
+   * live account. A private, held or redirecting name never appears, so the
+   * sitemap cannot advertise a 404. The cap keeps one request bounded even if
+   * the site grows past what a single sitemap should hold.
+   */
+  const listPublic = (limit: number) =>
+    sql<{ username: string; updatedAt: number }>`
+      SELECT u.name AS username, p.updated_at AS updatedAt
+      FROM usernames u
+      INNER JOIN profiles p ON p.account_id = u.account_id
+      INNER JOIN accounts a ON a.id = u.account_id
+      WHERE u.status = 'active' AND p.is_public = 1 AND a.deleted_at IS NULL
+      ORDER BY p.updated_at DESC
+      LIMIT ${limit}
+    `.pipe(
+      Effect.mapError(databaseError("Failed to list the public profiles")),
+      Effect.map((rows): readonly PublicProfileEntry[] => rows),
+    );
+
   const setSummaryVersion = (
     accountId: string,
     summaryVersion: string,
@@ -293,6 +321,7 @@ const make = Effect.gen(function* () {
     ensure,
     byAccount,
     byUsername,
+    listPublic,
     update,
     remove,
     setUsername,
@@ -312,6 +341,10 @@ export interface ProfilesService {
   readonly byUsername: (
     name: string,
   ) => Effect.Effect<PublicProfile | null, UpstreamError>;
+  /** Every publishable profile, newest first, for `/sitemap.xml`. */
+  readonly listPublic: (
+    limit: number,
+  ) => Effect.Effect<readonly PublicProfileEntry[], UpstreamError>;
   readonly update: (
     accountId: string,
     settings: ProfileSettings,

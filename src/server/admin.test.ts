@@ -112,6 +112,9 @@ describe("admin token", () => {
     // An unset ADMIN_TOKEN must never authorise everybody.
     expect(adminAuthorized(authRequest("Bearer "), "")).toBe(false);
     expect(adminAuthorized(authRequest("Bearer anything"), "  ")).toBe(false);
+    // A secret binding that was never set arrives as undefined, not "".
+    expect(adminAuthorized(authRequest("Bearer "), undefined)).toBe(false);
+    expect(adminAuthorized(authRequest("Bearer anything"), undefined)).toBe(false);
   });
 });
 

@@ -196,11 +196,19 @@ export default function SignInPage() {
           <Show
             when={enabledServices() !== null}
             fallback={
+              // The server renders the documented default (Spotify) as a real
+              // link before `/api/config` answers, so a crawler or a visitor
+              // whose JavaScript fails still sees the primary action. The
+              // resolved list replaces it once the client knows the flags.
               <div class="mt-0 grid gap-3 lg:mt-5">
-                <div class="skeleton h-12 rounded-control lg:h-11" />
-                <div class="skeleton h-12 rounded-control lg:h-11" />
-                <div class="skeleton h-12 rounded-control lg:h-11" />
-                <div class="skeleton h-12 rounded-control lg:h-11" />
+                <a
+                  href={startUrl("spotify")}
+                  onClick={() => startSignIn("spotify")}
+                  class="press no-underline inline-flex h-12 items-center justify-center gap-2 rounded-control bg-ink px-4 text-body font-semibold text-white transition-colors duration-[var(--dur-hover)] hover:bg-ink/90 lg:h-11"
+                >
+                  <ServiceIcon service="spotify" size="sm" tone="bare" />
+                  <span>{serviceLabels.spotify}</span>
+                </a>
               </div>
             }
           >

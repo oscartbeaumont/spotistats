@@ -16,8 +16,9 @@ export default function TermsPage() {
         <>
           <p>
             Spotistats keeps a copy of your listening history and library so you
-            can see your own numbers, move a library between music services,
-            back it up and take your data with you.
+            can see your own numbers, back it up and take your data with you.
+            Transfers between services are in development and are not available
+            yet.
           </p>
           <p>
             Spotistats is free and independent. It is not affiliated with

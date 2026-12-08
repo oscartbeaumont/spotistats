@@ -29,6 +29,7 @@ import { createMiddleware, type PublicProfilePage } from "./middleware-core";
 import { statsCallback, statsLogin } from "./oauth";
 import { createOgHandler } from "./og/handler";
 import { isPostHogPath, proxyPostHog } from "./posthog";
+import { createSitemapHandler, sitemapProfileLimit } from "./sitemap";
 import {
   parsePublicProfilePath,
   ProfileService,
@@ -143,6 +144,27 @@ const publicProfilesEnabled = () =>
     }).pipe(Effect.provide(Flags.layer(env, "anonymous"))),
   );
 
+/** The repository layer the sitemap reads; it shares the public page's platform. */
+const publicProfileEntries = ProfilesRepo.layer.pipe(
+  Layer.provide(profilePlatform),
+);
+
+/**
+ * `GET /sitemap.xml`: the static public pages plus every published profile.
+ * It reads the same flag the page does, so a pre-launch sitemap lists no
+ * profile URLs that would answer 404.
+ */
+const sitemap = createSitemapHandler({
+  origin: env.PUBLIC_ORIGIN,
+  publicProfilesEnabled,
+  listPublicProfiles: () =>
+    Effect.runPromise(
+      Effect.flatMap(ProfilesRepo, (profiles) =>
+        profiles.listPublic(sitemapProfileLimit),
+      ).pipe(Effect.provide(publicProfileEntries)),
+    ),
+});
+
 /**
  * The SSR lookup behind `GET /@name`. It answers null for every other path so
  * the middleware can call it on each request without a route table of its own.
@@ -231,6 +253,7 @@ export default createMiddleware(
     // deliberately not tied to `FLAGS_OVERRIDE`: a local run wants flags on
     // without necessarily growing an account-creating endpoint.
     devSession: isDevelopment ? createDevSessionHandler(workerEnv) : undefined,
+    handleSitemap: sitemap,
     isPostHogPath,
     proxyPostHog,
     publicOrigin: env.PUBLIC_ORIGIN,

@@ -5,6 +5,7 @@ import { ArrowRightIcon } from "./Icons";
 const sections = [
   { href: "#features", label: "Features" },
   { href: "#how-it-works", label: "How it works" },
+  { href: "#faq", label: "FAQ" },
   { href: "/privacy", label: "Privacy" },
 ] as const;
 

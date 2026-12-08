@@ -40,6 +40,7 @@ const makeMiddleware = (
     resolvePublicProfile?: (
       request: Request,
     ) => Promise<PublicProfilePage | null>;
+    handleSitemap?: (request: Request) => Promise<Response | null>;
   } = {},
 ) =>
   createMiddleware({
@@ -62,6 +63,7 @@ const makeMiddleware = (
     },
     devSession: options.devSession,
     resolvePublicProfile: options.resolvePublicProfile,
+    handleSitemap: options.handleSitemap,
   });
 
 /** A middleware with the session resolved, so protected pages render. */
@@ -387,6 +389,40 @@ describe("static asset paths", () => {
     expect(response.headers.get("content-type")).toMatch(/^text\/plain/);
     expect(await response.text()).toBe("Not Found");
     expect(next).not.toHaveBeenCalled();
+  });
+});
+
+describe("sitemap", () => {
+  it("answers /sitemap.xml before the page render, with its own cache", async () => {
+    const handleSitemap = vi.fn(async (request: Request) =>
+      new URL(request.url).pathname === "/sitemap.xml"
+        ? new Response('<?xml version="1.0"?><urlset />', {
+            status: 200,
+            headers: {
+              "content-type": "application/xml; charset=utf-8",
+              "cache-control": "public, max-age=3600",
+            },
+          })
+        : null,
+    );
+    const { response, next } = await call("/sitemap.xml", {
+      handler: makeMiddleware({ handleSitemap }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("application/xml");
+    expect(response.headers.get("cache-control")).toBe("public, max-age=3600");
+    expect(next).not.toHaveBeenCalled();
+    expectSecurityHeaders(response.headers);
+  });
+
+  it("falls through when the sitemap handler does not own the path", async () => {
+    const { response, next } = await call("/privacy", {
+      handler: makeMiddleware({ handleSitemap: async () => null }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(next).toHaveBeenCalledOnce();
   });
 });
 

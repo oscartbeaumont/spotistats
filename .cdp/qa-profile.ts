@@ -126,8 +126,10 @@ export default {
           };
         });
 
-        assert.equal(meta.title, `${demoDisplayName} on Spotistats`);
-        assert.equal(meta.ogTitle, `${demoDisplayName} on Spotistats`);
+        const expectedTitle = `${demoDisplayName} (@${username.value}) — Spotistats listening stats`;
+
+        assert.equal(meta.title, expectedTitle);
+        assert.equal(meta.ogTitle, expectedTitle);
         assert.match(meta.description ?? "", /83\.9 hours, 1,734 plays and top artists/);
         assert.equal(meta.ogDescription, meta.description);
         assert.equal(meta.twitterCard, "summary_large_image");

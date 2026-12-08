@@ -17,7 +17,7 @@ import {
   profileSeo,
   profileUpdatedLabel,
 } from "~/lib/profile";
-import { siteUrl } from "~/lib/seo";
+import { pageSeoFor, siteUrl } from "~/lib/seo";
 import { buttonStyles } from "~/ui/Button";
 import { initialsFor } from "~/ui/initials";
 import { Tile } from "~/ui/Tile";
@@ -37,6 +37,9 @@ import NotFoundPage from "./NotFound";
  * and the two ranked lists, and it omits a section entirely when the owner
  * turned it off.
  */
+
+/** The copy for a missing profile: a real 404, never an indexable page. */
+const missingProfileSeo = pageSeoFor("/does-not-exist");
 
 const gradients = [
   "from-[#F2A65A] to-[#7B3F61]",
@@ -129,8 +132,9 @@ export default function PublicProfilePage() {
               RootLayout, so a second set would duplicate them. */}
           <Show when={isProfilePath()}>
             <Seo
-              title="Not found — Spotistats"
-              path={profilePath(handle().replace(/^@/, ""))}
+              title={missingProfileSeo.title}
+              description={missingProfileSeo.description}
+              path={missingProfileSeo.path}
               publicPage={false}
             />
           </Show>
@@ -168,6 +172,21 @@ export default function PublicProfilePage() {
               description={seo().description}
               image={seo().image}
               imageAlt={seo().imageAlt}
+              breadcrumbs={[
+                { name: "Home", path: "/" },
+                {
+                  name: `@${profile().username}`,
+                  path: profilePath(profile().username),
+                },
+              ]}
+              profile={{
+                username: profile().username,
+                displayName: profile().displayName,
+                description: seo().description,
+                canonical: seo().canonical,
+                avatarUrl: profile().avatarUrl,
+                updatedAt: profile().updatedAt,
+              }}
             />
 
             <header class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">

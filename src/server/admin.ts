@@ -57,10 +57,12 @@ export const readAdminToken = (request: Request): string | null => {
 /** A missing or wrong token is the same 401; the token is never echoed back. */
 export const adminAuthorized = (
   request: Request,
-  expected: string,
+  expected: string | undefined,
 ): boolean => {
   const token = readAdminToken(request);
-  const secret = expected.trim();
+  // A Worker secret is absent, not an empty string, when it has not been set;
+  // trimming it must not throw and an absent token must never authorise.
+  const secret = (expected ?? "").trim();
 
   if (token === null || secret === "") return false;
 
