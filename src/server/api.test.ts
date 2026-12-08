@@ -7,11 +7,12 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Api, type WeeklyAccess } from "~/api";
 
 import { AccountGroupLive, SessionGroupLive, withAccount } from "./api";
-import type { Account } from "./db/accounts";
+import { Accounts, type Account } from "./db/accounts";
 import { Identities, type Identity } from "./db/identities";
 import type { Session as SessionRow } from "./db/sessions";
 import { ConfigGroupLive } from "./handlers/config";
 import { ConnectionsGroupLive } from "./handlers/connections";
+import { MergeGroupLive } from "./handlers/merge";
 import { ProfileGroupLive } from "./handlers/profiles";
 import { StatsGroupLive } from "./handlers/stats";
 import { ImportGroupLive } from "./imports/api";
@@ -144,6 +145,7 @@ const ApiLayer = HttpApiBuilder.layer(Api).pipe(
   // falls back to its default because no Flagship binding is provided.
   Layer.provide(ConfigGroupLive({})),
   Layer.provide(SessionGroupLive({})),
+  Layer.provide(MergeGroupLive({ TOKEN_ENCRYPTION_KEY: "test-merge-secret" })),
   Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: "http://spotistats.test" })),
   // File imports are off in these tests; the group only completes the Api.
   Layer.provide(
@@ -178,6 +180,7 @@ const ApiLayer = HttpApiBuilder.layer(Api).pipe(
       Layer.mock(Session, session),
       Layer.mock(Identities, identities),
       Layer.mock(Jobs, {}),
+      Layer.mock(Accounts, {}),
       Layer.succeed(SyncQueue, { enqueue: () => Effect.succeed(0) }),
       Layer.mock(JobHubs, {
         forJob: () => {

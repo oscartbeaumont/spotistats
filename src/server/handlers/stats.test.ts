@@ -12,12 +12,14 @@ import {
 } from "~/api";
 
 import { AccountGroupLive, SessionGroupLive } from "../api";
+import { Accounts } from "../db/accounts";
 import { ImportGroupLive } from "../imports/api";
 import { JobGroupLive } from "../jobs/api";
 import { JobHubs } from "../jobs/hub";
 import { Jobs } from "../jobs/jobs";
 import { ConfigGroupLive } from "./config";
 import { ConnectionsGroupLive } from "./connections";
+import { MergeGroupLive } from "./merge";
 import { ProfileGroupLive } from "./profiles";
 import { StatsGroupLive, type StatsAccountResolver } from "./stats";
 import { ProfileService } from "../profiles";
@@ -106,6 +108,7 @@ const handlerFor = (
     Layer.provide(AccountGroupLive),
     Layer.provide(ConfigGroupLive({})),
     Layer.provide(SessionGroupLive({})),
+    Layer.provide(MergeGroupLive({ TOKEN_ENCRYPTION_KEY: "test-merge-secret" })),
     Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: "http://spotistats.test" })),
     Layer.provide(
       ImportGroupLive({ FLAGS_OVERRIDE: '{"feature-file-imports":false}' }),
@@ -121,6 +124,7 @@ const handlerFor = (
         Layer.mock(Session, {}),
         Layer.mock(Identities, {}),
         Layer.mock(Jobs, {}),
+        Layer.mock(Accounts, {}),
         Layer.succeed(SyncQueue, { enqueue: () => Effect.succeed(0) }),
         Layer.mock(JobHubs, {
           forJob: () => {

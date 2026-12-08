@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Api, type Config, FeatureKey, ServiceId } from "~/api";
 
 import { AccountGroupLive, SessionGroupLive, withAccount } from "./api";
+import { Accounts } from "./db/accounts";
 import { Identities } from "./db/identities";
 import {
   FLAG_DEFAULTS,
@@ -20,6 +21,7 @@ import {
 import { CAPABILITIES } from "./services/capabilities";
 import { ConfigGroupLive } from "./handlers/config";
 import { ConnectionsGroupLive } from "./handlers/connections";
+import { MergeGroupLive } from "./handlers/merge";
 import { ProfileGroupLive } from "./handlers/profiles";
 import { ProfileService } from "./profiles";
 import { StatsGroupLive } from "./handlers/stats";
@@ -288,6 +290,7 @@ const handlerFor = (source: FlagsSource) => {
     Layer.provide(AccountGroupLive),
     Layer.provide(ConfigGroupLive(source)),
     Layer.provide(SessionGroupLive(source)),
+    Layer.provide(MergeGroupLive({ TOKEN_ENCRYPTION_KEY: "test-merge-secret" })),
     Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: "http://spotistats.test" })),
     Layer.provide(
       ImportGroupLive({ FLAGS_OVERRIDE: '{"feature-file-imports":false}' }),
@@ -317,6 +320,7 @@ const handlerFor = (source: FlagsSource) => {
         Layer.mock(Session, {}),
         Layer.mock(Identities, {}),
         Layer.mock(Jobs, {}),
+        Layer.mock(Accounts, {}),
         Layer.succeed(SyncQueue, { enqueue: () => Effect.succeed(0) }),
         Layer.mock(JobHubs, {
           forJob: () => {

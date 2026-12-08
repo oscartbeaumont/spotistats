@@ -260,6 +260,20 @@ const make = Effect.gen(function* () {
       Effect.map((rows) => rows.length > 0),
     );
 
+  /**
+   * Removes a profile whose account is being merged away (T22). The account
+   * cascade would delete it too; the merge does it first so there is no moment
+   * where the account row is gone but its public settings are not.
+   */
+  const remove = (accountId: string) =>
+    sql<{ accountId: string }>`
+      DELETE FROM profiles WHERE account_id = ${accountId}
+      RETURNING account_id AS accountId
+    `.pipe(
+      Effect.mapError(databaseError("Failed to remove the profile")),
+      Effect.map((rows) => rows.length > 0),
+    );
+
   const setSummaryVersion = (
     accountId: string,
     summaryVersion: string,
@@ -280,6 +294,7 @@ const make = Effect.gen(function* () {
     byAccount,
     byUsername,
     update,
+    remove,
     setUsername,
     markRenamed,
     setSummaryVersion,
@@ -302,6 +317,9 @@ export interface ProfilesService {
     settings: ProfileSettings,
     now: number,
   ) => Effect.Effect<Profile | null, UpstreamError>;
+  readonly remove: (
+    accountId: string,
+  ) => Effect.Effect<boolean, UpstreamError>;
   readonly setUsername: (
     accountId: string,
     username: string | null,

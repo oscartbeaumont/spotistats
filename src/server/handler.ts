@@ -17,6 +17,7 @@ import { CloudflareEnvLive, type Env } from "./env";
 import { Flags } from "./flags";
 import { ConfigGroupLive } from "./handlers/config";
 import { ConnectionsGroupLive } from "./handlers/connections";
+import { MergeGroupLive } from "./handlers/merge";
 import { ProfileGroupLive } from "./handlers/profiles";
 import { StatsGroupLive } from "./handlers/stats";
 import { ImportGroupLive } from "./imports/api";
@@ -173,6 +174,7 @@ const AppLive = HttpApiBuilder.layer(Api).pipe(
   Layer.provideMerge(AccountGroupLive),
   Layer.provideMerge(ConfigGroupLive(env)),
   Layer.provideMerge(SessionGroupLive(env)),
+  Layer.provideMerge(MergeGroupLive(workerEnv)),
   Layer.provideMerge(ProfileGroupLive(env, requestAccount)),
   Layer.provideMerge(ConnectionsGroupLive(env, requestAccount)),
   // The manual refresh only queues; the consumer started by the queue binding

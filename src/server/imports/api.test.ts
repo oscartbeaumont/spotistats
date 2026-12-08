@@ -17,6 +17,7 @@ import { Sessions } from "../db/sessions";
 import { createTestDatabase, type TestDatabase } from "../db/testDatabase";
 import { ConfigGroupLive } from "../handlers/config";
 import { ConnectionsGroupLive } from "../handlers/connections";
+import { MergeGroupLive } from "../handlers/merge";
 import { ProfileGroupLive } from "../handlers/profiles";
 import { StatsGroupLive } from "../handlers/stats";
 import { ProfileService } from "../profiles";
@@ -166,6 +167,7 @@ const build = async (featureFileImports: boolean, lastfmEnabled = true) => {
     Layer.provide(AccountGroupLive),
     Layer.provide(ConfigGroupLive({})),
     Layer.provide(SessionGroupLive({})),
+    Layer.provide(MergeGroupLive({ TOKEN_ENCRYPTION_KEY: "test-merge-secret" })),
     Layer.provide(
       StatsGroupLive(() => Effect.succeed("account-1")).pipe(
         Layer.provide(userStores),
@@ -194,6 +196,7 @@ const build = async (featureFileImports: boolean, lastfmEnabled = true) => {
         // The Last.fm backfill route reads the account's connections, so the
         // repository is real here rather than a mock.
         Identities.layer.pipe(Layer.provide(database)),
+        Accounts.layer.pipe(Layer.provide(database)),
         Layer.succeed(SyncQueue, { enqueue: () => Effect.succeed(0) }),
         jobs,
         database,

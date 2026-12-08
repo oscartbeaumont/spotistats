@@ -16,6 +16,7 @@ import { Sessions } from "../db/sessions";
 import { createTestDatabase, type TestDatabase } from "../db/testDatabase";
 import { ConfigGroupLive } from "../handlers/config";
 import { ConnectionsGroupLive } from "../handlers/connections";
+import { MergeGroupLive } from "../handlers/merge";
 import { ProfileGroupLive } from "../handlers/profiles";
 import { StatsGroupLive } from "../handlers/stats";
 import { ProfileService } from "../profiles";
@@ -115,6 +116,7 @@ beforeEach(async () => {
     Layer.provide(AccountGroupLive),
     Layer.provide(ConfigGroupLive({})),
     Layer.provide(SessionGroupLive({})),
+    Layer.provide(MergeGroupLive({ TOKEN_ENCRYPTION_KEY: "test-merge-secret" })),
     Layer.provide(
       StatsGroupLive(() => Effect.succeed("account-1")).pipe(
         Layer.provide(userStores),
@@ -136,6 +138,7 @@ beforeEach(async () => {
         Layer.mock(Spotify, {}),
         Layer.mock(Tracking, {}),
         Layer.mock(Identities, {}),
+        Accounts.layer.pipe(Layer.provide(database)),
         Layer.succeed(SyncQueue, { enqueue: () => Effect.succeed(0) }),
         jobs,
         database,

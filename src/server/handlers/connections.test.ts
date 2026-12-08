@@ -7,8 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Api } from "~/api";
 
 import { AccountGroupLive, SessionGroupLive } from "../api";
+import { Accounts } from "../db/accounts";
 import { Identities, type Identity } from "../db/identities";
 import { ConfigGroupLive } from "../handlers/config";
+import { MergeGroupLive } from "../handlers/merge";
 import { ProfileGroupLive } from "../handlers/profiles";
 import { StatsGroupLive } from "../handlers/stats";
 import { ImportGroupLive } from "../imports/api";
@@ -82,6 +84,7 @@ const handlerFor = (options: {
     Layer.provide(AccountGroupLive),
     Layer.provide(ConfigGroupLive({})),
     Layer.provide(SessionGroupLive({})),
+    Layer.provide(MergeGroupLive({ TOKEN_ENCRYPTION_KEY: "test-merge-secret" })),
     Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: origin })),
     Layer.provide(
       ImportGroupLive({ FLAGS_OVERRIDE: '{"feature-file-imports":false}' }),
@@ -105,6 +108,7 @@ const handlerFor = (options: {
         Layer.mock(Session, {}),
         Layer.mock(Identities, { byId }),
         Layer.mock(Jobs, {}),
+        Layer.mock(Accounts, {}),
         Layer.mock(JobHubs, {
           forJob: () => {
             throw new Error("not used in this test");

@@ -455,6 +455,29 @@ const make = Effect.gen(function* () {
     );
   };
 
+  /**
+   * Hands every connection of one account to another when the accounts merge
+   * (T22). The unique (service, external_user_id) key is global, so a moved row
+   * can never collide with one the survivor already holds: a provider account
+   * exists once, which is why the merge was offered in the first place.
+   */
+  const moveToAccount = (
+    fromAccountId: string,
+    toAccountId: string,
+    now: number,
+  ) =>
+    sql<{ id: string }>`
+      UPDATE identities
+      SET account_id = ${toAccountId}, updated_at = ${now}
+      WHERE account_id = ${fromAccountId}
+      RETURNING id
+    `.pipe(
+      Effect.mapError(
+        databaseError("Failed to move the account's identities"),
+      ),
+      Effect.map((rows) => rows.length),
+    );
+
   const remove = (id: string) =>
     sql<{ id: string }>`
       DELETE FROM identities WHERE id = ${id} RETURNING id
@@ -479,6 +502,7 @@ const make = Effect.gen(function* () {
     resumeRecentlySeen,
     expiringAccessTokens,
     pauseInactive,
+    moveToAccount,
     remove,
   };
 });
@@ -558,6 +582,12 @@ export interface IdentitiesService {
     now: number,
     /** Only these services; an empty list pauses nothing. */
     services: readonly string[],
+  ) => Effect.Effect<number, UpstreamError>;
+  /** Moves every connection of one account to another (T22); returns how many. */
+  readonly moveToAccount: (
+    fromAccountId: string,
+    toAccountId: string,
+    now: number,
   ) => Effect.Effect<number, UpstreamError>;
   readonly remove: (id: string) => Effect.Effect<boolean, UpstreamError>;
 }

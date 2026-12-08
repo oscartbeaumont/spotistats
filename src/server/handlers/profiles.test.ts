@@ -9,6 +9,7 @@ import { Api, type ProfileView, UpstreamError } from "~/api";
 import type { ClaimUsernameResult, ProfileServiceShape } from "../profiles";
 
 import { AccountGroupLive, SessionGroupLive } from "../api";
+import { Accounts } from "../db/accounts";
 import { Identities } from "../db/identities";
 import { ImportGroupLive } from "../imports/api";
 import { JobGroupLive } from "../jobs/api";
@@ -24,6 +25,7 @@ import { UserStores } from "../userStore/client";
 import type { UserStore } from "../userStore/UserStore";
 import { ConfigGroupLive } from "./config";
 import { ConnectionsGroupLive } from "./connections";
+import { MergeGroupLive } from "./merge";
 import { ProfileGroupLive, type ProfileAccountResolver } from "./profiles";
 import { StatsGroupLive } from "./stats";
 
@@ -75,6 +77,7 @@ const handlerFor = (
     Layer.provide(AccountGroupLive),
     Layer.provide(ConfigGroupLive(source)),
     Layer.provide(SessionGroupLive(source)),
+    Layer.provide(MergeGroupLive({ TOKEN_ENCRYPTION_KEY: "test-merge-secret" })),
     Layer.provide(
       StatsGroupLive(() => Effect.die("stats are not under test")).pipe(
         Layer.provide(userStores),
@@ -94,6 +97,7 @@ const handlerFor = (
         Layer.mock(Session, {}),
         Layer.mock(Identities, {}),
         Layer.mock(Jobs, {}),
+        Layer.mock(Accounts, {}),
         Layer.succeed(SyncQueue, { enqueue: () => Effect.succeed(0) }),
         Layer.mock(JobHubs, {
           forJob: () => {

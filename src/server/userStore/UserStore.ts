@@ -24,6 +24,7 @@ import {
   recent,
   setTimezone,
   type Counts,
+  type ExportOptions,
   type ExportPage,
   type RecentPlay,
 } from "./query";
@@ -94,8 +95,12 @@ export class UserStore extends DurableObject<Env> {
     migrate(this.sql);
   }
 
-  exportPlays(cursor: number | null, limit: number): ExportPage {
-    return exportPlays(this.sql, cursor, limit);
+  exportPlays(
+    cursor: number | null,
+    limit: number,
+    options: ExportOptions = {},
+  ): ExportPage {
+    return exportPlays(this.sql, cursor, limit, options);
   }
 
   counts(): Counts {

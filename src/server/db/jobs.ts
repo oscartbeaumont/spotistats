@@ -257,6 +257,27 @@ const make = Effect.gen(function* () {
       Effect.map((rows) => rows.length > 0),
     );
 
+  /**
+   * Hands one account's jobs to another when the accounts merge (T22).
+   *
+   * The rows keep their ids, so a job's workflow instance and every open tab
+   * still address the same job; only its owner moves.
+   */
+  const moveToAccount = (
+    fromAccountId: string,
+    toAccountId: string,
+    now: number,
+  ) =>
+    sql<{ id: string }>`
+      UPDATE jobs
+      SET account_id = ${toAccountId}, updated_at = ${now}
+      WHERE account_id = ${fromAccountId}
+      RETURNING id
+    `.pipe(
+      Effect.mapError(databaseError("Failed to move the account's jobs")),
+      Effect.map((rows) => rows.length),
+    );
+
   const markResultSeen = (id: string, now: number) =>
     sql<{ id: string }>`
       UPDATE jobs
@@ -304,6 +325,7 @@ const make = Effect.gen(function* () {
     setProgress,
     setWorkflowInstanceId,
     finish,
+    moveToAccount,
     markResultSeen,
     finishedBefore,
     removeFinishedBefore,
@@ -342,6 +364,12 @@ export interface JobsService {
     result: JobResult,
     now: number,
   ) => Effect.Effect<boolean, UpstreamError>;
+  /** Moves every job of one account to another (T22); returns how many. */
+  readonly moveToAccount: (
+    fromAccountId: string,
+    toAccountId: string,
+    now: number,
+  ) => Effect.Effect<number, UpstreamError>;
   readonly markResultSeen: (
     id: string,
     now: number,

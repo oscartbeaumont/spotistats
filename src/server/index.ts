@@ -30,6 +30,6 @@ export { UserStore } from "./userStore/UserStore";
 export { BackupWorkflow } from "./workflows/backup";
 export { HistoryImportWorkflow } from "./workflows/historyImport";
 export { LegacyMigrationWorkflow } from "./workflows/legacyMigration";
-export { MergeAccountsWorkflow } from "./workflows/mergeAccounts";
+export { MergeAccountsWorkflow } from "./workflows/MergeAccountsWorkflow";
 export { MigrateUserWorkflow } from "./workflows/migrateUser";
 export { TransferWorkflow } from "./workflows/transfer";

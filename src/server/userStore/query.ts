@@ -136,19 +136,35 @@ const trackService = (row: ExportRow): ServiceId => {
   return "spotify";
 };
 
+export interface ExportOptions {
+  /**
+   * Include rows another play shadows.
+   *
+   * An account merge copies every play, not just the canonical ones, so that
+   * deleting a source in the survivor can re-promote what it shadowed
+   * (ARCHITECTURE §4). A user-facing export keeps the canonical-only view.
+   */
+  readonly includeDuplicates?: boolean;
+}
+
 /**
- * Pages canonical plays in insertion order.
+ * Pages plays in insertion order.
  *
  * A numeric cursor is the last id returned, so a caller that resumes after a
- * workflow step or a closed tab never skips or repeats a row.
+ * workflow step or a closed tab never skips or repeats a row. Canonical plays
+ * only unless `includeDuplicates` asks for every row; the cursor pages by
+ * `p.id` either way.
  */
 export const exportPlays = (
   sql: Sql,
   cursor: number | null,
   limit: number,
+  options: ExportOptions = {},
 ): ExportPage => {
   const pageSize = clampLimit(limit, 5_000);
   const after = Math.max(Math.trunc(cursor ?? 0), 0);
+  const canonicalOnly =
+    options.includeDuplicates === true ? "" : "and p.duplicate_of is null";
 
   const rows = sql.exec<ExportRow>(
     `select
@@ -176,7 +192,7 @@ export const exportPlays = (
           where s.track_id = t.id and s.service = p.source limit 1),
          (select min(s.service) from track_sources s where s.track_id = t.id)
        )
-     where p.duplicate_of is null and p.id > ?
+     where p.id > ? ${canonicalOnly}
      order by p.id asc
      limit ?`,
     after,

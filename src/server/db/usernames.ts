@@ -173,6 +173,35 @@ const make = Effect.gen(function* () {
       } as const;
     });
 
+  /**
+   * Hands an active name to another account when the accounts merge (T22).
+   *
+   * The one-active-name index is the guard: an account that already holds a
+   * name makes the update match nothing, so the caller holds the name instead
+   * of leaving the database to reject it. The write is a single statement, so
+   * the check cannot be raced between two calls.
+   */
+  const transfer = (
+    name: string,
+    fromAccountId: string,
+    toAccountId: string,
+  ) =>
+    sql<Username>`
+      UPDATE usernames
+      SET account_id = ${toAccountId}
+      WHERE name = ${name}
+        AND account_id = ${fromAccountId}
+        AND status = 'active'
+        AND NOT EXISTS (
+          SELECT 1 FROM usernames
+          WHERE account_id = ${toAccountId} AND status = 'active'
+        )
+      RETURNING ${sql.literal(columns)}
+    `.pipe(
+      Effect.mapError(databaseError("Failed to transfer the username")),
+      Effect.map((rows): Username | null => rows[0] ?? null),
+    );
+
   /** Releases a name when its account is deleted; it stays held for 30 days. */
   const release = (name: string, holdUntil: number) =>
     sql<{ name: string }>`
@@ -197,7 +226,16 @@ const make = Effect.gen(function* () {
       Effect.map((rows) => rows.length),
     );
 
-  return { byName, byAccount, claim, isAvailable, rename, release, releaseExpired };
+  return {
+    byName,
+    byAccount,
+    claim,
+    isAvailable,
+    rename,
+    transfer,
+    release,
+    releaseExpired,
+  };
 });
 
 export interface UsernamesService {
@@ -220,6 +258,12 @@ export interface UsernamesService {
     now: number,
     redirectUntil: number,
   ) => Effect.Effect<RenameResult, UpstreamError>;
+  /** Gives an active name to another account (T22); null when it could not move. */
+  readonly transfer: (
+    name: string,
+    fromAccountId: string,
+    toAccountId: string,
+  ) => Effect.Effect<Username | null, UpstreamError>;
   readonly release: (
     name: string,
     holdUntil: number,

@@ -7,6 +7,7 @@ import {
   HttpApiSchema,
 } from "effect/http-api";
 
+import { MergeGroup } from "./account";
 import { UpstreamError } from "./errors";
 import { ImportGroup } from "./imports";
 import { JobGroup } from "./jobs";
@@ -891,6 +892,7 @@ export const ConnectionsGroup = HttpApiGroup.make("connections").add(
 
 export const Api = HttpApi.make("spotistats")
   .add(AccountGroup)
+  .add(MergeGroup)
   .add(ConfigGroup)
   .add(ProfileGroup)
   .add(SessionGroup)
