@@ -17,7 +17,6 @@ import { ProfileSkeleton } from "~/components/ProfileSkeleton";
 import { PublicLayout } from "~/components/PublicLayout";
 import { Seo } from "~/components/Seo";
 import { hasSpotifyCallbackResult, logout } from "~/client/auth";
-import { discoveryEnabled } from "~/client/features";
 import { authReady, authStore } from "~/client/storage";
 import { isContentPath, isNotFoundPath, isPublicPath, titleForPath } from "~/lib/seo";
 import { createShortcut } from "~/lib/shortcut";
@@ -29,7 +28,6 @@ interface NavItem {
   path: string;
   label: string;
   shortcut: string;
-  enabled?: () => boolean;
 }
 
 const navItems: ReadonlyArray<NavItem> = [
@@ -37,16 +35,8 @@ const navItems: ReadonlyArray<NavItem> = [
   { path: "/favourites/tracks", label: "Favourites", shortcut: "2" },
   { path: "/export", label: "Export Data", shortcut: "3" },
   { path: "/account", label: "Account", shortcut: "4" },
-  {
-    path: "/discover",
-    label: "Discover",
-    shortcut: "5",
-    enabled: discoveryEnabled,
-  },
+  { path: "/discover", label: "Discover", shortcut: "5" },
 ];
-
-const visibleNavItems = () =>
-  navItems.filter((item) => item.enabled?.() !== false);
 
 function LoadingScreen() {
   return <main class="page meta">Loading_</main>;
@@ -97,7 +87,7 @@ function AppHeader(props: { onLogout: () => void }) {
         aria-label="Main"
         class="no-scrollbar hidden min-w-0 grow basis-0 items-center gap-2 overflow-x-auto sm:flex"
       >
-        <For each={visibleNavItems()}>
+        <For each={navItems}>
           {(item) => <NavLink item={item} />}
         </For>
       </nav>
@@ -110,7 +100,7 @@ function AppHeader(props: { onLogout: () => void }) {
         <DialogContent>
           <DialogTitle>Menu</DialogTitle>
           <nav aria-label="Main" class="mt-4 grid gap-2">
-            <For each={visibleNavItems()}>
+            <For each={navItems}>
               {(item) => <NavLink item={item} onNavigate={() => setMenuOpen(false)} />}
             </For>
           </nav>
@@ -165,12 +155,9 @@ export function RootLayout(props: { children?: JSX.Element }) {
     },
   );
 
-  // Discovery is flagged, so the shortcut stays registered but does nothing
-  // while the feature is off.
   for (const shortcut of navItems) {
     for (const modifier of ["Alt", "Control", "Meta"]) {
       createShortcut([modifier, shortcut.shortcut], () => {
-        if (shortcut.enabled?.() === false) return;
         navigate(shortcut.path);
       });
     }

@@ -95,6 +95,16 @@ export default defineConfig({
       },
     },
     {
+      // `Flags.snapshot()` is a zero-argument method because the service mirrors
+      // the Flagship read API (`snapshot()` beside `isEnabled(key)`, ARCHITECTURE
+      // §9). Hoisting it to a constant would make the surface inconsistent for
+      // no runtime gain.
+      files: ["src/server/flags.ts"],
+      rules: {
+        "effecttsgo/lazy-effect": "off",
+      },
+    },
+    {
       // Tests deliberately pass hand-built values through the unknown decoder,
       // which is the point of the decoder, and inspect thrown error instances
       // rather than forwarding them.

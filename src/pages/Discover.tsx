@@ -19,7 +19,6 @@ import {
   writeDiscoveryDraft,
   type DiscoveryDraft,
 } from "~/client/discovery";
-import { discoveryEnabled } from "~/client/features";
 import { getProfile, runSpotify } from "~/client/spotify";
 import { authStore } from "~/client/storage";
 import { CoverImage } from "~/components/CoverImage";
@@ -28,7 +27,6 @@ import type { DiscoveryMode, Mood } from "~/lib/discovery";
 import { externalHref } from "~/lib/url";
 import { Alert } from "~/ui/Alert";
 import { Button } from "~/ui/Button";
-import NotFoundPage from "./NotFound";
 
 const modeOptions: Array<{ value: DiscoveryMode; label: string }> = [
   { value: "new", label: "New to your history" },
@@ -44,16 +42,8 @@ const moodOptions: Array<{ value: Mood; label: string }> = [
   { value: "upbeat", label: "Upbeat — brighter, energetic" },
 ];
 
-/**
- * The route stays registered, but the flag decides whether the feature exists
- * for this person.
- */
 export default function DiscoverPage() {
-  return (
-    <Show when={discoveryEnabled()} fallback={<NotFoundPage />}>
-      <Discover />
-    </Show>
-  );
+  return <Discover />;
 }
 
 const hasPermission = () => {

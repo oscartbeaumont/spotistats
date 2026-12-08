@@ -7,6 +7,7 @@ import { Api } from "~/api";
 
 import { AccountGroupLive } from "./api";
 import { DatabaseLive } from "./db";
+import { ConfigGroupLive } from "./handlers/config";
 import { SpotifyLive } from "./spotify";
 import { TrackingLive } from "./tracking";
 
@@ -37,6 +38,7 @@ export const ServicesLive = Layer.mergeAll(
 
 const AppLive = HttpApiBuilder.layer(Api).pipe(
   Layer.provideMerge(AccountGroupLive),
+  Layer.provideMerge(ConfigGroupLive(env)),
   Layer.provideMerge(ServicesLive),
   Layer.provideMerge(HttpServer.layerServices),
 );

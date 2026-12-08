@@ -10,10 +10,10 @@ P0.2 to P0.4 and T40 (production cutover) are Oscar's; T41 runs 14 days after cu
 | T38 | Maintenance mode and announcement | in progress | rd/t38-maintenance-mode | ses_dab97ce22ffeuTyTvP7vcryl3v |  |
 | T01 | Bindings, exports and typed env | merged | rd/t01-bindings-and-config | ses_dab97ce1effeK0CGJlGglTMcVn | Open questions: Oscar should confirm the exact Apple secret names when setting P0.4 secrets; if T15 needs a single PEM/`.p8` secret instead of APPLE_PRIVATE_KEY, the config and .dev.vars.example must be updated together.; PUBLIC_ORIGIN is the production origin for every mode, as ARCHITECTURE specifi |
 | T04 | Crypto utilities | merged | rd/t04-crypto | ses_dab97cfbeffekvFK6xCmm8DBO6 |  |
-| T02 | Flags service and `/api/config` | todo | rd/t02-flags |  |  |
-| T03 | D1 global schema and repositories | todo | rd/t03-d1-schema |  |  |
+| T02 | Flags service and `/api/config` | merged | rd/t02-flags | ses_dab79c70effexMJbzFF1wPnDsu | Open questions: Should /api/config expose per-account flags on the public endpoint once sessions exist (i.e. evaluate with accountId), or always report the anonymous view? The contract currently permits either, and T05/T26 must decide the caching headers if the answer becomes account-specific.; The  |
+| T03 | D1 global schema and repositories | review | rd/t03-d1-schema | ses_dab79c846ffeiq9rCnJ0SvSP4Q |  |
 | T05 | Sessions and auth middleware | todo | rd/t05-sessions |  |  |
-| T06 | UserStore Durable Object | todo | rd/t06-userstore |  |  |
+| T06 | UserStore Durable Object | in progress | rd/t06-userstore | ses_dab79c892ffeMiZs58gvydBCSr |  |
 | T07 | Port stats queries to UserStore | todo | rd/t07-stats-port |  |  |
 | T08 | UpstreamLimiter Durable Object | todo | rd/t08-limiter |  |  |
 | T09 | Jobs API and JobHub live progress | todo | rd/t09-jobs |  |  |

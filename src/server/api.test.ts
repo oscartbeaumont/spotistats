@@ -7,6 +7,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Api, type WeeklyAccess } from "~/api";
 
 import { AccountGroupLive } from "./api";
+import { ConfigGroupLive } from "./handlers/config";
 import { Spotify, type SpotifyProfile } from "./spotify";
 import { Tracking } from "./tracking";
 
@@ -34,6 +35,9 @@ const tracking = {
 
 const ApiLayer = HttpApiBuilder.layer(Api).pipe(
   Layer.provide(AccountGroupLive),
+  // The config group needs no bindings in this test; every flag falls back to
+  // its default because no Flagship binding is provided.
+  Layer.provide(ConfigGroupLive({})),
   Layer.provide(
     Layer.mergeAll(
       Layer.mock(Spotify, spotify),

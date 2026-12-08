@@ -331,6 +331,50 @@ export const AccountGroup = HttpApiGroup.make("account").add(
   }),
 );
 
-export const Api = HttpApi.make("spotistats").add(AccountGroup);
+/** Every music service a Spotistats account can connect (ARCHITECTURE §6). */
+export const ServiceId = Schema.Literals([
+  "spotify",
+  "apple-music",
+  "youtube-music",
+  "lastfm",
+  "soundcloud",
+]);
+
+export type ServiceId = typeof ServiceId.Type;
+
+/** Feature flags that are not scoped to one music service (ARCHITECTURE §9). */
+export const FeatureKey = Schema.Literals([
+  "feature-transfers",
+  "feature-public-profiles",
+  "feature-file-imports",
+]);
+
+export type FeatureKey = typeof FeatureKey.Type;
+
+/**
+ * `GET /api/config`: what the app may offer this request's account right
+ * now. Disabled services and features are absent from the UI, and their
+ * routes refuse the request, so the client and the worker read one answer.
+ */
+export const Config = Schema.Struct({
+  services: Schema.Record(
+    ServiceId,
+    Schema.Struct({ enabled: Schema.Boolean }),
+  ),
+  features: Schema.Record(FeatureKey, Schema.Boolean),
+});
+
+export type Config = typeof Config.Type;
+
+/** Public: the landing page and every signed-in page need it before auth. */
+export const ConfigGroup = HttpApiGroup.make("config").add(
+  HttpApiEndpoint.get("config", "/api/config", {
+    success: Config,
+  }),
+);
+
+export const Api = HttpApi.make("spotistats")
+  .add(AccountGroup)
+  .add(ConfigGroup);
 
 export type Api = typeof Api;
