@@ -31,6 +31,12 @@ export interface MiddlewareRoutes {
   handleJobLive(request: Request): Promise<Response | null>;
   /** `/api/auth/*`: the generic OAuth start and callback routes (T11). */
   authHandler(request: Request): Promise<Response>;
+  /**
+   * The Apple Music bridge (T15): `/api/apple/developer-token` and
+   * `/api/connections/apple-music/music-token`. Raw handlers like the OAuth
+   * routes, because the MusicKit step is a browser flow with its own statuses.
+   */
+  appleHandler(request: Request): Promise<Response>;
   apiHandler(request: Request): Promise<Response>;
   /**
    * The share cards (`/og.png`, `/@name/og.png`, `/api/me/card.png`). They
@@ -156,6 +162,7 @@ function announcementResponse(value: string | undefined): Response {
  * - A cross-site mutating `/api/*` request — a plain 403 before anything runs.
  * - `/account/stats/login` and `/account/stats/callback` — the stats OAuth flow.
  * - `/api/auth/*` — the generic OAuth start and callback routes.
+ * - `/api/apple/*` and the Apple Music token route — MusicKit's bridge (T15).
  * - `/api/*` — the Effect `HttpApi`.
  * - `/ph_ed90f8/*` — the PostHog proxy.
  * - `/assets/*` — a file the static host did not find, so a plain 404.
@@ -252,6 +259,23 @@ export function createMiddleware(
     if (pathname.startsWith("/api/auth/")) {
       const response = await routes.authHandler(request);
       setHeader(response, "Cache-Control", "no-store");
+
+      return withSecurityHeaders(response);
+    }
+
+    // The Apple Music bridge is a browser flow like OAuth: it answers with JSON
+    // and its own statuses rather than the shared contract's typed errors.
+    if (
+      pathname.startsWith("/api/apple/") ||
+      pathname === "/api/connections/apple-music/music-token"
+    ) {
+      const response = await routes.appleHandler(request);
+
+      // The handler owns the policy: a connection token is never cached, and
+      // the developer token gets a short private cache (T15).
+      if (!response.headers.has("cache-control")) {
+        setHeader(response, "Cache-Control", "no-store");
+      }
 
       return withSecurityHeaders(response);
     }

@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { Effect } from "effect";
 
 import { createAuthHandler } from "./auth/routes";
+import { createAppleHandler } from "./handlers/apple";
 import type { Env } from "./env";
 import {
   ServicesLive,
@@ -59,6 +60,12 @@ export default createMiddleware(
       ),
     handleJobLive,
     authHandler,
+    appleHandler: createAppleHandler({
+      db: env.DB,
+      flags: env,
+      tokenKey: env.TOKEN_ENCRYPTION_KEY,
+      bindings: workerEnv,
+    }),
     // The generated bindings lose the self-referencing Durable Object classes
     // (T01); `env.ts` carries the accurate shape.
     // oxlint-disable-next-line quality/no-chained-type-assertions -- generated bindings lose the DO classes

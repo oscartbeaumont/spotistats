@@ -835,6 +835,38 @@ export const ProfileGroup = HttpApiGroup.make("profile").add(
 );
 
 /**
+ * The Apple Music bridge's shared shapes (T15, ARCHITECTURE §5, §12).
+ *
+ * Sign in with Apple proves the identity; MusicKit JS then mints a Music User
+ * Token in the browser with a developer token from this Worker. The routes
+ * themselves are raw handlers beside the OAuth ones, because the MusicKit step
+ * is a same-origin browser flow rather than part of the JSON API.
+ */
+export const AppleDeveloperToken = Schema.Struct({
+  token: Schema.String,
+  /** Milliseconds since the epoch, from the JWT's `exp`. */
+  expiresAt: Schema.Finite,
+});
+
+export type AppleDeveloperToken = typeof AppleDeveloperToken.Type;
+
+export const AppleMusicToken = Schema.Struct({
+  // Apple Music User Tokens are opaque JWTs; the bound keeps a huge body out.
+  musicUserToken: Schema.String.check(Schema.isBetweenLength(1, 4_096)),
+});
+
+export type AppleMusicToken = typeof AppleMusicToken.Type;
+
+/** What Settings shows after MusicKit has authorised the account. */
+export const AppleMusicConnection = Schema.Struct({
+  connected: Schema.Literal(true),
+  /** The account's Apple Music storefront, for the connection label. */
+  storefront: Schema.String,
+});
+
+export type AppleMusicConnection = typeof AppleMusicConnection.Type;
+
+/**
  * One connection's manual history refresh (T13, ARCHITECTURE §12).
  *
  * The quarter-hour cron is the normal path; this is the "Refresh" button. It

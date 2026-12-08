@@ -30,6 +30,11 @@ const bindings = {
   GOOGLE_CLIENT_SECRET: "google-client-secret",
   SOUNDCLOUD_CLIENT_ID: "soundcloud-client-id",
   SOUNDCLOUD_CLIENT_SECRET: "soundcloud-client-secret",
+  APPLE_TEAM_ID: "apple-team-id",
+  APPLE_KEY_ID: "apple-key-id",
+  APPLE_PRIVATE_KEY: "apple-private-key",
+  APPLE_CLIENT_ID: "apple-client-id",
+  APPLE_CLIENT_SECRET: "apple-client-secret",
   UPSTREAM_LIMITER: namespace,
 };
 
@@ -39,6 +44,7 @@ describe("musicServices", () => {
 
     expect(services.map((service) => service.id)).toEqual([
       "spotify",
+      "apple-music",
       "lastfm",
       "youtube-music",
       "soundcloud",
@@ -58,6 +64,26 @@ describe("musicServices", () => {
         likedTracks: "readwrite",
         savedAlbums: "readwrite",
         followedArtists: "readwrite",
+      },
+      catalog: { isrc: true, search: true },
+      writeBatch: "batch",
+    });
+  });
+
+  it("registers Apple Music with the capabilities from the table", () => {
+    const services = musicServices(bindings);
+    const apple = services.find((service) => service.id === "apple-music");
+
+    expect(apple?.capabilities).toEqual({
+      signIn: true,
+      history: { api: "approx", backfill: false, fileImport: true },
+      nowPlaying: false,
+      topLists: "partial",
+      library: {
+        playlists: "readwrite",
+        likedTracks: "readwrite",
+        savedAlbums: "readwrite",
+        followedArtists: "none",
       },
       catalog: { isrc: true, search: true },
       writeBatch: "batch",

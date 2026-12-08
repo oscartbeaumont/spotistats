@@ -9,6 +9,8 @@ const statsCallback = vi.fn(async () => new Response(null, { status: 302 }));
 
 const authHandler = vi.fn(async () => new Response(null, { status: 302 }));
 
+const appleHandler = vi.fn(async () => new Response("{}", { status: 200 }));
+
 const apiHandler = vi.fn(async () => new Response("{}", { status: 200 }));
 
 const handleJobLive = vi.fn(async (): Promise<Response | null> => null);
@@ -28,6 +30,7 @@ const makeMiddleware = (
     statsCallback,
     handleJobLive,
     authHandler,
+    appleHandler,
     handleImage,
     apiHandler,
     isPostHogPath: () => false,
@@ -48,6 +51,7 @@ const withMaintenance = (mode: string) =>
       statsCallback,
       handleJobLive,
       authHandler,
+      appleHandler,
       handleImage,
       apiHandler,
       isPostHogPath: () => false,
@@ -66,6 +70,7 @@ const withAnnouncement = (announcement: string | undefined) =>
       statsCallback,
       handleJobLive,
       authHandler,
+      appleHandler,
       handleImage,
       apiHandler,
       isPostHogPath: () => false,
@@ -208,6 +213,46 @@ describe("Origin check for mutating API requests", () => {
 
     expect(authHandler).toHaveBeenCalledTimes(2);
     expect(apiHandler).not.toHaveBeenCalled();
+  });
+
+  it("routes the Apple Music bridge to its own handler", async () => {
+    const developerToken = await call("/api/apple/developer-token");
+
+    expect(developerToken.response.status).toBe(200);
+    expect(appleHandler).toHaveBeenCalledOnce();
+    expect(apiHandler).not.toHaveBeenCalled();
+
+    const musicToken = await call(
+      "/api/connections/apple-music/music-token",
+      { method: "POST", origin: productionOrigin },
+    );
+
+    expect(musicToken.response.status).toBe(200);
+    expect(appleHandler).toHaveBeenCalledTimes(2);
+    expect(apiHandler).not.toHaveBeenCalled();
+  });
+
+  it("keeps the Apple handler's own cache policy", async () => {
+    appleHandler.mockResolvedValueOnce(
+      new Response("{}", {
+        status: 200,
+        headers: { "cache-control": "private, max-age=300" },
+      }),
+    );
+
+    const { response } = await call("/api/apple/developer-token");
+
+    expect(response.headers.get("cache-control")).toBe("private, max-age=300");
+  });
+
+  it("still refuses a cross-site Music token post", async () => {
+    const { response } = await call(
+      "/api/connections/apple-music/music-token",
+      { method: "POST", origin: "https://evil.example" },
+    );
+
+    expect(response.status).toBe(403);
+    expect(appleHandler).not.toHaveBeenCalled();
   });
 
   describe("in development", () => {
