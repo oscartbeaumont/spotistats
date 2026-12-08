@@ -4,6 +4,8 @@ import { UpstreamError } from "~/api/errors";
 
 import { Identities, type Identity } from "../db/identities";
 import { Jobs } from "../db/jobs";
+import { OAuthStates } from "../db/oauthStates";
+import { Sessions } from "../db/sessions";
 import { Flags, type FlagsSource } from "../flags";
 import { JobHubs } from "../jobs/hub";
 import type { MusicService } from "../services/MusicService";
@@ -19,11 +21,12 @@ import {
 /**
  * The nightly maintenance sweep (T13, ARCHITECTURE §2).
  *
- * Four jobs the quarter-hourly cron has no business doing: pause dormant
+ * Six jobs the quarter-hourly cron has no business doing: pause dormant
  * connections, warn about a credential that is about to lapse, free expired
- * usernames, and delete finished jobs. The parts run in sequence, and a
- * failure fails the whole sweep so the next night retries it as a unit; the
- * one exception is clearing a job's hub, which is a cache and only logged.
+ * usernames, delete finished jobs, and sweep expired sessions and OAuth
+ * states. The parts run in sequence, and a failure fails the whole sweep so
+ * the next night retries it as a unit; the one exception is clearing a job's
+ * hub, which is a cache and only logged.
  *
  * A service that is switched off is skipped by cron and left exactly as it
  * is (ARCHITECTURE §9): the pause and the expiry warning are intersected with
@@ -37,6 +40,8 @@ export interface DailyReport {
   readonly usernamesReleased: number;
   readonly jobsRemoved: number;
   readonly hubsRemoved: number;
+  readonly sessionsRemoved: number;
+  readonly oauthStatesRemoved: number;
 }
 
 export interface DailyMaintenanceShape {
@@ -68,7 +73,13 @@ const make = (
 ): Effect.Effect<
   DailyMaintenanceShape,
   never,
-  Identities | Jobs | JobHubs | ProfileService | MusicServices
+  | Identities
+  | Jobs
+  | JobHubs
+  | ProfileService
+  | MusicServices
+  | OAuthStates
+  | Sessions
 > =>
   Effect.gen(function* () {
     const identities = yield* Identities;
@@ -76,6 +87,8 @@ const make = (
     const hubs = yield* JobHubs;
     const profiles = yield* ProfileService;
     const music = yield* MusicServices;
+    const sessions = yield* Sessions;
+    const oauthStates = yield* OAuthStates;
     const now = options.now ?? Date.now;
 
     /**
@@ -163,19 +176,26 @@ const make = (
         flaggable.length === 0 ? 0 : yield* flagExpiring(flaggable, at);
       const usernamesReleased = yield* profiles.releaseExpired;
 
+      // Expired rows can never authenticate again, so the sweep is pure
+      // hygiene: without it, abandoned sign-ins and callback states accumulate
+      // forever.
+      const sessionsRemoved = yield* sessions.removeExpired(at);
+      const oauthStatesRemoved = yield* oauthStates.removeExpired(at);
+
       const cutoff = at - finishedJobRetentionMs;
-      // The hub ids are read before the rows are deleted: after the DELETE
-      // there is nothing left to address a hub by.
-      const finished = yield* jobs.finishedBefore(cutoff);
+      // The DELETE returns exactly the ids it removed, so the sweep clears the
+      // hubs of those jobs and not a hub whose row was inserted since.
+      const finished = yield* jobs.removeFinishedBefore(cutoff);
       const hubsRemoved = yield* removeHubs(finished);
-      const jobsRemoved = yield* jobs.removeFinishedBefore(cutoff);
 
       return {
         paused,
         flagged,
         usernamesReleased,
-        jobsRemoved,
+        jobsRemoved: finished.length,
         hubsRemoved,
+        sessionsRemoved,
+        oauthStatesRemoved,
       } satisfies DailyReport;
     });
 
@@ -193,7 +213,12 @@ export class DailyMaintenance extends Context.Service<
   ): Layer.Layer<
     DailyMaintenance,
     never,
-    Identities | Jobs | JobHubs | ProfileService
+    | Identities
+    | Jobs
+    | JobHubs
+    | ProfileService
+    | OAuthStates
+    | Sessions
   > =>
     Layer.effect(this, this.make(options)).pipe(
       Layer.provide(

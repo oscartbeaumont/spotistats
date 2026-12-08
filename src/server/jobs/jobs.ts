@@ -29,6 +29,12 @@ export interface CreateJobInput {
   readonly kind: JobKind;
   /** Validated by the kind's own Effect Schema before this is called. */
   readonly params: JobJson;
+  /**
+   * A caller-derived id, for work whose request can be retried: the merge
+   * derives it from the signed offer, so a double submit creates one job.
+   * Every other caller gets a ULID.
+   */
+  readonly id?: string;
 }
 
 export interface JobDetail {
@@ -43,6 +49,12 @@ export interface JobDetail {
 export interface JobsOptions {
   /** Injected in tests so the throttle and timestamps are deterministic. */
   readonly now?: () => number;
+  /**
+   * The bucket holding a job's scratch files. A transfer snapshots its source
+   * library here so a replay is deterministic; cancelling removes them, since
+   * no replay can need them after the job is terminal.
+   */
+  readonly bucket?: R2Bucket;
 }
 
 /** Parses a `*_json` column, returning null for absent or corrupt data. */
@@ -63,6 +75,35 @@ export const decodeSnapshot = (text: string | null): JobSnapshot | null => {
 const log = (message: string, cause: unknown) =>
   Effect.sync(() => {
     console.error(message, cause);
+  });
+
+/** Deletes the R2 scratch files a transfer wrote under its job id. */
+const removeJobSnapshots = (
+  bucket: R2Bucket,
+  accountId: string,
+  jobId: string,
+): Effect.Effect<void, UpstreamError> =>
+  Effect.tryPromise({
+    try: async () => {
+      const prefix = `transfers/${accountId}/${jobId}/`;
+      let cursor: string | undefined;
+
+      do {
+        const listed = await bucket.list({ prefix, cursor });
+
+        await Promise.all(
+          listed.objects.map((object) => bucket.delete(object.key)),
+        );
+
+        cursor = listed.truncated ? listed.cursor : undefined;
+      } while (cursor !== undefined);
+    },
+    catch: () =>
+      new UpstreamError({
+        service: "storage",
+        message: "Could not remove the cancelled job's transfer files",
+        status: null,
+      }),
   });
 
 const limitReached = (): Effect.Effect<never, TooManyActiveJobs> =>
@@ -141,28 +182,26 @@ const make = (options: JobsOptions = {}) =>
 
     const create = (input: CreateJobInput) =>
       Effect.gen(function* () {
-        if ((yield* store.activeCount(input.accountId)) >= MAX_ACTIVE_JOBS) {
-          return yield* limitReached();
-        }
-
+        // The cap is enforced inside this INSERT, so two concurrent creates
+        // cannot both win the last slot.
+        const fields = {
+          accountId: input.accountId,
+          kind: input.kind,
+          paramsJson: JSON.stringify(input.params),
+        };
         const job = yield* store.create(
-          {
-            accountId: input.accountId,
-            kind: input.kind,
-            paramsJson: JSON.stringify(input.params),
-          },
+          input.id === undefined ? fields : { ...fields, id: input.id },
           now(),
         );
 
-        // Two concurrent creates can both pass the count above. Re-check after
-        // this insert: the loser gives its slot back rather than leaving three
-        // jobs running, which is the only outcome the cap exists to prevent.
-        if ((yield* store.activeCount(input.accountId)) > MAX_ACTIVE_JOBS) {
-          yield* store.finish(
-            job.id,
-            { status: "cancelled", resultJson: null, error: null },
-            now(),
-          );
+        if (job === null) {
+          // A caller-supplied id makes creation idempotent: the racing request
+          // finds the row the first one inserted and shares its job.
+          if (input.id !== undefined) {
+            const existing = yield* store.byId(input.id);
+
+            if (existing !== null) return existing;
+          }
 
           return yield* limitReached();
         }
@@ -240,6 +279,22 @@ const make = (options: JobsOptions = {}) =>
                   log(`Could not stop the workflow for ${job.id}`, error),
               }),
             );
+        }
+
+        // The workflow may never get to run its own cleanup after terminate,
+        // so the cancel removes the transfer snapshots here. A failed cleanup
+        // costs storage, not the job's outcome.
+        if (options.bucket !== undefined) {
+          yield* removeJobSnapshots(
+            options.bucket,
+            job.accountId,
+            job.id,
+          ).pipe(
+            Effect.catchTags({
+              UpstreamError: (error) =>
+                log(`Could not remove the transfer files for ${job.id}`, error),
+            }),
+          );
         }
 
         return (yield* store.byId(job.id)) ?? job;

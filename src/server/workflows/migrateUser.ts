@@ -185,7 +185,7 @@ export class MigrateUserWorkflow extends WorkflowEntrypoint<Env> {
             const existing = yield* jobs.byId(jobId);
 
             if (existing === null) {
-              yield* jobs.create(
+              const created = yield* jobs.create(
                 {
                   id: jobId,
                   accountId: account.accountId,
@@ -194,6 +194,15 @@ export class MigrateUserWorkflow extends WorkflowEntrypoint<Env> {
                 },
                 now,
               );
+
+              // A migrate row is never refused by the account's job cap, so
+              // null means the insert genuinely did not happen. Continuing
+              // would run the migration against a job row that does not exist.
+              if (created === null) {
+                return yield* new MigrationFailure({
+                  message: "Could not create the migration's job row.",
+                });
+              }
             }
 
             yield* jobs.setStatus(jobId, "running", now);

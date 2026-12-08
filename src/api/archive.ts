@@ -25,6 +25,17 @@ import { ServiceId } from "./services";
 export const archiveFormat = "spotistats-archive";
 export const archiveVersion = 1;
 
+/**
+ * The largest restore archive this build accepts, compressed or decompressed.
+ *
+ * The upload path reads the whole file, decompresses it and parses the JSON,
+ * so the isolate holds several copies at once until streaming exists. 25 MB is
+ * the largest library that fits without risking an out-of-memory; the client
+ * imports this constant so both sides refuse the same file with the same
+ * sentence.
+ */
+export const maxRestoreArchiveBytes = 25 * 1024 * 1024;
+
 /** A track in a library list, with when it was saved where the source knows. */
 export const ArchiveTrack = Schema.Struct({
   ...TrackRef.fields,

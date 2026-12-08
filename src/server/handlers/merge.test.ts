@@ -95,6 +95,16 @@ const post = (body: unknown, init: RequestInit = {}) =>
     }),
   );
 
+/** Posts one offer and reads the job the route returned. */
+const submit = async (token: string) => {
+  const response = await post({ offer: token });
+
+  return {
+    status: response.status,
+    job: await response.json<{ readonly id: string }>(),
+  };
+};
+
 /**
  * The history counts the preview reads. The survivor and the merged account
  * get different numbers so the test proves the summary follows the account id
@@ -252,6 +262,26 @@ describe("the account merge API", () => {
     });
     expect(started).toHaveLength(1);
     expect(started[0]).toMatchObject({ kind: "merge" });
+  });
+
+  it("reuses the running job when the same offer is submitted twice", async () => {
+    const token = await offer("account-1", "account-2");
+    const first = await submit(token);
+    const second = await submit(token);
+
+    expect(second.status).toBe(200);
+    expect(second.job.id).toBe(first.job.id);
+    expect(started).toHaveLength(1);
+  });
+
+  it("reuses the running job for a second offer naming the same pair", async () => {
+    const first = await submit(await offer("account-1", "account-2"));
+    const second = await submit(
+      await offer("account-1", "account-2", Date.now() + 1_000),
+    );
+
+    expect(second.job.id).toBe(first.job.id);
+    expect(started).toHaveLength(1);
   });
 
   it("rejects a tampered offer", async () => {

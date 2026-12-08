@@ -687,7 +687,9 @@ describe("ProfileService resolvePublic", () => {
     );
 
     expect(failure?.service).toBe("user-store");
-    expect(failure?.message).toContain("store unavailable");
+    // The cause is logged, not returned: a Durable Object rejection can carry
+    // internal state the browser must not see.
+    expect(failure?.message).toBe("Failed to read the public summary");
   });
 });
 

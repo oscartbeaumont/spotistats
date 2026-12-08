@@ -23,6 +23,7 @@ import {
 import { lastfmClient } from "../services/lastfm/client";
 import { UserStores, UserStoresLive } from "../userStore/client";
 import { runImportJob } from "./importJob";
+import { publishJobEvent } from "./jobPublisher";
 
 /**
  * Server-side history imports (ARCHITECTURE §7.4, T14).
@@ -78,14 +79,8 @@ export class HistoryImportWorkflow extends WorkflowEntrypoint<Env> {
    * hub that cannot be reached is logged, and the next event carries the
    * current state anyway.
    */
-  private async publish(jobId: string, event: JobEvent): Promise<void> {
-    try {
-      const namespace = this.env.JOB_HUB;
-
-      await namespace.get(namespace.idFromName(jobId)).publish(event);
-    } catch (cause) {
-      console.error(`Could not publish ${event.type} for ${jobId}`, cause);
-    }
+  private publish(jobId: string, event: JobEvent): Promise<void> {
+    return publishJobEvent(this.env, jobId, event);
   }
 
   private program(

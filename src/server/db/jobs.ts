@@ -2,9 +2,10 @@ import { Context, Effect, Layer } from "effect";
 import { SqlClient } from "effect/sql/SqlClient";
 
 import type { UpstreamError } from "~/api";
+import { MAX_ACTIVE_JOBS } from "~/api/jobs";
 import { ulid } from "~/lib/ulid";
 
-import { databaseError, firstRow } from "./error";
+import { databaseError } from "./error";
 
 /**
  * Jobs: the durable record of long-running work (ARCHITECTURE §8).
@@ -130,19 +131,41 @@ const toJob = (row: JobRow): Job => ({
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient;
 
+  /**
+   * Inserts a queued job, unless the account already has the maximum active.
+   *
+   * The cap is part of the INSERT's WHERE clause rather than a count followed
+   * by an insert: two concurrent creates would otherwise both pass the count
+   * and leave the account over the limit. Zero rows means the cap was reached
+   * (or, for a caller-supplied id, that a racing create already inserted it).
+   */
   const create = (input: NewJob, now: number) =>
     sql<JobRow>`
       INSERT INTO jobs
         (id, account_id, kind, status, params_json, progress_json, result_json, error,
          workflow_instance_id, result_seen, created_at, updated_at, finished_at)
-      VALUES
-        (${input.id ?? ulid()}, ${input.accountId}, ${input.kind}, 'queued', ${input.paramsJson},
-         NULL, NULL, NULL, NULL, 0, ${now}, ${now}, NULL)
+      SELECT
+        ${input.id ?? ulid()}, ${input.accountId}, ${input.kind}, 'queued', ${input.paramsJson},
+        NULL, NULL, NULL, NULL, 0, ${now}, ${now}, NULL
+      -- An admin migration (T37) is not the account's work and never counts
+      -- against its cap, nor is it refused by one.
+      WHERE ${input.kind} = 'migrate'
+         OR (
+           SELECT COUNT(*)
+           FROM jobs
+           WHERE account_id = ${input.accountId}
+             AND kind <> 'migrate'
+             AND status IN ('queued', 'running', 'needs_review', 'writing', 'waiting_quota')
+         ) < ${MAX_ACTIVE_JOBS}
+      ON CONFLICT (id) DO NOTHING
       RETURNING ${sql.literal(jobColumns)}
     `.pipe(
       Effect.mapError(databaseError("Failed to create the job")),
-      Effect.flatMap(firstRow<JobRow>("Failed to create the job")),
-      Effect.map(toJob),
+      Effect.map((rows): Job | null => {
+        const row = rows[0];
+
+        return row ? toJob(row) : null;
+      }),
     );
 
   const byId = (id: string) =>
@@ -208,23 +231,35 @@ const make = Effect.gen(function* () {
       Effect.map((rows) => rows[0]?.count ?? 0),
     );
 
+  /**
+   * Moves a running job's status. A finished row is never reopened: a workflow
+   * that outlived a cancel must not turn it back into `running`. False means
+   * the row was already finished and the caller should read D1's outcome.
+   */
   const setStatus = (id: string, status: JobStatus, now: number) =>
     sql<{ id: string }>`
       UPDATE jobs
       SET status = ${status}, updated_at = ${now}
       WHERE id = ${id}
+        AND finished_at IS NULL
+        AND status NOT IN ('succeeded', 'failed', 'cancelled')
       RETURNING id
     `.pipe(
       Effect.mapError(databaseError("Failed to update the job's status")),
       Effect.map((rows) => rows.length > 0),
     );
 
-  /** Called at most once a second by JobHub, not on every event. */
+  /**
+   * Called at most once a second by JobHub, not on every event. A finished row
+   * keeps the progress it had when it finished, so a late snapshot cannot
+   * overwrite a terminal state with stale `running` progress.
+   */
   const setProgress = (id: string, progressJson: string, now: number) =>
     sql<{ id: string }>`
       UPDATE jobs
       SET progress_json = ${progressJson}, updated_at = ${now}
       WHERE id = ${id}
+        AND finished_at IS NULL
       RETURNING id
     `.pipe(
       Effect.mapError(databaseError("Failed to store the job's progress")),
@@ -317,7 +352,11 @@ const make = Effect.gen(function* () {
       Effect.map((rows) => rows.map((row) => row.id)),
     );
 
-  /** The nightly cleanup; unfinished jobs are never removed. */
+  /**
+   * The nightly cleanup; unfinished jobs are never removed. The deleted ids
+   * are returned so exactly their JobHubs are cleared, rather than every hub
+   * finished before the cutoff (which could include one inserted since).
+   */
   const removeFinishedBefore = (beforeMs: number) =>
     sql<{ id: string }>`
       DELETE FROM jobs
@@ -325,7 +364,7 @@ const make = Effect.gen(function* () {
       RETURNING id
     `.pipe(
       Effect.mapError(databaseError("Failed to delete the finished jobs")),
-      Effect.map((rows) => rows.length),
+      Effect.map((rows) => rows.map((row) => row.id)),
     );
 
   return {
@@ -346,10 +385,11 @@ const make = Effect.gen(function* () {
 });
 
 export interface JobsService {
+  /** Null when the account already has the maximum active jobs. */
   readonly create: (
     input: NewJob,
     now: number,
-  ) => Effect.Effect<Job, UpstreamError>;
+  ) => Effect.Effect<Job | null, UpstreamError>;
   readonly byId: (id: string) => Effect.Effect<Job | null, UpstreamError>;
   readonly listByAccount: (
     accountId: string,
@@ -392,7 +432,7 @@ export interface JobsService {
   ) => Effect.Effect<ReadonlyArray<string>, UpstreamError>;
   readonly removeFinishedBefore: (
     beforeMs: number,
-  ) => Effect.Effect<number, UpstreamError>;
+  ) => Effect.Effect<ReadonlyArray<string>, UpstreamError>;
 }
 
 export class Jobs extends Context.Service<Jobs, JobsService>()(

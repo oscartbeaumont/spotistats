@@ -3,6 +3,7 @@ import { Effect, Layer, Option, Schema } from "effect";
 import {
   archiveFilename,
   archiveCounts,
+  maxRestoreArchiveBytes,
   parseArchiveText,
 } from "~/api/archive";
 import {
@@ -31,15 +32,15 @@ import { gunzipWithin, isGzip } from "../workflows/archiveWriter";
  * the session themselves because they run before the `HttpApi`.
  */
 
-/** A Worker request body is capped at 100 MB on the paid plan. */
-export const maxUploadBytes = 100 * 1024 * 1024;
-
 /**
- * A decompressed archive is buffered in memory for validation before it is
- * stored. The cap keeps a compressed bomb from taking the isolate down; a real
- * library archive is far below it.
+ * Both the compressed upload and its decompressed JSON are capped at the same
+ * restore size: the route buffers both, so either can exhaust the isolate.
  */
-export const maxArchiveBytes = 100 * 1024 * 1024;
+export const maxUploadBytes = maxRestoreArchiveBytes;
+export const maxArchiveBytes = maxRestoreArchiveBytes;
+
+/** The cap in whole megabytes, for the messages a person sees. */
+const maxRestoreMegabytes = Math.round(maxRestoreArchiveBytes / (1024 * 1024));
 
 const json = (
   body: unknown,
@@ -62,7 +63,7 @@ const tooLarge = (): Response =>
   json(
     {
       _tag: "UploadTooLarge",
-      message: `Backups must be ${maxUploadBytes / (1024 * 1024)} MB or smaller.`,
+      message: `Restore archives must be ${maxRestoreMegabytes} MB or smaller. A backup can be split by choosing fewer items.`,
     },
     413,
   );
@@ -97,10 +98,17 @@ const readUpload = async (
 ): Promise<
   { readonly text: string; readonly bytes: number } | { readonly error: Response }
 > => {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const plain = isGzip(bytes) ? await gunzipWithin(bytes, maxArchiveBytes) : null;
+  let bytes: Uint8Array | null = new Uint8Array(await file.arrayBuffer());
 
-  if (plain !== null) {
+  if (isGzip(bytes)) {
+    const plain = await gunzipWithin(bytes, maxArchiveBytes);
+
+    // Drop the compressed copy before decoding. The JSON string is the largest
+    // allocation on this path, and holding both is how a capped upload still
+    // turns into an out-of-memory.
+    // oxlint-disable-next-line eslint/no-useless-assignment -- releasing the buffer is the point
+    bytes = null;
+
     if (plain.kind === "too-large") return { error: tooLarge() };
 
     return {
@@ -111,7 +119,14 @@ const readUpload = async (
 
   if (bytes.length > maxArchiveBytes) return { error: tooLarge() };
 
-  return { text: new TextDecoder().decode(bytes), bytes: bytes.length };
+  const length = bytes.length;
+  const text = new TextDecoder().decode(bytes);
+
+  // The decoded string no longer needs the bytes it came from.
+  // oxlint-disable-next-line eslint/no-useless-assignment -- releasing the buffer is the point
+  bytes = null;
+
+  return { text, bytes: length };
 };
 
 const safeFilename = (value: string): string =>

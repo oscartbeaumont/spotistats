@@ -8,7 +8,7 @@ import {
 } from "~/api/jobs";
 
 import { DatabaseLive } from "../db";
-import { Jobs as JobsStore } from "../db/jobs";
+import { Jobs as JobsStore, type Job } from "../db/jobs";
 import type { Env } from "../env";
 import { sqlStorage, type Sql } from "../userStore/sql";
 import {
@@ -40,6 +40,64 @@ const SNAPSHOT_KEY = "snapshot";
 /** When `jobs.progress_json` was last written, for the one-per-second cap. */
 const PROGRESS_WRITE_KEY = "progress_written_at";
 
+/** What one mirror attempt did; `adopted` is D1's outcome when it disagrees. */
+interface MirrorOutcome {
+  readonly error: string | null;
+  readonly adopted: JobSnapshot | null;
+}
+
+/** Parses a `*_json` column for a snapshot, treating corruption as null. */
+const decodeJson = (text: string | null): Schema.Json => {
+  if (text === null) return null;
+
+  try {
+    return Option.getOrNull(
+      Schema.decodeUnknownOption(Schema.Json)(JSON.parse(text)),
+    );
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Builds the snapshot D1 already holds.
+ *
+ * A workflow that outlived a cancel keeps publishing; when its status write is
+ * refused, the hub has to take the row's terminal outcome rather than keep a
+ * snapshot that would reopen the job on the next read.
+ */
+const adoptSnapshot = (snapshot: JobSnapshot, row: Job): JobSnapshot => {
+  const base: JobSnapshot = {
+    ...snapshot,
+    // Only a terminal row is adopted; the status is kept as D1 stored it.
+    status: row.status,
+    updatedAt: Math.max(snapshot.updatedAt, row.updatedAt),
+  };
+
+  switch (row.status) {
+    case "succeeded":
+      return {
+        ...base,
+        done: { result: decodeJson(row.resultJson) },
+        failed: null,
+      };
+    case "failed":
+      return {
+        ...base,
+        done: null,
+        failed: { error: row.error ?? "This job failed.", reason: null },
+      };
+    case "cancelled":
+      return {
+        ...base,
+        done: null,
+        failed: { error: "cancelled", reason: "cancelled" },
+      };
+    default:
+      return snapshot;
+  }
+};
+
 /**
  * Live progress for one job, fanned out over hibernating WebSockets.
  *
@@ -50,6 +108,8 @@ const PROGRESS_WRITE_KEY = "progress_written_at";
  */
 export class JobHub extends DurableObject<Env> {
   private readonly sql: Sql;
+  /** Serialises `publish`; see the comment there. */
+  private publishing: Promise<void> = Promise.resolve();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -83,6 +143,23 @@ export class JobHub extends DurableObject<Env> {
    * are throttled to one a second, terminal events are written immediately.
    */
   async publish(raw: unknown): Promise<PublishReply> {
+    // Reading the snapshot, applying the event and storing it spans several
+    // awaits. Two publishes that interleaved here could both accept an event
+    // against the same stale snapshot, so they run one at a time.
+    const run = () => this.publishOne(raw);
+    const result = this.publishing.then(run, run);
+
+    // The chain must survive a failed publish, or every later event would be
+    // rejected by the same rejected promise.
+    this.publishing = result.then(
+      () => undefined,
+      () => undefined,
+    );
+
+    return result;
+  }
+
+  private async publishOne(raw: unknown): Promise<PublishReply> {
     const decoded = Schema.decodeUnknownOption(JobEvent)(raw);
 
     if (Option.isNone(decoded)) return { kind: "invalid-event" };
@@ -108,9 +185,39 @@ export class JobHub extends DurableObject<Env> {
     await this.ctx.storage.put(SNAPSHOT_KEY, snapshot);
     this.broadcast(live);
 
-    const syncError = await this.mirror(existing, snapshot, now);
+    const outcome = await this.mirror(existing, snapshot, now);
 
-    return { kind: "published", snapshot, syncError };
+    if (outcome.adopted === null) {
+      return { kind: "published", snapshot, syncError: outcome.error };
+    }
+
+    // D1 already holds a different outcome (a cancel landed while this event
+    // was in flight). The row is authoritative, so the hub adopts it and tells
+    // the open tabs, instead of keeping a snapshot that disagrees.
+    await this.ctx.storage.put(SNAPSHOT_KEY, outcome.adopted);
+    this.broadcastTerminal(outcome.adopted);
+
+    return { kind: "published", snapshot: outcome.adopted, syncError: outcome.error };
+  }
+
+  /** Tells open tabs about a terminal outcome the hub adopted from D1. */
+  private broadcastTerminal(snapshot: JobSnapshot): void {
+    switch (snapshot.status) {
+      case "succeeded":
+        this.broadcast({ type: "done", result: snapshot.done?.result ?? null });
+        return;
+      case "cancelled":
+        this.broadcast({ type: "failed", error: "cancelled", reason: "cancelled" });
+        return;
+      case "failed":
+        this.broadcast({
+          type: "failed",
+          error: snapshot.failed?.error ?? "This job failed.",
+        });
+        return;
+      default:
+        return;
+    }
   }
 
   /** Writes one per-item row and returns the event with its stored id. */
@@ -155,10 +262,15 @@ export class JobHub extends DurableObject<Env> {
     snapshot: JobSnapshot,
     now: number,
     force = false,
-  ): Promise<string | null> {
+  ): Promise<MirrorOutcome> {
     const jobId = this.jobId();
 
-    if (jobId === null) return "the job hub was addressed without a job id";
+    if (jobId === null) {
+      return {
+        error: "the job hub was addressed without a job id",
+        adopted: null,
+      };
+    }
 
     const terminal = isTerminal(snapshot.status);
     const lastWrite =
@@ -176,6 +288,13 @@ export class JobHub extends DurableObject<Env> {
       const jobs = yield* JobsStore;
 
       if (terminal) {
+        // Persist the terminal snapshot before finishing: the row's progress
+        // column is the fallback a read uses when the hub is unreachable, and
+        // `setProgress` refuses a row that is already finished.
+        if (writeProgress) {
+          yield* jobs.setProgress(jobId, JSON.stringify(snapshot), now);
+        }
+
         const succeeded = snapshot.status === "succeeded";
         const resultJson =
           succeeded && snapshot.done !== null
@@ -196,24 +315,44 @@ export class JobHub extends DurableObject<Env> {
         );
 
         // The row was finished with a different status first (a cancel raced
-        // this event while the hub was unreachable). D1 is authoritative, so
-        // keep its outcome and make the conflict visible.
+        // this event while the hub was unreachable). D1 is authoritative.
         if (!written) {
           console.warn(
             `Job ${jobId} was already finished; keeping the stored outcome`,
           );
+
+          const stored = yield* jobs.byId(jobId);
+
+          return stored === null ? null : adoptSnapshot(snapshot, stored);
         }
-      } else if (snapshot.status !== previous.status) {
-        yield* jobs.setStatus(jobId, snapshot.status, now);
+      } else {
+        // `force` is the alarm retrying a stored snapshot, which may carry a
+        // status change whose write failed; it must reconcile that too.
+        if (force || snapshot.status !== previous.status) {
+          const written = yield* jobs.setStatus(jobId, snapshot.status, now);
+
+          // The row finished between this hub's snapshot and the write.
+          // Without this, a late `writing` event would leave a cancelled job
+          // opening itself again on the next publish.
+          if (!written) {
+            const stored = yield* jobs.byId(jobId);
+
+            if (stored !== null && isTerminal(stored.status)) {
+              return adoptSnapshot(snapshot, stored);
+            }
+          }
+        }
+
+        if (writeProgress) {
+          yield* jobs.setProgress(jobId, JSON.stringify(snapshot), now);
+        }
       }
 
-      if (writeProgress) {
-        yield* jobs.setProgress(jobId, JSON.stringify(snapshot), now);
-      }
+      return null;
     });
 
     try {
-      await Effect.runPromise(
+      const adopted = await Effect.runPromise(
         program.pipe(
           Effect.provide(
             JobsStore.layer.pipe(Layer.provide(DatabaseLive(this.env.DB))),
@@ -229,11 +368,28 @@ export class JobHub extends DurableObject<Env> {
         await this.scheduleFlush(plan.flushAtMs);
       }
 
-      return null;
+      return { error: null, adopted };
     } catch (cause) {
+      // A terminal event must not be lost to one D1 failure: the alarm retries
+      // the stored snapshot. A progress write gets the same retry the throttle
+      // would have scheduled.
+      try {
+        await this.ctx.storage.setAlarm(
+          Date.now() + PROGRESS_WRITE_INTERVAL_MS,
+        );
+      } catch (alarmCause) {
+        console.error(
+          `Could not schedule a mirror retry for ${jobId}`,
+          alarmCause,
+        );
+      }
+
       // The snapshot and the tabs are already updated, so report the failed
       // mirror rather than losing the event; the next publish retries it.
-      return cause instanceof Error ? cause.message : String(cause);
+      return {
+        error: cause instanceof Error ? cause.message : String(cause),
+        adopted: null,
+      };
     }
   }
 
@@ -262,12 +418,27 @@ export class JobHub extends DurableObject<Env> {
   async alarm(): Promise<void> {
     if (this.jobId() === null) return;
 
+    // Share the publish chain: an alarm that read the snapshot while a publish
+    // was still storing it would otherwise mirror the older state over the new
+    // one.
+    const run = () => this.flushStoredSnapshot();
+    const result = this.publishing.then(run, run);
+
+    this.publishing = result.then(
+      () => undefined,
+      () => undefined,
+    );
+
+    await result;
+  }
+
+  private async flushStoredSnapshot(): Promise<void> {
     const stored = await this.ctx.storage.get<JobSnapshot>(SNAPSHOT_KEY);
 
     if (stored === undefined) return;
 
     const now = Date.now();
-    const error = await this.mirror(stored, stored, now, true);
+    const { error } = await this.mirror(stored, stored, now, true);
 
     if (error !== null) {
       await this.ctx.storage.setAlarm(now + PROGRESS_WRITE_INTERVAL_MS);

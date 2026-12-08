@@ -48,12 +48,17 @@ export const toRecord = (job: Job, snapshot = decodeSnapshot(job.progressJson)):
 
 const notFound = () => Effect.fail(new HttpApiError.NotFound({}));
 
-const hubFailure = (message: string, cause: unknown) =>
-  new UpstreamError({
+const hubFailure = (message: string, cause: unknown) => {
+  // The cause stays in the Worker log: a Durable Object rejection can carry
+  // internal ids, and the browser only needs the fixed sentence.
+  console.error(message, cause);
+
+  return new UpstreamError({
     service: "job-hub",
-    message: `${message}: ${cause instanceof Error ? cause.message : String(cause)}`,
+    message,
     status: null,
   });
+};
 
 export const JobGroupLive = (
   env: Pick<Env, "PUBLIC_ORIGIN" | "FLAGS_OVERRIDE">,

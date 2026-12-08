@@ -219,12 +219,17 @@ export const parseSummaryVersion = (
 
 const storeFailure =
   (message: string) =>
-  (cause: unknown): UpstreamError =>
-    new UpstreamError({
+  (cause: unknown): UpstreamError => {
+    // The cause stays in the Worker log: a Durable Object rejection can carry
+    // internal ids or SQL text that must not reach the browser.
+    console.error(message, cause);
+
+    return new UpstreamError({
       service: "user-store",
-      message: `${message}: ${String(cause)}`,
+      message,
       status: null,
     });
+  };
 
 /** Awaits one Durable Object RPC call and maps a transport failure to a 502. */
 const read = <A>(

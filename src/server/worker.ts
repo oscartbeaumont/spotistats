@@ -57,7 +57,9 @@ export function createWorker(dependencies: WorkerDependencies) {
               report.flagged > 0 ||
               report.jobsRemoved > 0 ||
               report.hubsRemoved > 0 ||
-              report.usernamesReleased > 0
+              report.usernamesReleased > 0 ||
+              report.sessionsRemoved > 0 ||
+              report.oauthStatesRemoved > 0
             ) {
               console.log("Daily maintenance", report);
             }

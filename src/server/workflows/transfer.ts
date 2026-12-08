@@ -3,7 +3,7 @@ import {
   type WorkflowEvent,
   type WorkflowStep,
 } from "cloudflare:workers";
-import { Effect, Layer, Option, Schema } from "effect";
+import { Effect, Layer, Option, Result, Schema } from "effect";
 
 import type { JobEvent } from "~/api/jobs";
 import { TransferParams } from "~/api/transfers";
@@ -24,6 +24,7 @@ import {
   type ServiceSource,
   type TransferTarget,
 } from "./transferIo";
+import { publishJobEvent } from "./jobPublisher";
 import { runTransfer, type TransferStep } from "./transferRun";
 
 /**
@@ -67,15 +68,9 @@ class TransferWorkflowFailure extends Schema.TaggedError<
 }) {}
 
 export class TransferWorkflow extends WorkflowEntrypoint<Env> {
-  /** Progress must never fail the job; the next event carries current state. */
-  private async publish(jobId: string, event: JobEvent): Promise<void> {
-    try {
-      const namespace = this.env.JOB_HUB;
-
-      await namespace.get(namespace.idFromName(jobId)).publish(event);
-    } catch (cause) {
-      console.error(`Could not publish ${event.type} for ${jobId}`, cause);
-    }
+  /** Progress must never fail the job; a terminal event also writes D1. */
+  private publish(jobId: string, event: JobEvent): Promise<void> {
+    return publishJobEvent(this.env, jobId, event);
   }
 
   /** Adapts Cloudflare's step object to the small surface the runner uses. */
@@ -134,13 +129,52 @@ export class TransferWorkflow extends WorkflowEntrypoint<Env> {
     const jobs = JobsStore.layer.pipe(Layer.provide(database));
     const identities = Identities.layer.pipe(Layer.provide(database));
 
-    const job = await Effect.runPromise(
-      Effect.gen(function* () {
-        const store = yield* JobsStore;
+    // Reading the row is itself a Workflow step: Workflows only retries steps,
+    // so a bare read that hits a D1 outage would fail the instance without
+    // ever publishing a terminal event.
+    const readJob = (): Promise<{ readonly accountId: string } | null> =>
+      step.do(
+        "job",
+        { retries: { limit: 3, delay: "5 seconds", backoff: "exponential" } },
+        async () => {
+          const lookup = await Effect.runPromise(
+            Effect.result(
+              Effect.gen(function* () {
+                const store = yield* JobsStore;
 
-        return yield* store.byId(event.instanceId);
-      }).pipe(Effect.provide(jobs)),
-    ).catch(() => null);
+                return yield* store.byId(event.instanceId);
+              }).pipe(Effect.provide(jobs)),
+            ),
+          );
+
+          if (Result.isFailure(lookup)) throw lookup.failure;
+
+          return lookup.success === null
+            ? null
+            : { accountId: lookup.success.accountId };
+        },
+      );
+
+    let job: { readonly accountId: string } | null;
+
+    try {
+      job = await readJob();
+    } catch (failure) {
+      // The step's retries ran out. Publish a terminal failure so the row does
+      // not stay queued forever; the message is fixed because a D1 rejection
+      // can carry internals.
+      console.error(
+        `Could not read the job for transfer ${event.instanceId}`,
+        failure,
+      );
+
+      await this.publish(event.instanceId, {
+        type: "failed",
+        error: "This transfer could not start because its job could not be read.",
+      });
+
+      return;
+    }
 
     if (job === null) {
       await this.publish(event.instanceId, {
@@ -206,6 +240,40 @@ export class TransferWorkflow extends WorkflowEntrypoint<Env> {
 
     const stepRunner = this.step(step);
     const publish = (jobEvent: JobEvent) => this.publish(event.instanceId, jobEvent);
+
+    // The snapshots are created outside the program so a terminated or failed
+    // run can still clean them up: the workflow gets no chance to run its own
+    // cleanup on a terminate, and R2 would otherwise keep every aborted job's
+    // source library.
+    const snapshotPrefix = `transfers/${accountId}/${event.instanceId}/`;
+    const snapshots = {
+      put: async (key: string, value: unknown) => {
+        await env.FILES.put(key, JSON.stringify(value), {
+          httpMetadata: { contentType: "application/json" },
+        });
+      },
+      get: async (key: string) => {
+        const object = await env.FILES.get(key);
+
+        return object === null ? undefined : object.json<Schema.Json>();
+      },
+      cleanup: async () => {
+        let cursor: string | undefined;
+
+        do {
+          const listed = await env.FILES.list({
+            prefix: snapshotPrefix,
+            cursor,
+          });
+
+          await Promise.all(
+            listed.objects.map((object) => env.FILES.delete(object.key)),
+          );
+
+          cursor = listed.truncated ? listed.cursor : undefined;
+        } while (cursor !== undefined);
+      },
+    };
 
     const program = Effect.gen(function* () {
       const identityStore = yield* Identities;
@@ -277,36 +345,6 @@ export class TransferWorkflow extends WorkflowEntrypoint<Env> {
         };
       }
 
-      const snapshotPrefix = `transfers/${accountId}/${event.instanceId}/`;
-      const snapshots = {
-        put: async (key: string, value: unknown) => {
-          await env.FILES.put(key, JSON.stringify(value), {
-            httpMetadata: { contentType: "application/json" },
-          });
-        },
-        get: async (key: string) => {
-          const object = await env.FILES.get(key);
-
-          return object === null ? undefined : object.json<Schema.Json>();
-        },
-        cleanup: async () => {
-          let cursor: string | undefined;
-
-          do {
-            const listed = await env.FILES.list({
-              prefix: snapshotPrefix,
-              cursor,
-            });
-
-            await Promise.all(
-              listed.objects.map((object) => env.FILES.delete(object.key)),
-            );
-
-            cursor = listed.truncated ? listed.cursor : undefined;
-          } while (cursor !== undefined);
-        },
-      };
-
       const io = createTransferIo({
         jobId: event.instanceId,
         accountId,
@@ -369,6 +407,15 @@ export class TransferWorkflow extends WorkflowEntrypoint<Env> {
       await this.publish(event.instanceId, {
         type: "failed",
         error: describe(failure),
+      });
+    } finally {
+      // Idempotent: the runner already cleaned up on a normal finish, and this
+      // covers a throw, a terminate and a run whose replay cannot need them.
+      await snapshots.cleanup().catch((cause: unknown) => {
+        console.error(
+          `Could not clean up the transfer snapshots for ${event.instanceId}`,
+          cause,
+        );
       });
     }
   }

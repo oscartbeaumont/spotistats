@@ -74,6 +74,14 @@ export type ArtistLookup =
   | { readonly kind: "ok"; readonly artist: ArtistRef | null }
   | { readonly kind: "quota"; readonly resumesAtMs: number };
 
+/**
+ * An album lookup's result. A quota pause is data rather than a missing album:
+ * treating it as "no match" would silently drop the rest of the saved albums.
+ */
+export type AlbumLookup =
+  | { readonly kind: "ok"; readonly album: AlbumRef | null }
+  | { readonly kind: "quota"; readonly resumesAtMs: number };
+
 export type MatchOutcome = {
   readonly status: MatchBucket;
   readonly best: TrackRef | null;
@@ -122,7 +130,7 @@ export interface TransferIo {
   readonly followArtists: (
     artists: readonly ArtistRef[],
   ) => Promise<WriteResult>;
-  readonly resolveAlbum: (album: AlbumRef) => Promise<AlbumRef | null>;
+  readonly resolveAlbum: (album: AlbumRef) => Promise<AlbumLookup>;
   readonly resolveArtist: (artist: ArtistRef) => Promise<ArtistLookup>;
   /** Writes the CSV into R2; null means the report could not be stored. */
   readonly writeReport: (csv: string) => Promise<string | null>;
@@ -696,13 +704,14 @@ const writeAlbums = async (
       for (const album of batch) {
         const match = await io.resolveAlbum(album);
 
-        if (match === null) {
+        if (match.kind === "quota") return match;
+        if (match.album === null) {
           failed.push({
             track: album,
             reason: "No matching album in the target service.",
           });
         } else {
-          resolved.push(match);
+          resolved.push(match.album);
         }
       }
 

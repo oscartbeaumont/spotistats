@@ -119,6 +119,15 @@ const create = (jobs: JobsService, overrides: { kind?: "transfer"; accountId?: s
     params: { source: "spotify" },
   });
 
+/** Creates a merge job with a fixed id, for the idempotent-create case. */
+const withId = (jobs: JobsService) =>
+  jobs.create({
+    accountId: "account-1",
+    kind: "merge",
+    params: { survivorAccountId: "account-1", mergedAccountId: "account-2" },
+    id: "merge-fixed-id",
+  });
+
 const setProgress = (id: string, snapshot: JobSnapshot) =>
   test.run((sql) =>
     Effect.gen(function* () {
@@ -165,6 +174,60 @@ describe("creating a job", () => {
 
     expect(outcome?._tag).toBe("TooManyActiveJobs");
     expect(outcome?._tag === "TooManyActiveJobs" ? outcome.limit : 0).toBe(2);
+  });
+
+  it("gives the last free slot to exactly one of two concurrent creates", async () => {
+    const doubles = { hub: hubDouble(), workflows: workflowDouble() };
+
+    const outcomes = await run(doubles, (jobs) =>
+      Effect.gen(function* () {
+        yield* create(jobs);
+
+        const attempt = () =>
+          create(jobs).pipe(
+            Effect.match({
+              onFailure: (error) => error,
+              onSuccess: () => null,
+            }),
+          );
+
+        return yield* Effect.all([attempt(), attempt()], { concurrency: 2 });
+      }),
+    );
+
+    expect(outcomes.filter((outcome) => outcome === null)).toHaveLength(1);
+    expect(
+      outcomes.filter((outcome) => outcome?._tag === "TooManyActiveJobs"),
+    ).toHaveLength(1);
+
+    const active = await test.run((sql) =>
+      Effect.gen(function* () {
+        const store = yield* JobsStore;
+
+        return yield* store.activeCount("account-1");
+      }).pipe(
+        Effect.provide(
+          JobsStore.layer.pipe(Layer.provide(Layer.succeed(SqlClient, sql))),
+        ),
+      ),
+    );
+
+    expect(active).toBe(2);
+  });
+
+  it("returns the existing job for a caller-supplied id", async () => {
+    const doubles = { hub: hubDouble(), workflows: workflowDouble() };
+
+    const [first, second] = await run(doubles, (jobs) =>
+      Effect.gen(function* () {
+        const first = yield* withId(jobs);
+
+        return [first, yield* withId(jobs)] as const;
+      }),
+    );
+
+    expect(second.id).toBe(first.id);
+    expect(doubles.workflows.starts).toHaveLength(1);
   });
 
   it("does not count another account's jobs against the limit", async () => {

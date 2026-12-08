@@ -11,6 +11,7 @@ import type { ClaimUsernameResult, ProfileServiceShape } from "../profiles";
 import { AccountGroupLive, SessionGroupLive } from "../api";
 import { Accounts } from "../db/accounts";
 import { Identities, type Identity } from "../db/identities";
+import type { Job } from "../db/jobs";
 import { Sessions } from "../db/sessions";
 import { ImportGroupLive } from "../imports/api";
 import { JobGroupLive } from "../jobs/api";
@@ -80,6 +81,12 @@ const deletion = {
   softDelete: vi.fn(
     (): Effect.Effect<boolean, UpstreamError> => Effect.succeed(true),
   ),
+  list: vi.fn(
+    (): Effect.Effect<ReadonlyArray<Job>, UpstreamError> => Effect.succeed([]),
+  ),
+  cancel: vi.fn(
+    (job: Job): Effect.Effect<Job, UpstreamError> => Effect.succeed(job),
+  ),
 };
 
 const userStores = Layer.succeed(UserStores, {
@@ -122,7 +129,10 @@ const handlerFor = (
           remove: deletion.remove,
         }),
         Layer.mock(Sessions, { removeByAccount: deletion.removeByAccount }),
-        Layer.mock(Jobs, {}),
+        Layer.mock(Jobs, {
+          list: deletion.list,
+          cancel: deletion.cancel,
+        }),
         Layer.mock(Accounts, { softDelete: deletion.softDelete }),
         Layer.succeed(SyncQueue, { enqueue: () => Effect.succeed(0) }),
         Layer.mock(JobHubs, {
@@ -455,6 +465,37 @@ describe("DELETE /api/account", () => {
       expect.any(Number),
     );
     expect(response.headers.get("set-cookie") ?? "").toContain("ss_session=");
+  });
+
+  it("cancels running jobs before deleting their history", async () => {
+    const running: Job = {
+      id: "job-1",
+      accountId: "account-1",
+      kind: "transfer",
+      status: "running",
+      paramsJson: "{}",
+      progressJson: null,
+      resultJson: null,
+      error: null,
+      workflowInstanceId: "job-1",
+      resultSeen: false,
+      createdAt: 0,
+      updatedAt: 0,
+      finishedAt: null,
+    };
+
+    deletion.list.mockReturnValueOnce(Effect.succeed([running]));
+    use();
+
+    const response = await request("/api/account?confirm=delete", {
+      method: "DELETE",
+    });
+
+    expect(response.status).toBe(200);
+    expect(deletion.cancel).toHaveBeenCalledWith(running);
+    expect(
+      deletion.cancel.mock.invocationCallOrder[0],
+    ).toBeLessThan(deletion.deleteAll.mock.invocationCallOrder[0] ?? 0);
   });
 
   it("stops before touching the account when the history cannot be deleted", async () => {

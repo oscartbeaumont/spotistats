@@ -10,12 +10,14 @@ import {
   UsernameTaken,
   UpstreamError,
 } from "~/api";
+import { isTerminal } from "~/lib/jobs";
 
 import { expireSessionCookie } from "../api";
 import { Accounts } from "../db/accounts";
 import { Identities } from "../db/identities";
 import { Sessions } from "../db/sessions";
 import { Flags, type FlagsSource } from "../flags";
+import { Jobs } from "../jobs/jobs";
 import { ProfileService } from "../profiles";
 import { UserStores } from "../userStore/client";
 import {
@@ -164,21 +166,15 @@ export const ProfileGroupLive = <R = never>(
             return yield* new HttpApiError.BadRequest({});
           }
 
-          const stores = yield* UserStores;
+          const jobs = yield* Jobs;
+          const active = (yield* jobs.list(accountId, 100)).filter(
+            (job) => !isTerminal(job.status),
+          );
 
-          yield* Effect.tryPromise({
-            try: () => stores.forAccount(accountId).deleteAll(),
-            catch: () =>
-              new UpstreamError({
-                service: "database",
-                message: "Failed to delete the account's history",
-                status: null,
-              }),
-          });
-
-          // Free the name as a 30-day hold, so links to the old profile cannot
-          // be inherited by whoever claims it next (ARCHITECTURE §11).
-          yield* service.releaseName(accountId);
+          // Stop the work before anything it depends on disappears: a running
+          // transfer would otherwise keep writing into a store or a connection
+          // that deletion just removed.
+          for (const job of active) yield* jobs.cancel(job);
 
           const sessions = yield* Sessions;
 
@@ -190,6 +186,30 @@ export const ProfileGroupLive = <R = never>(
           const rows = yield* identities.listByAccount(accountId);
 
           for (const row of rows) yield* identities.remove(row.id);
+
+          // Last, because it tombstones the store: once this returns, an
+          // in-flight ingest is refused rather than recreating history.
+          const stores = yield* UserStores;
+
+          yield* Effect.tryPromise({
+            try: () => stores.forAccount(accountId).deleteAll(),
+            catch: (cause) => {
+              console.error(
+                `Failed to delete the account's history for ${accountId}`,
+                cause,
+              );
+
+              return new UpstreamError({
+                service: "database",
+                message: "Failed to delete the account's history",
+                status: null,
+              });
+            },
+          });
+
+          // Free the name as a 30-day hold, so links to the old profile cannot
+          // be inherited by whoever claims it next (ARCHITECTURE §11).
+          yield* service.releaseName(accountId);
 
           const accounts = yield* Accounts;
 

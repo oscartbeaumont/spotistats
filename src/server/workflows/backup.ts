@@ -3,7 +3,7 @@ import {
   type WorkflowEvent,
   type WorkflowStep,
 } from "cloudflare:workers";
-import { Effect, Layer, Option, Schema } from "effect";
+import { Effect, Layer, Option, Result, Schema } from "effect";
 
 import { archiveFilename, type ArchiveCounts } from "~/api/archive";
 import {
@@ -28,6 +28,7 @@ import {
   type BackupProgress,
 } from "./backupArchive";
 import { gzipTextWriter, r2MultipartSink } from "./archiveWriter";
+import { publishJobEvent } from "./jobPublisher";
 import { makeConnectionProvider } from "./transferIo";
 
 /**
@@ -78,14 +79,8 @@ type ArchiveStepResult =
   | { readonly status: "cancelled" };
 
 export class BackupWorkflow extends WorkflowEntrypoint<Env> {
-  private async publish(jobId: string, event: JobEvent): Promise<void> {
-    try {
-      const namespace = this.env.JOB_HUB;
-
-      await namespace.get(namespace.idFromName(jobId)).publish(event);
-    } catch (cause) {
-      console.error(`Could not publish ${event.type} for ${jobId}`, cause);
-    }
+  private publish(jobId: string, event: JobEvent): Promise<void> {
+    return publishJobEvent(this.env, jobId, event);
   }
 
   async run(
@@ -110,13 +105,49 @@ export class BackupWorkflow extends WorkflowEntrypoint<Env> {
     const jobs = JobsStore.layer.pipe(Layer.provide(database));
     const identities = Identities.layer.pipe(Layer.provide(database));
 
-    const job = await Effect.runPromise(
-      Effect.gen(function* () {
-        const store = yield* JobsStore;
+    // Reading the row is itself a Workflow step: Workflows only retries steps,
+    // so a bare read that hits a D1 outage would fail the instance without
+    // ever publishing a terminal event.
+    const readJob = (): Promise<{ readonly accountId: string } | null> =>
+      step.do(
+        "job",
+        { retries: { limit: 3, delay: "5 seconds", backoff: "exponential" } },
+        async () => {
+          const lookup = await Effect.runPromise(
+            Effect.result(
+              Effect.gen(function* () {
+                const store = yield* JobsStore;
 
-        return yield* store.byId(jobId);
-      }).pipe(Effect.provide(jobs)),
-    ).catch(() => null);
+                return yield* store.byId(jobId);
+              }).pipe(Effect.provide(jobs)),
+            ),
+          );
+
+          if (Result.isFailure(lookup)) throw lookup.failure;
+
+          return lookup.success === null
+            ? null
+            : { accountId: lookup.success.accountId };
+        },
+      );
+
+    let job: { readonly accountId: string } | null;
+
+    try {
+      job = await readJob();
+    } catch (failure) {
+      // The step's retries ran out. Publish a terminal failure so the row does
+      // not stay queued forever; the message is fixed because a D1 rejection
+      // can carry internals.
+      console.error(`Could not read the job for backup ${jobId}`, failure);
+
+      await this.publish(jobId, {
+        type: "failed",
+        error: "This backup could not start because its job could not be read.",
+      });
+
+      return;
+    }
 
     if (job === null) {
       await this.publish(jobId, {

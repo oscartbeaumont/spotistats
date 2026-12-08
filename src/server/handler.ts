@@ -12,6 +12,7 @@ import { DatabaseLive } from "./db";
 import { Accounts } from "./db/accounts";
 import { Identities } from "./db/identities";
 import { Jobs as JobsRepo } from "./db/jobs";
+import { OAuthStates } from "./db/oauthStates";
 import { Profiles as ProfilesRepo } from "./db/profiles";
 import { Sessions } from "./db/sessions";
 import { Usernames } from "./db/usernames";
@@ -90,7 +91,7 @@ const workerEnv = env as unknown as Env;
 const JobHubsLayer = JobHubsLive(workerEnv);
 
 /** `Jobs` also needs the hub and the workflow bindings it drives. */
-const JobServicesLive = JobsLive().pipe(
+const JobServicesLive = JobsLive({ bucket: workerEnv.FILES }).pipe(
   Layer.provide(JobHubsLayer),
   Layer.provide(JobWorkflowsLive(workerEnv)),
   Layer.provide(PlatformLive),
@@ -208,9 +209,16 @@ const SyncLayers = Layer.mergeAll(
     Layer.provideMerge(Layer.mergeAll(SyncMusicLive, SyncTokensLive)),
   ),
   // The sweep reads the job rows directly; `JobsLive` above is the API
-  // service built on the same repository, not the repository itself.
+  // service built on the same repository, not the repository itself. The
+  // session and OAuth-state sweeps use their own repositories.
   DailyMaintenance.layer({ source: workerEnv, services: syncMusicServices }).pipe(
-    Layer.provide(JobsRepo.layer.pipe(Layer.provide(DatabaseLayer))),
+    Layer.provide(
+      Layer.mergeAll(
+        JobsRepo.layer,
+        OAuthStates.layer,
+        Sessions.layer,
+      ).pipe(Layer.provide(DatabaseLayer)),
+    ),
   ),
 );
 

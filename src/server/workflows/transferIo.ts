@@ -1,5 +1,6 @@
 import { Effect, Option, Schema, Stream } from "effect";
 
+import { maxRestoreArchiveBytes } from "~/api/archive";
 import type { JobEvent, JobItemInput } from "~/api/jobs";
 import type { TransferItems } from "~/api/transfers";
 import { ServiceId } from "~/api/services";
@@ -433,6 +434,17 @@ const readArchive = async (
         });
       }
 
+      // `object.json()` parses the whole document in memory. The upload route
+      // stores uncompressed JSON, so this is the same cap it enforced; a file
+      // that slipped past it must not reach the parser.
+      if (object.size > maxRestoreArchiveBytes) {
+        throw new ReadPageFailure({
+          message: `That backup is larger than ${Math.round(
+            maxRestoreArchiveBytes / (1024 * 1024),
+          )} MB and cannot be restored.`,
+        });
+      }
+
       const decoded = Schema.decodeUnknownOption(Archive)(await object.json());
 
       if (Option.isNone(decoded)) {
@@ -722,7 +734,7 @@ export const createTransferIo = (deps: TransferIoDeps): TransferIo => {
             );
           }),
     resolveAlbum: async (album) => {
-      if (Option.isNone(catalog)) return null;
+      if (Option.isNone(catalog)) return { kind: "ok", album: null };
 
       try {
         const connection = await deps.target.connection();
@@ -737,9 +749,13 @@ export const createTransferIo = (deps: TransferIoDeps): TransferIo => {
               )
             : Option.none<AlbumRef>();
 
-        if (Option.isSome(byUpc)) return byUpc.value;
+        if (Option.isSome(byUpc)) {
+          return { kind: "ok", album: byUpc.value };
+        }
 
-        if (catalog.value.albumSearch === undefined) return null;
+        if (catalog.value.albumSearch === undefined) {
+          return { kind: "ok", album: null };
+        }
 
         const found = await Effect.runPromise(
           catalog.value.albumSearch(connection, {
@@ -748,11 +764,20 @@ export const createTransferIo = (deps: TransferIoDeps): TransferIo => {
           }),
         );
 
-        return Option.getOrNull(found);
-      } catch {
-        // A lookup failure is a failed album in the report; it must not stop
-        // the other albums or turn into a workflow failure the UI cannot act on.
-        return null;
+        return { kind: "ok", album: Option.getOrNull(found) };
+      } catch (cause) {
+        // A quota pause is not a missing album: the run sleeps until the reset
+        // and retries instead of reporting every remaining album as no-match.
+        if (failureTag(cause) === "ServiceQuotaExhausted") {
+          return {
+            kind: "quota",
+            resumesAtMs: quotaResume(cause) ?? now() + 3_600_000,
+          };
+        }
+
+        // Any other lookup failure is a failed album in the report; it must not
+        // stop the other albums or turn into a workflow failure.
+        return { kind: "ok", album: null };
       }
     },
     resolveArtist: async (artist) => {

@@ -4,7 +4,9 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { Accounts } from "../db/accounts";
 import { Identities } from "../db/identities";
-import { Jobs } from "../db/jobs";
+import { Jobs, type JobsService } from "../db/jobs";
+import { OAuthStates } from "../db/oauthStates";
+import { Sessions } from "../db/sessions";
 import { createTestDatabase, type TestDatabase } from "../db/testDatabase";
 import { JobHubs, type JobHubStub } from "../jobs/hub";
 import { ProfileService } from "../profiles";
@@ -54,6 +56,8 @@ const harness = (options: Options = {}) => {
         Identities.layer,
         Accounts.layer,
         Jobs.layer,
+        Sessions.layer,
+        OAuthStates.layer,
         profiles,
         hubs,
       ),
@@ -70,6 +74,8 @@ const harness = (options: Options = {}) => {
         | Identities
         | Accounts
         | Jobs
+        | Sessions
+        | OAuthStates
         | DailyMaintenance
         | ProfileService
       >,
@@ -95,6 +101,22 @@ const start = (options: Options = {}) => {
   open = built.database;
   return built;
 };
+
+/** Creates a job the test expects the cap to allow. */
+const createJob = (
+  jobs: JobsService,
+  input: Parameters<JobsService["create"]>[0],
+  now: number,
+) =>
+  jobs.create(input, now).pipe(
+    Effect.map((job) => {
+      if (job === null) {
+        throw new Error("the test expected room for another job");
+      }
+
+      return job;
+    }),
+  );
 
 /** Apple Music is off by default; these cases switch it on explicitly. */
 const appleEnabled: FlagsSource = {
@@ -307,14 +329,8 @@ describe("daily maintenance", () => {
         const account = yield* accounts.create({ displayName: "Listener" }, T0);
         const jobs = yield* Jobs;
 
-        const old = yield* jobs.create(
-          { accountId: account.id, kind: "import", paramsJson: "{}" },
-          T0 - 100 * day,
-        );
-        const recent = yield* jobs.create(
-          { accountId: account.id, kind: "import", paramsJson: "{}" },
-          T0 - 10 * day,
-        );
+        const old = yield* createJob(jobs, { accountId: account.id, kind: "import", paramsJson: "{}" }, T0 - 100 * day);
+        const recent = yield* createJob(jobs, { accountId: account.id, kind: "import", paramsJson: "{}" }, T0 - 10 * day);
 
         yield* jobs.finish(
           old.id,
@@ -346,6 +362,57 @@ describe("daily maintenance", () => {
     expect(result.recentJob).not.toBeNull();
   });
 
+  it("sweeps expired sessions and OAuth states", async () => {
+    const { run } = start();
+
+    const result = await run(
+      Effect.gen(function* () {
+        const accounts = yield* Accounts;
+        const account = yield* accounts.create({ displayName: "Listener" }, T0);
+        const sessions = yield* Sessions;
+        const states = yield* OAuthStates;
+
+        yield* sessions.create(
+          { id: "session-live", accountId: account.id, expiresAt: T0 + day },
+          T0,
+        );
+        yield* sessions.create(
+          { id: "session-expired", accountId: account.id, expiresAt: T0 - 1 },
+          T0 - day,
+        );
+        yield* states.create(
+          {
+            id: "state-live",
+            service: "spotify",
+            intent: "signin",
+            requestedScopes: "",
+            returnTo: "/",
+            expiresAt: T0 + day,
+          },
+          T0,
+        );
+        yield* states.create(
+          {
+            id: "state-expired",
+            service: "spotify",
+            intent: "signin",
+            requestedScopes: "",
+            returnTo: "/",
+            expiresAt: T0 - 1,
+          },
+          T0 - day,
+        );
+
+        const daily = yield* DailyMaintenance;
+
+        return yield* daily.run;
+      }),
+    );
+
+    expect(result.sessionsRemoved).toBe(1);
+    expect(result.oauthStatesRemoved).toBe(1);
+  });
+
   it("never deletes a job that has not finished", async () => {
     const { run, deletedHubs } = start();
 
@@ -355,10 +422,7 @@ describe("daily maintenance", () => {
         const account = yield* accounts.create({ displayName: "Listener" }, T0);
         const jobs = yield* Jobs;
 
-        const running = yield* jobs.create(
-          { accountId: account.id, kind: "transfer", paramsJson: "{}" },
-          T0 - 200 * day,
-        );
+        const running = yield* createJob(jobs, { accountId: account.id, kind: "transfer", paramsJson: "{}" }, T0 - 200 * day);
 
         const daily = yield* DailyMaintenance;
         const report = yield* daily.run;

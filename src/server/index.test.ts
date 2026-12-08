@@ -17,6 +17,8 @@ const report: DailyReport = {
   usernamesReleased: 0,
   jobsRemoved: 0,
   hubsRemoved: 0,
+  sessionsRemoved: 0,
+  oauthStatesRemoved: 0,
 };
 
 const skipped: SyncOutcome = { _tag: "skipped", reason: "missing" };

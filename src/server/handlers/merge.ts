@@ -1,12 +1,13 @@
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { HttpApiBuilder, HttpApiError } from "effect/http-api";
 
 import { Api, ServiceId, UpstreamError } from "~/api";
 import {
+  MergeJobParams,
   MergeOfferRejected,
-  type MergeJobParams,
   type MergePreview,
 } from "~/api/account";
+import { isTerminal } from "~/lib/jobs";
 
 import { withAccount } from "../api";
 import { verifyMergeOffer } from "../auth/mergeOffer";
@@ -75,6 +76,60 @@ const rejectOffer = (secret: string, token: string) =>
         Effect.fail(new MergeOfferRejected({ reason: "expired" })),
     }),
   );
+
+/**
+ * Whether an existing merge job is for the same pair of accounts.
+ *
+ * The saved `params_json` is decoded through the same schema the job was
+ * created with, so a row from an older build reads as "not the same" rather
+ * than being matched by string comparison.
+ */
+const sameMerge = (paramsJson: string, params: MergeJobParams): boolean => {
+  try {
+    const decoded = Option.getOrNull(
+      Schema.decodeUnknownOption(MergeJobParams)(JSON.parse(paramsJson)),
+    );
+
+    return (
+      decoded !== null &&
+      decoded.survivorAccountId === params.survivorAccountId &&
+      decoded.mergedAccountId === params.mergedAccountId
+    );
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * A job id derived from the offer's signature.
+ *
+ * The same offer posted twice produces the same id, so the second insert loses
+ * the primary-key race and the jobs service hands back the job the first one
+ * created. The offer is already unique per redemption window.
+ */
+const mergeJobId = (offer: string): Effect.Effect<string, UpstreamError> =>
+  Effect.tryPromise({
+    try: async () => {
+      const digest = await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(offer),
+      );
+      const hex = [...new Uint8Array(digest)]
+        .map((byte) => byte.toString(16).padStart(2, "0"))
+        .join("");
+
+      return `merge-${hex.slice(0, 32)}`;
+    },
+    catch: (cause) => {
+      console.error("Could not derive the merge job id", cause);
+
+      return new UpstreamError({
+        service: "database",
+        message: "Could not prepare the merge job",
+        status: null,
+      });
+    },
+  });
 
 /** The canonical service order, so two cards list their chips the same way. */
 const serviceRank = new Map<string, number>(
@@ -191,11 +246,23 @@ export const MergeGroupLive = (env: Pick<Env, "TOKEN_ENCRYPTION_KEY">) =>
             };
             const jobs = yield* Jobs;
 
+            // A double submit (or a retried request) must not start a second
+            // merge: two workflows would move the same history twice.
+            const existing = (yield* jobs.list(account.id, 100)).find(
+              (job) =>
+                job.kind === "merge" &&
+                !isTerminal(job.status) &&
+                sameMerge(job.paramsJson, params),
+            );
+
+            if (existing !== undefined) return toRecord(existing);
+
             return toRecord(
               yield* jobs.create({
                 accountId: account.id,
                 kind: "merge",
                 params,
+                id: yield* mergeJobId(payload.offer),
               }),
             );
           }),

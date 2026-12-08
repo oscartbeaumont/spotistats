@@ -151,6 +151,7 @@ class FakeTarget {
   readonly artists: ArtistRef[] = [];
   quotaOnce = false;
   quotaAddOnce = false;
+  quotaAlbumOnce = false;
   failLikedOnce = false;
   private nextId = 1;
 
@@ -277,11 +278,22 @@ const makeWorld = (
       target.artists.push(...artists);
       return { kind: "ok" };
     },
-    resolveAlbum: async (album) => ({
-      ...album,
-      service: "spotify",
-      id: `album-${album.title}`,
-    }),
+    resolveAlbum: async (album) => {
+      if (target.quotaAlbumOnce) {
+        target.quotaAlbumOnce = false;
+
+        return { kind: "quota", resumesAtMs: 5_000 };
+      }
+
+      return {
+        kind: "ok",
+        album: {
+          ...album,
+          service: "spotify",
+          id: `album-${album.title}`,
+        },
+      };
+    },
     resolveArtist: async (artist) => ({
       kind: "ok",
       artist: {
@@ -1155,6 +1167,38 @@ describe("the transfer run", () => {
     ]);
     expect(world.steps.cache.has("write:liked-tracks:0:retry1")).toBe(true);
     expect(world.target.liked).toHaveLength(2);
+  });
+
+  it("waits out a quota pause while resolving an album", async () => {
+    const album: AlbumRef = {
+      service: "soundcloud",
+      id: "album-source-1",
+      title: "The Album",
+      artists: ["The Artist"],
+    };
+    const world = makeWorld(source({ savedAlbums: [album] }));
+
+    world.target.quotaAlbumOnce = true;
+
+    const outcome = await run(world, {
+      items: {
+        playlists: [],
+        likedTracks: false,
+        savedAlbums: true,
+        followedArtists: false,
+      },
+    });
+
+    expect(outcome.status).toBe("succeeded");
+    expect(
+      world.events.some((event) => event.type === "quota_wait"),
+    ).toBe(true);
+    expect(world.steps.sleeps).toEqual([
+      { name: "quota:write:saved-albums:0:0", ms: 4_000 },
+    ]);
+    expect(world.target.albums.map((written) => written.id)).toEqual([
+      "album-The Album",
+    ]);
   });
 
   it("marks the rows of a failed write so a retry can find them", async () => {

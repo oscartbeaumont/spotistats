@@ -19,6 +19,7 @@ import { CloudflareEnvLive, type Env } from "../env";
 import { makeMergeIo } from "../merge/operations";
 import { MergeFailure, runMergeAccounts, type MergeStep } from "../merge/plan";
 import { UserStoresLive } from "../userStore/client";
+import { publishJobEvent } from "./jobPublisher";
 
 /**
  * Merging one account into another (T22, ARCHITECTURE §5).
@@ -62,14 +63,8 @@ export class MergeAccountsWorkflow extends WorkflowEntrypoint<Env> {
    * hub that cannot be reached is logged, and the next event carries the
    * current state anyway.
    */
-  private async publish(jobId: string, event: JobEvent): Promise<void> {
-    try {
-      const namespace = this.env.JOB_HUB;
-
-      await namespace.get(namespace.idFromName(jobId)).publish(event);
-    } catch (cause) {
-      console.error(`Could not publish ${event.type} for ${jobId}`, cause);
-    }
+  private publish(jobId: string, event: JobEvent): Promise<void> {
+    return publishJobEvent(this.env, jobId, event);
   }
 
   private program(

@@ -22,6 +22,22 @@ const withJobs = withService(Jobs, Jobs.layer);
 const run = <A, E>(program: (jobs: JobsService) => Effect.Effect<A, E>) =>
   withJobs(test, program);
 
+/** Creates a job the test expects to exist; the cap is exercised separately. */
+const createJob = (
+  jobs: JobsService,
+  input: Parameters<JobsService["create"]>[0],
+  now: number,
+) =>
+  jobs.create(input, now).pipe(
+    Effect.map((job) => {
+      if (job === null) {
+        throw new Error("the test expected the job cap to allow this job");
+      }
+
+      return job;
+    }),
+  );
+
 const newTransfer = (accountId = "account-1") => ({
   accountId,
   kind: "transfer" as const,
@@ -34,7 +50,7 @@ describe("Jobs", () => {
     const job = await run((jobs) => {
       const input = newTransfer();
 
-      return jobs.create(input, input.now);
+      return createJob(jobs, input, input.now);
     });
 
     expect(job).toEqual({
@@ -56,7 +72,7 @@ describe("Jobs", () => {
   });
 
   it("reads a job and misses unknown ids", async () => {
-    const job = await run((jobs) => jobs.create(newTransfer(), 1_000));
+    const job = await run((jobs) => createJob(jobs, newTransfer(), 1_000));
 
     const [found, missing] = await run((jobs) =>
       Effect.all([jobs.byId(job.id), jobs.byId("nope")]),
@@ -69,9 +85,9 @@ describe("Jobs", () => {
   it("lists one account's jobs newest first", async () => {
     await run((jobs) =>
       Effect.gen(function* () {
-        yield* jobs.create(newTransfer(), 1_000);
-        yield* jobs.create({ ...newTransfer(), kind: "backup" }, 2_000);
-        yield* jobs.create(newTransfer("account-2"), 3_000);
+        yield* createJob(jobs, newTransfer(), 1_000);
+        yield* createJob(jobs, { ...newTransfer(), kind: "backup" }, 2_000);
+        yield* createJob(jobs, newTransfer("account-2"), 3_000);
       }),
     );
 
@@ -85,7 +101,8 @@ describe("Jobs", () => {
   it("keeps admin-only migration jobs out of the account's list and counters", async () => {
     const migration = await run((jobs) =>
       Effect.gen(function* () {
-        const migration = yield* jobs.create(
+        const migration = yield* createJob(
+          jobs,
           {
             ...newTransfer(),
             id: "migrate-run-user-a",
@@ -95,7 +112,7 @@ describe("Jobs", () => {
         );
 
         yield* jobs.setStatus(migration.id, "running", 0);
-        yield* jobs.create(newTransfer(), 1);
+        yield* createJob(jobs, newTransfer(), 1);
 
         return migration;
       }),
@@ -124,41 +141,56 @@ describe("Jobs", () => {
     expect(await run((jobs) => jobs.unseenCount("account-1"))).toBe(0);
   });
 
-  it("counts only the active jobs toward the two-job limit", async () => {
-    const jobs = await run((jobs) =>
+  it("creates an admin migration job even when the account is at its cap", async () => {
+    const migration = await run((jobs) =>
       Effect.gen(function* () {
-        const queued = yield* jobs.create(newTransfer(), 0);
-        const running = yield* jobs.create(newTransfer(), 0);
-        const reviewing = yield* jobs.create(newTransfer(), 0);
-        const writing = yield* jobs.create(newTransfer(), 0);
-        const waiting = yield* jobs.create(newTransfer(), 0);
-        const succeeded = yield* jobs.create(newTransfer(), 0);
-        const failed = yield* jobs.create(newTransfer(), 0);
-        const cancelled = yield* jobs.create(newTransfer(), 0);
+        yield* createJob(jobs, newTransfer(), 0);
+        yield* createJob(jobs, newTransfer(), 0);
 
-        yield* jobs.setStatus(running.id, "running", 0);
-        yield* jobs.setStatus(reviewing.id, "needs_review", 0);
-        yield* jobs.setStatus(writing.id, "writing", 0);
-        yield* jobs.setStatus(waiting.id, "waiting_quota", 0);
-        yield* jobs.finish(
-          succeeded.id,
-          { status: "succeeded", resultJson: "{}", error: null },
+        return yield* createJob(
+          jobs,
+          {
+            ...newTransfer(),
+            id: "migrate-at-cap",
+            kind: "migrate",
+          },
           0,
         );
-        yield* jobs.finish(
-          failed.id,
-          { status: "failed", resultJson: null, error: "boom" },
-          0,
-        );
-        yield* jobs.finish(
-          cancelled.id,
-          { status: "cancelled", resultJson: null, error: null },
-          0,
-        );
-
-        return queued;
       }),
     );
+
+    expect(migration.kind).toBe("migrate");
+    expect(migration.id).toBe("migrate-at-cap");
+
+    const active = await run((jobs) => jobs.activeCount("account-1"));
+
+    expect(active).toBe(2);
+  });
+
+  it("counts only the active jobs toward the two-job limit", async () => {
+    // The INSERT itself enforces the cap, so this test seeds the rows directly
+    // to cover every active status at once.
+    const statuses = [
+      "queued",
+      "running",
+      "needs_review",
+      "writing",
+      "waiting_quota",
+      "succeeded",
+      "failed",
+      "cancelled",
+    ] as const;
+    const insert = test.database.prepare(
+      "INSERT INTO jobs (id, account_id, kind, status, params_json, result_seen, created_at, updated_at, finished_at) VALUES (?, 'account-1', 'transfer', ?, '{}', 0, 0, 0, ?)",
+    );
+
+    for (const [index, status] of statuses.entries()) {
+      insert.run(
+        `job-${index}`,
+        status,
+        index >= 5 ? 0 : null,
+      );
+    }
 
     const [active, other] = await run((jobs) =>
       Effect.all([
@@ -167,7 +199,6 @@ describe("Jobs", () => {
       ]),
     );
 
-    expect(jobs.status).toBe("queued");
     expect(active).toBe(5);
     expect(other).toBe(0);
   });
@@ -175,7 +206,7 @@ describe("Jobs", () => {
   it("counts the unseen finished jobs for the badge", async () => {
     const job = await run((jobs) =>
       Effect.gen(function* () {
-        const job = yield* jobs.create(newTransfer(), 0);
+        const job = yield* createJob(jobs, newTransfer(), 0);
 
         yield* jobs.finish(
           job.id,
@@ -199,7 +230,7 @@ describe("Jobs", () => {
   });
 
   it("records progress and the workflow instance", async () => {
-    const job = await run((jobs) => jobs.create(newTransfer(), 0));
+    const job = await run((jobs) => createJob(jobs, newTransfer(), 0));
 
     const [progress, instance, missing] = await run((jobs) =>
       Effect.all([
@@ -216,8 +247,62 @@ describe("Jobs", () => {
     expect(stored?.workflowInstanceId).toBe("instance-1");
   });
 
+  it("refuses to reopen or repoint a finished job", async () => {
+    const job = await run((jobs) => createJob(jobs, newTransfer(), 0));
+
+    const [status, progress] = await run((jobs) =>
+      Effect.gen(function* () {
+        yield* jobs.finish(
+          job.id,
+          { status: "cancelled", resultJson: null, error: null },
+          1_000,
+        );
+
+        return yield* Effect.all([
+          jobs.setStatus(job.id, "running", 2_000),
+          jobs.setProgress(job.id, '{"done":1,"total":2}', 2_000),
+        ]);
+      }),
+    );
+
+    const stored = await run((jobs) => jobs.byId(job.id));
+
+    expect([status, progress]).toEqual([false, false]);
+    expect(stored?.status).toBe("cancelled");
+    expect(stored?.progressJson).toBeNull();
+    expect(stored?.updatedAt).toBe(1_000);
+  });
+
+  it("returns the ids it deleted so the sweep clears exactly those hubs", async () => {
+    const ids = await run((jobs) =>
+      Effect.gen(function* () {
+        const first = yield* createJob(jobs, newTransfer(), 0);
+
+        yield* jobs.finish(
+          first.id,
+          { status: "succeeded", resultJson: null, error: null },
+          1_000,
+        );
+
+        const second = yield* createJob(jobs, newTransfer(), 0);
+
+        yield* jobs.finish(
+          second.id,
+          { status: "failed", resultJson: null, error: "boom" },
+          2_000,
+        );
+
+        return [first.id, second.id];
+      }),
+    );
+
+    const removed = await run((jobs) => jobs.removeFinishedBefore(3_000));
+
+    expect(removed).toEqual(ids);
+  });
+
   it("finishes a job with its result", async () => {
-    const job = await run((jobs) => jobs.create(newTransfer(), 0));
+    const job = await run((jobs) => createJob(jobs, newTransfer(), 0));
 
     const finished = await run((jobs) =>
       jobs.finish(
@@ -238,7 +323,7 @@ describe("Jobs", () => {
   });
 
   it("finishes a job with an error", async () => {
-    const job = await run((jobs) => jobs.create(newTransfer(), 0));
+    const job = await run((jobs) => createJob(jobs, newTransfer(), 0));
 
     await run((jobs) =>
       jobs.finish(
@@ -256,7 +341,7 @@ describe("Jobs", () => {
   });
 
   it("keeps the first terminal outcome and allows a replay", async () => {
-    const job = await run((jobs) => jobs.create(newTransfer(), 0));
+    const job = await run((jobs) => createJob(jobs, newTransfer(), 0));
 
     const [first, conflicting, replay] = await run((jobs) =>
       Effect.all([
@@ -288,20 +373,25 @@ describe("Jobs", () => {
   it("lists the ids the cleanup will remove before deleting them", async () => {
     const created = await run((jobs) =>
       Effect.gen(function* () {
-        const old = yield* jobs.create(newTransfer(), 0);
-        const recent = yield* jobs.create(newTransfer(), 0);
-        const unfinished = yield* jobs.create(newTransfer(), 0);
+        // The two-active-jobs cap means each job has to finish before the
+        // next one can be created.
+        const old = yield* createJob(jobs, newTransfer(), 0);
 
         yield* jobs.finish(
           old.id,
           { status: "succeeded", resultJson: null, error: null },
           1_000,
         );
+
+        const recent = yield* createJob(jobs, newTransfer(), 0);
+
         yield* jobs.finish(
           recent.id,
           { status: "failed", resultJson: null, error: "nope" },
           9_000,
         );
+
+        const unfinished = yield* createJob(jobs, newTransfer(), 0);
 
         return { old: old.id, recent: recent.id, unfinished: unfinished.id };
       }),
@@ -315,27 +405,30 @@ describe("Jobs", () => {
   it("cleans up only the finished jobs older than the cutoff", async () => {
     await run((jobs) =>
       Effect.gen(function* () {
-        const old = yield* jobs.create(newTransfer(), 0);
-        const recent = yield* jobs.create(newTransfer(), 0);
-        yield* jobs.create(newTransfer(), 0);
+        const old = yield* createJob(jobs, newTransfer(), 0);
 
         yield* jobs.finish(
           old.id,
           { status: "succeeded", resultJson: null, error: null },
           1_000,
         );
+
+        const recent = yield* createJob(jobs, newTransfer(), 0);
+
         yield* jobs.finish(
           recent.id,
           { status: "succeeded", resultJson: null, error: null },
           9_000,
         );
+
+        yield* createJob(jobs, newTransfer(), 0);
       }),
     );
 
     const removed = await run((jobs) => jobs.removeFinishedBefore(5_000));
     const left = await run((jobs) => jobs.listByAccount("account-1", 10));
 
-    expect(removed).toBe(1);
+    expect(removed).toHaveLength(1);
     expect(left.map((job) => job.status)).toEqual(["queued", "succeeded"]);
   });
 });
