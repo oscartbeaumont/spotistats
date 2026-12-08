@@ -6,16 +6,16 @@ P0.2 to P0.4 and T40 (production cutover) are Oscar's; T41 runs 14 days after cu
 
 | Task | Title | Status | Branch | Session | Notes |
 |---|---|---|---|---|---|
-| P0.1 | Design remaining screens in Pen | in progress | - | ses_dab97e587ffedykvoFALNC0ILX |  |
+| P0.1 | Design remaining screens in Pen | merged | - | ses_dab97e587ffedykvoFALNC0ILX | Saved the Pen document and finished the export pass. Final report:  **Frames created (42, all named `P0.1 — …`, placed below the existing boards without overlap):** Landing — mobile · Overview — mobile · Sign in — desktop / mobile · Sign in, error — desktop / mobile · Top music — desktop / mobile ·  |
 | T38 | Maintenance mode and announcement | in progress | rd/t38-maintenance-mode | ses_dab97ce22ffeuTyTvP7vcryl3v |  |
 | T01 | Bindings, exports and typed env | merged | rd/t01-bindings-and-config | ses_dab97ce1effeK0CGJlGglTMcVn | Open questions: Oscar should confirm the exact Apple secret names when setting P0.4 secrets; if T15 needs a single PEM/`.p8` secret instead of APPLE_PRIVATE_KEY, the config and .dev.vars.example must be updated together.; PUBLIC_ORIGIN is the production origin for every mode, as ARCHITECTURE specifi |
 | T04 | Crypto utilities | merged | rd/t04-crypto | ses_dab97cfbeffekvFK6xCmm8DBO6 |  |
 | T02 | Flags service and `/api/config` | merged | rd/t02-flags | ses_dab79c70effexMJbzFF1wPnDsu | Open questions: Should /api/config expose per-account flags on the public endpoint once sessions exist (i.e. evaluate with accountId), or always report the anonymous view? The contract currently permits either, and T05/T26 must decide the caching headers if the answer becomes account-specific.; The  |
 | T03 | D1 global schema and repositories | merged | rd/t03-d1-schema | ses_dab79c846ffeiq9rCnJ0SvSP4Q | Open questions: One active username per account is still an application invariant, not a schema constraint (a partial unique index on `usernames(account_id) where status='active'` would enforce it). Left out to keep the DDL verbatim; T23 or T41 could propose it in its own migration.; `updateTokens`  |
-| T05 | Sessions and auth middleware | todo | rd/t05-sessions |  |  |
+| T05 | Sessions and auth middleware | in progress | rd/t05-sessions | ses_dab4a4ba4ffegrSIvpxP0sn7wC |  |
 | T06 | UserStore Durable Object | review | rd/t06-userstore | ses_dab79c892ffeMiZs58gvydBCSr |  |
 | T07 | Port stats queries to UserStore | todo | rd/t07-stats-port |  |  |
-| T08 | UpstreamLimiter Durable Object | in progress | rd/t08-limiter | ses_dab53ce16ffe6S4s51p2USEEHG |  |
+| T08 | UpstreamLimiter Durable Object | review | rd/t08-limiter | ses_dab53ce16ffe6S4s51p2USEEHG |  |
 | T09 | Jobs API and JobHub live progress | todo | rd/t09-jobs |  |  |
 | T10 | Music service abstraction | todo | rd/t10-service-abstraction |  |  |
 | T11 | OAuth framework and identity linking | todo | rd/t11-oauth |  |  |
