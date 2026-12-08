@@ -26,12 +26,12 @@ P0.2 to P0.4 and T40 (production cutover) are Oscar's; T41 runs 14 days after cu
 | T16 | YouTube Music service | todo | rd/t16-youtube-music |  |  |
 | T17 | SoundCloud service | todo | rd/t17-soundcloud |  |  |
 | T18 | File history imports | in progress | rd/t18-file-imports | ses_daafa0219ffebyutPUnIutXyHt |  |
-| T19 | Track matching engine | review | rd/t19-matching | ses_daafa01aeffe4LJNaJdCE5xv1u |  |
+| T19 | Track matching engine | merged | rd/t19-matching | ses_daafa01aeffe4LJNaJdCE5xv1u | Open questions: Should a cached match ever be refreshed (catalog changes, or a user re-deciding a review differently)? There is no `refresh` option today; T20 can overwrite the row via MatchCache if it needs one.; Should the cache store enough target metadata (title/artists/album/image) to return a  |
 | T20 | Transfer workflow | todo | rd/t20-transfers |  |  |
 | T21 | Backups and restore | todo | rd/t21-backups-restore |  |  |
 | T22 | Account merge | todo | rd/t22-account-merge |  |  |
 | T23 | Profiles and usernames | merged | rd/t23-profiles-usernames | ses_daafa0243ffe0KIeYgpzcesILe | Open questions: Should the username availability limiter move to the Workers rate-limit binding when P0.4 adds it? Today it is per-isolate (20/min per cf-connecting-ip), which stops one colo but not a distributed spray.; Should GET /@:username itself check feature-public-profiles, and with which tar |
-| T24 | OG and share card images | todo | rd/t24-og-images |  |  |
+| T24 | OG and share card images | in progress | rd/t24-og-images | ses_daaf13471ffe1eQjrSFJVuQAbH |  |
 | T25 | Design system, tokens and motion primitives | todo | rd/t25-design-system | ses_dab3444abffeSEfnJvqd2pcvYj |  |
 | T26 | App shell, routing and navigation transitions | todo | rd/t26-app-shell |  |  |
 | T27 | Landing page | todo | rd/t27-landing |  |  |
