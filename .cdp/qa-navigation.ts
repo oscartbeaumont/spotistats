@@ -89,7 +89,7 @@ export default {
 
         await page.getByRole("link", { name: "Top music", exact: true }).click();
         await page.waitForURL((url: URL) => url.pathname === "/top/tracks");
-        await page.getByRole("heading", { name: /What you had on repeat/ }).waitFor();
+        await page.getByRole("heading", { name: "Top music" }).waitFor();
 
         assert.deepEqual(await transitions(page), [["page-forward"]]);
         await page.evaluate(() => (window as unknown as { __restoreViewTransition?: () => void }).__restoreViewTransition?.());
@@ -221,7 +221,7 @@ export default {
         await page.setViewportSize({ width: 320, height: 800 });
         for (const [path, heading] of [
           ["/", /Welcome back/],
-          ["/top/tracks", /What you had on repeat/],
+          ["/top/tracks", /^Top music$/],
           ["/library", /Keep it, move it/],
           ["/settings", "Your account."],
         ] as const) {
@@ -250,7 +250,7 @@ export default {
         await page.keyboard.press("Tab");
         await page.keyboard.press("Enter");
         await page.waitForURL((url: URL) => url.pathname === "/top/tracks");
-        await page.getByRole("heading", { name: /What you had on repeat/ }).waitFor();
+        await page.getByRole("heading", { name: "Top music" }).waitFor();
       },
     },
     {

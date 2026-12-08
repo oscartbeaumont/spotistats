@@ -3,7 +3,7 @@ import { Effect, Layer } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 
-import { Api } from "~/api";
+import { Api, UpstreamError } from "~/api";
 
 import { AccountGroupLive, SessionGroupLive, withAccount } from "./api";
 
@@ -22,7 +22,7 @@ import { ConfigGroupLive } from "./handlers/config";
 import { ConnectionsGroupLive } from "./handlers/connections";
 import { MergeGroupLive } from "./handlers/merge";
 import { ProfileGroupLive } from "./handlers/profiles";
-import { StatsGroupLive } from "./handlers/stats";
+import { StatsGroupLive, type RankingsResolver } from "./handlers/stats";
 import { TransferGroupLive } from "./handlers/transfers";
 import { ImportGroupLive } from "./imports/api";
 import { JobGroupLive } from "./jobs/api";
@@ -31,6 +31,7 @@ import { JobsLive } from "./jobs/jobs";
 import { createJobLiveHandler } from "./jobs/live";
 import { JobWorkflowsLive } from "./jobs/workflows";
 import { ProfileService } from "./profiles";
+import { Rankings } from "./rankings";
 import { musicServices } from "./services";
 import { MusicServices } from "./services/registry";
 import { IdentityTokens } from "./services/tokens";
@@ -146,6 +147,54 @@ const SyncTokensLive = IdentityTokens.layer().pipe(
   Layer.provideMerge(EnvLive),
 );
 
+/**
+ * Native rankings for Top music (T30). The stats group takes a plain resolver
+ * so it does not grow the whole upstream stack as a requirement; this layer
+ * carries the service registry, the token store and the identities it needs.
+ *
+ * The registry is built with that
+ * account's Flags targeting key, so a service enabled for one person is
+ * readable by that person's ranking (ARCHITECTURE §9). Built per call because
+ * the key belongs to the request, and only a ranking request pays for it.
+ */
+const rankingsLayer = (accountId: string) => {
+  const music = MusicServices.layer(syncMusicServices).pipe(
+    Layer.provide(Flags.layer(workerEnv, accountId)),
+  );
+  const tokens = IdentityTokens.layer().pipe(
+    Layer.provideMerge(music),
+    Layer.provideMerge(EnvLive),
+    Layer.provideMerge(Identities.layer.pipe(Layer.provide(DatabaseLayer))),
+  );
+
+  return Rankings.layer.pipe(Layer.provide(tokens));
+};
+
+const rankingsResolver: RankingsResolver = (request) =>
+  Effect.flatMap(Rankings, (rankings) =>
+    rankings.top(request.accountId, {
+      service: request.source,
+      kind: request.kind,
+      range: request.range,
+      limit: request.limit,
+      offset: request.offset,
+    }),
+  ).pipe(
+    Effect.provide(rankingsLayer(request.accountId)),
+    // Building the D1 client is the only ConfigError in this layer, and it
+    // cannot happen with an explicit binding; report it as an outage, not a
+    // crash if it ever does.
+    Effect.catchTag("ConfigError", () =>
+      Effect.fail(
+        new UpstreamError({
+          service: request.source,
+          message: "The ranking service could not start.",
+          status: null,
+        }),
+      ),
+    ),
+  );
+
 const SyncLayers = Layer.mergeAll(
   SyncScheduler.layer({
     source: workerEnv,
@@ -185,7 +234,7 @@ const AppLive = HttpApiBuilder.layer(Api).pipe(
   // does the upstream call (T13).
   Layer.provideMerge(SyncQueueLive(queueBinding(env.SPOTISTATS_QUEUE))),
   Layer.provideMerge(ProfileLive),
-  Layer.provideMerge(StatsGroupLive(requestAccount)),
+  Layer.provideMerge(StatsGroupLive(requestAccount, rankingsResolver)),
   Layer.provideMerge(JobGroupLive(workerEnv)),
   Layer.provideMerge(ImportGroupLive(workerEnv)),
   Layer.provideMerge(TransferGroupLive(workerEnv)),

@@ -163,6 +163,20 @@ describe("insights", () => {
     ).toMatchObject({ listens: 2, listeningMs: 2 * 180_000 });
   });
 
+  it("counts only tracks first played inside the range as new", () => {
+    const { one, two } = seedTwoTracks();
+
+    // Two's first play is before October, so its October listen is not new.
+    addPlay(two, Date.UTC(2026, 8, 20, 12));
+    addPlay(one, start + 2 * hour);
+    addPlay(two, start + 3 * hour);
+
+    const data = october();
+
+    expect(data.totals.tracks).toBe(2);
+    expect(data.totals.newTracks).toBe(1);
+  });
+
   it("produces the same numbers in a non-UTC zone", () => {
     const { one, two } = seedTwoTracks();
 
@@ -562,9 +576,33 @@ describe("top", () => {
     });
 
     expect(artists.rows).toEqual([
-      { type: "artist", name: "Artist A", listens: 3, tracks: 1 },
-      { type: "artist", name: "Guest", listens: 3, tracks: 1 },
-      { type: "artist", name: "Artist B", listens: 2, tracks: 1 },
+      {
+        type: "artist",
+        service: null,
+        name: "Artist A",
+        imageUrl: null,
+        externalUrl: null,
+        listens: 3,
+        tracks: 1,
+      },
+      {
+        type: "artist",
+        service: null,
+        name: "Guest",
+        imageUrl: null,
+        externalUrl: null,
+        listens: 3,
+        tracks: 1,
+      },
+      {
+        type: "artist",
+        service: null,
+        name: "Artist B",
+        imageUrl: null,
+        externalUrl: null,
+        listens: 2,
+        tracks: 1,
+      },
     ]);
 
     const albums = top(store.sql, "UTC", {
@@ -577,21 +615,77 @@ describe("top", () => {
     expect(albums.rows).toEqual([
       {
         type: "album",
+        service: null,
         name: "Album 1",
         artistNames: "Artist A, Guest",
         imageUrl: null,
+        externalUrl: null,
         listens: 3,
         tracks: 1,
       },
       {
         type: "album",
+        service: null,
         name: "Album 2",
         artistNames: "Artist B",
         imageUrl: null,
+        externalUrl: null,
         listens: 2,
         tracks: 1,
       },
     ]);
+  });
+
+  it("keeps albums with the same title but a different artist apart", () => {
+    const one = addTrack({
+      id: "gh1",
+      title: "First Hit",
+      artists: ["Artist A"],
+      album: "Greatest Hits",
+      durationMs: 180_000,
+    });
+    const two = addTrack({
+      id: "gh2",
+      title: "Second Hit",
+      artists: ["Artist B"],
+      album: "Greatest Hits",
+      durationMs: 200_000,
+    });
+
+    addPlay(one, start + hour);
+    addPlay(two, start + 2 * hour);
+    addPlay(two, start + 3 * hour);
+
+    const albums = top(store.sql, "UTC", {
+      ...allTime,
+      kind: "albums",
+      limit: 10,
+      offset: 0,
+    });
+
+    expect(albums.rows).toEqual([
+      {
+        type: "album",
+        service: null,
+        name: "Greatest Hits",
+        artistNames: "Artist B",
+        imageUrl: null,
+        externalUrl: null,
+        listens: 2,
+        tracks: 1,
+      },
+      {
+        type: "album",
+        service: null,
+        name: "Greatest Hits",
+        artistNames: "Artist A",
+        imageUrl: null,
+        externalUrl: null,
+        listens: 1,
+        tracks: 1,
+      },
+    ]);
+    expect(albums.total).toBe(2);
   });
 
   it("leaves duplicate reports out of the ranking", () => {

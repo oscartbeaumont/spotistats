@@ -21,7 +21,11 @@ import { ConfigGroupLive } from "./config";
 import { ConnectionsGroupLive } from "./connections";
 import { MergeGroupLive } from "./merge";
 import { ProfileGroupLive } from "./profiles";
-import { StatsGroupLive, type StatsAccountResolver } from "./stats";
+import {
+  StatsGroupLive,
+  type RankingsResolver,
+  type StatsAccountResolver,
+} from "./stats";
 import { ProfileService } from "../profiles";
 import { Identities } from "../db/identities";
 import { Session } from "../session";
@@ -41,6 +45,7 @@ const emptyInsights = (): ListeningInsights => ({
     artists: 0,
     listeningMs: 0,
     activeDays: 0,
+    newTracks: 0,
     firstPlayedAtMs: null,
     lastPlayedAtMs: null,
   },
@@ -83,9 +88,11 @@ const stub = {
   weeklyInsights: vi.fn(async (): Promise<WeeklyInsights | null> => null),
   top: vi.fn(async () => ({
     kind: "tracks" as const,
+    source: "history" as const,
     rows: [],
     hasMore: false,
     nextOffset: null,
+    total: 0,
   })),
   recent: vi.fn(async () => []),
   exportPlays: vi.fn(
@@ -103,8 +110,13 @@ const userStores = Layer.succeed(UserStores, {
   forAccount: () => stub as unknown as DurableObjectStub<UserStore>,
 });
 
+/** A resolver the ranking tests must never reach. */
+const unreachableRankings: RankingsResolver = () =>
+  Effect.die("the ranking resolver should not be called");
+
 const handlerFor = (
   resolveAccount: StatsAccountResolver = () => Effect.succeed("account-1"),
+  rankings?: RankingsResolver,
 ) => {
   const apiLayer = HttpApiBuilder.layer(Api).pipe(
     Layer.provide(AccountGroupLive),
@@ -117,7 +129,9 @@ const handlerFor = (
     Layer.provide(
       ImportGroupLive({ FLAGS_OVERRIDE: '{"feature-file-imports":false}' }),
     ),
-    Layer.provide(StatsGroupLive(resolveAccount).pipe(Layer.provide(userStores))),
+    Layer.provide(
+      StatsGroupLive(resolveAccount, rankings).pipe(Layer.provide(userStores)),
+    ),
     Layer.provide(ProfileGroupLive({}, resolveAccount)),
     Layer.provide(ConnectionsGroupLive({}, resolveAccount)),
     Layer.provide(
@@ -148,8 +162,11 @@ const handlerFor = (
 let dispose: (() => Promise<void>) | null = null;
 let request: (path: string) => Promise<Response> = async () => new Response();
 
-const use = (resolveAccount?: StatsAccountResolver) => {
-  const built = handlerFor(resolveAccount);
+const use = (
+  resolveAccount?: StatsAccountResolver,
+  rankings?: RankingsResolver,
+) => {
+  const built = handlerFor(resolveAccount, rankings);
   dispose = built.dispose;
   // The generic layer keeps requirements from handlers this test never calls.
   request = (path) =>
@@ -301,6 +318,66 @@ describe("GET /api/stats/top/:kind", () => {
     use();
 
     const response = await request("/api/stats/top/podcasts");
+
+    expect(response.status).toBe(400);
+  });
+});
+
+describe("GET /api/stats/top native rankings", () => {
+  it("maps the page range and source onto the ranking resolver", async () => {
+    const calls: Parameters<RankingsResolver>[0][] = [];
+    const rankings: RankingsResolver = (request) =>
+      Effect.sync(() => {
+        calls.push(request);
+
+        return {
+          kind: request.kind,
+          source: request.source,
+          rows: [],
+          hasMore: false,
+          nextOffset: null,
+          total: null,
+        };
+      });
+
+    use(undefined, rankings);
+
+    const response = await request(
+      "/api/stats/top/tracks?range=6m&source=spotify&limit=12&offset=24",
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ source: "spotify" });
+    expect(calls).toEqual([
+      {
+        accountId: "account-1",
+        source: "spotify",
+        kind: "tracks",
+        range: "6months",
+        limit: 12,
+        offset: 24,
+      },
+    ]);
+    // A ranking read never reaches the account's store.
+    expect(stub.top).not.toHaveBeenCalled();
+  });
+
+  it("rejects a one-year ranking because services do not offer it", async () => {
+    use(undefined, unreachableRankings);
+
+    const response = await request(
+      "/api/stats/top/artists?range=1y&source=lastfm",
+    );
+
+    expect(response.status).toBe(400);
+  });
+
+  it("rejects a ranking source when this build has no resolver", async () => {
+    use();
+
+    const response = await request(
+      "/api/stats/top/albums?range=30d&source=spotify",
+    );
 
     expect(response.status).toBe(400);
   });

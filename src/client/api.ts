@@ -7,6 +7,7 @@ import type {
   ProfileSettingsPatch,
   StatsRange,
   TopKind,
+  TopListSource,
 } from "~/api";
 import { errorMessage } from "~/lib/errors";
 
@@ -192,6 +193,7 @@ export interface StatsQuery {
 export interface TopQuery extends StatsQuery {
   readonly limit?: number;
   readonly offset?: number;
+  readonly source?: TopListSource;
 }
 
 /**
@@ -225,6 +227,7 @@ export const api = {
           to: query.to,
           limit: query.limit,
           offset: query.offset,
+          source: query.source,
         },
       }),
     ),

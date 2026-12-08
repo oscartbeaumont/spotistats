@@ -91,6 +91,7 @@ export function createPreviewInsights(now = Date.now()): ListeningInsights {
       artists: 437,
       listeningMs: 1_087_440_000,
       activeDays: 214,
+      newTracks: 96,
       firstPlayedAtMs: now - 430 * 24 * 60 * 60 * 1000,
       lastPlayedAtMs: now,
     },

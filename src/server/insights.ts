@@ -259,6 +259,32 @@ const readOnePlayCount = (sql: SqlClient, bounds: StatsBounds) =>
     return onePlay;
   });
 
+/**
+ * Tracks first heard inside the range. The legacy Spotify-only endpoint keeps
+ * the same shape as the UserStore read (T30): start from the tracks heard in
+ * the range, then look for an earlier play of each.
+ */
+const readNewTrackCount = (sql: SqlClient, bounds: StatsBounds) =>
+  Effect.gen(function* () {
+    const [fresh] = yield* sql<CountRow>`
+      SELECT COUNT(*) AS count FROM (
+        SELECT DISTINCT spotify_track_id
+        FROM spotify_listens
+        WHERE spotify_user_id = ${bounds.spotifyUserId}
+          AND played_at_ms >= ${bounds.fromMs}
+          AND played_at_ms <= ${bounds.toMs}
+      ) candidate
+      WHERE NOT EXISTS (
+        SELECT 1 FROM spotify_listens earlier
+        WHERE earlier.spotify_user_id = ${bounds.spotifyUserId}
+          AND earlier.spotify_track_id = candidate.spotify_track_id
+          AND earlier.played_at_ms < ${bounds.fromMs}
+      )
+    `.pipe(Effect.mapError(databaseError("Failed to count new tracks")));
+
+    return fresh;
+  });
+
 /** Fills a fixed-size bucket array from SQL rows, ignoring out-of-range keys. */
 function bucketCounts(rows: ReadonlyArray<BucketRow>, size: number): number[] {
   const counts = Array.from({ length: size }, () => 0);
@@ -284,6 +310,7 @@ interface ListeningRows {
   readonly weekdayRows: ReadonlyArray<BucketRow>;
   readonly trendRows: ReadonlyArray<TrendRow>;
   readonly onePlay: CountRow | undefined;
+  readonly newTracks: CountRow | undefined;
 }
 
 interface InsightsWindow {
@@ -336,6 +363,7 @@ function buildListeningInsights(
       artists: rows.artistCount?.artists ?? 0,
       listeningMs: rows.totals?.listeningMs ?? 0,
       activeDays: rows.days.length,
+      newTracks: rows.newTracks?.count ?? 0,
       firstPlayedAtMs: rows.totals?.firstPlayedAtMs ?? null,
       lastPlayedAtMs: rows.totals?.lastPlayedAtMs ?? null,
     },
@@ -396,6 +424,7 @@ export const readInsights = (
       weekdayRows: yield* readWeekdayBuckets(sql, bounds),
       trendRows: yield* readTrendRows(sql, bounds, trendUnit),
       onePlay: yield* readOnePlayCount(sql, bounds),
+      newTracks: yield* readNewTrackCount(sql, bounds),
     };
 
     return buildListeningInsights(rows, {

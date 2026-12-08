@@ -18,6 +18,7 @@ const makeInsights = (): ListeningInsights => ({
     artists: 10,
     listeningMs: 3_600_000 * 5,
     activeDays: 5,
+    newTracks: 4,
     firstPlayedAtMs: 0,
     lastPlayedAtMs: 0,
   },

@@ -561,6 +561,31 @@ const readOnePlayCount = (sql: Sql, range: Bounds) =>
     range.toMs,
   )[0];
 
+/**
+ * Tracks whose very first play is inside the range.
+ *
+ * This is the top page's "new this range": a track played before the window
+ * and again inside it is not new. Starting from the tracks heard in the range
+ * keeps the read proportional to the range instead of the whole history.
+ */
+const readNewTracks = (sql: Sql, range: Bounds) =>
+  sql.exec<CountRow>(
+    `select count(*) as count from (
+       select distinct p.track_id
+       from plays p
+       where p.duplicate_of is null and p.played_at_ms >= ? and p.played_at_ms <= ?
+     ) candidate
+     where not exists (
+       select 1 from plays earlier
+       where earlier.track_id = candidate.track_id
+         and earlier.duplicate_of is null
+         and earlier.played_at_ms < ?
+     )`,
+    range.fromMs,
+    range.toMs,
+    range.fromMs,
+  )[0];
+
 /** Fills a fixed-size bucket array from SQL rows, ignoring out-of-range keys. */
 const bucketCounts = (rows: readonly BucketRow[], size: number): number[] => {
   const counts = Array.from({ length: size }, () => 0);
@@ -609,6 +634,7 @@ interface ListeningRows {
   readonly weekdays: readonly BucketRow[];
   readonly trend: readonly TrendRow[];
   readonly onePlay: CountRow | undefined;
+  readonly newTracks: CountRow | undefined;
 }
 
 interface InsightsWindow extends StatsWindow {
@@ -695,6 +721,7 @@ function buildInsights(
       artists: rows.artistCount?.artists ?? 0,
       listeningMs: totals.listeningMs,
       activeDays: rows.days.length,
+      newTracks: rows.newTracks?.count ?? 0,
       firstPlayedAtMs: totals.firstPlayedAtMs,
       lastPlayedAtMs: totals.lastPlayedAtMs,
     },
@@ -800,6 +827,7 @@ const computeInsights = (
     weekdays: readWeekdays(sql, segments, range),
     trend: readTrend(sql, segments, range, trendUnit),
     onePlay: readOnePlayCount(sql, range),
+    newTracks: readNewTracks(sql, range),
   };
 
   const insights = buildInsights(rows, zone, { ...window, now, trendUnit });
@@ -1073,7 +1101,9 @@ const readTopAlbumPage = (sql: Sql, range: Bounds, limit: number, offset: number
      inner join tracks t on t.id = p.track_id
      where p.duplicate_of is null and t.album is not null
        and p.played_at_ms >= ? and p.played_at_ms <= ?
-     group by t.album
+     -- An album is its title plus its primary album artist, so two different
+     -- "Greatest Hits" stay apart instead of merging their plays.
+     group by t.album, json_extract(t.artists, '$[0]')
      order by listens desc, name asc
      limit ? offset ?`,
     range.fromMs,
@@ -1081,6 +1111,52 @@ const readTopAlbumPage = (sql: Sql, range: Bounds, limit: number, offset: number
     limit,
     offset,
   );
+
+/**
+ * How many rows the whole list has. Only asked for on the first page: a
+ * count over 70,000 plays on every scroll page would be wasted work.
+ */
+const readTopTotal = (sql: Sql, kind: TopKind, range: Bounds): number => {
+  if (kind === "tracks") {
+    return (
+      sql.exec<CountRow>(
+        `select count(distinct p.track_id) as count
+         from plays p
+         where p.duplicate_of is null and p.played_at_ms >= ? and p.played_at_ms <= ?`,
+        range.fromMs,
+        range.toMs,
+      )[0]?.count ?? 0
+    );
+  }
+
+  if (kind === "artists") {
+    return (
+      sql.exec<CountRow>(
+        `select count(distinct a.name) as count
+         from plays p
+         inner join track_artists a on a.track_id = p.track_id
+         where p.duplicate_of is null and p.played_at_ms >= ? and p.played_at_ms <= ?`,
+        range.fromMs,
+        range.toMs,
+      )[0]?.count ?? 0
+    );
+  }
+
+  return (
+    sql.exec<CountRow>(
+      `select count(*) as count from (
+         select t.album, json_extract(t.artists, '$[0]') as albumArtist
+         from plays p
+         inner join tracks t on t.id = p.track_id
+         where p.duplicate_of is null and t.album is not null
+           and p.played_at_ms >= ? and p.played_at_ms <= ?
+         group by t.album, json_extract(t.artists, '$[0]')
+       )`,
+      range.fromMs,
+      range.toMs,
+    )[0]?.count ?? 0
+  );
+};
 
 /** Top tracks, artists or albums from history, paged for an infinite list. */
 export const top = (
@@ -1094,6 +1170,8 @@ export const top = (
   const range = bounds(window.fromMs, window.toMs);
   const limit = clamp(query.limit, 1, 100);
   const offset = Math.max(0, Math.trunc(query.offset));
+  // Only the first page carries the total; later pages repeat it as null.
+  const total = offset === 0 ? readTopTotal(sql, query.kind, range) : null;
 
   // One extra row tells the list whether another page exists.
   if (query.kind === "tracks") {
@@ -1102,6 +1180,8 @@ export const top = (
 
     return {
       kind: "tracks",
+      source: "history",
+      total,
       rows: page.map((row) => ({
         type: "track" as const,
         service: isServiceId(row.service) ? row.service : null,
@@ -1124,9 +1204,14 @@ export const top = (
 
     return {
       kind: "artists",
+      source: "history",
+      total,
       rows: page.map((row) => ({
         type: "artist" as const,
+        service: null,
         name: row.name,
+        imageUrl: null,
+        externalUrl: null,
         listens: row.listens,
         tracks: row.tracks,
       })),
@@ -1140,11 +1225,15 @@ export const top = (
 
   return {
     kind: "albums",
+    source: "history",
+    total,
     rows: page.map((row) => ({
       type: "album" as const,
+      service: null,
       name: row.name,
       artistNames: artistNames(row.artists),
       imageUrl: row.imageUrl,
+      externalUrl: null,
       listens: row.listens,
       tracks: row.tracks,
     })),

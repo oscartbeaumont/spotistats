@@ -160,6 +160,8 @@ export const ListeningInsights = Schema.Struct({
     artists: Schema.Finite,
     listeningMs: Schema.Finite,
     activeDays: Schema.Finite,
+    /** Tracks whose first play falls inside the range: new to you. */
+    newTracks: Schema.Finite,
     firstPlayedAtMs: Schema.NullOr(Schema.Finite),
     lastPlayedAtMs: Schema.NullOr(Schema.Finite),
   }),
@@ -511,6 +513,14 @@ export const TopKind = Schema.Literals(["tracks", "artists", "albums"]);
 
 export type TopKind = typeof TopKind.Type;
 
+/**
+ * Where a top list comes from (ARCHITECTURE §12): the plays Spotistats kept,
+ * or a service's own ranking, which also covers listening that predates us.
+ */
+export const TopListSource = Schema.Literals(["history", "spotify", "lastfm"]);
+
+export type TopListSource = typeof TopListSource.Type;
+
 const TopTrackRow = Schema.Struct({
   type: Schema.Literal("track"),
   /** Null for a track no service mapping survived: it still counts. */
@@ -521,32 +531,44 @@ const TopTrackRow = Schema.Struct({
   album: Schema.NullOr(Schema.String),
   imageUrl: Schema.NullOr(Schema.String),
   externalUrl: Schema.NullOr(Schema.String),
-  listens: Schema.Finite,
+  /** Plays we counted; null for a service ranking, which has no counts. */
+  listens: Schema.NullOr(Schema.Finite),
 });
 
 const TopArtistRow = Schema.Struct({
   type: Schema.Literal("artist"),
+  service: Schema.NullOr(ServiceId),
   name: Schema.String,
-  listens: Schema.Finite,
-  tracks: Schema.Finite,
+  imageUrl: Schema.NullOr(Schema.String),
+  externalUrl: Schema.NullOr(Schema.String),
+  listens: Schema.NullOr(Schema.Finite),
+  tracks: Schema.NullOr(Schema.Finite),
 });
 
 const TopAlbumRow = Schema.Struct({
   type: Schema.Literal("album"),
+  service: Schema.NullOr(ServiceId),
   name: Schema.String,
   artistNames: Schema.NullOr(Schema.String),
   imageUrl: Schema.NullOr(Schema.String),
-  listens: Schema.Finite,
-  tracks: Schema.Finite,
+  externalUrl: Schema.NullOr(Schema.String),
+  listens: Schema.NullOr(Schema.Finite),
+  tracks: Schema.NullOr(Schema.Finite),
 });
 
-/** One page of a history-derived top list, newest numbers first. */
+/** One page of a top list, most listened (or highest ranked) first. */
 export const TopPage = Schema.Struct({
   kind: TopKind,
+  source: TopListSource,
   rows: Schema.Array(Schema.Union([TopTrackRow, TopArtistRow, TopAlbumRow])),
   hasMore: Schema.Boolean,
   /** The offset to request next, or null on the last page. */
   nextOffset: Schema.NullOr(Schema.Finite),
+  /**
+   * How many rows the whole list has, sent on the first page only. A service
+   * ranking may not know (null); the page then omits the total.
+   */
+  total: Schema.NullOr(Schema.Finite),
 });
 
 export type TopPage = typeof TopPage.Type;
@@ -665,7 +687,7 @@ export const StatsGroup = HttpApiGroup.make("stats").add(
       limit: Schema.optional(Schema.FiniteFromString),
       offset: Schema.optional(Schema.FiniteFromString),
       /** Native service rankings arrive with T12 and T14. */
-      source: Schema.optional(Schema.Literal("history")),
+      source: Schema.optional(TopListSource),
     },
     success: TopPage,
     error: statsErrors,

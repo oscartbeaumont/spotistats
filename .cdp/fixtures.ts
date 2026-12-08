@@ -16,6 +16,8 @@ export interface SignInOptions {
   readonly displayName?: string;
   /** Navigate here after signing in; defaults to the overview. */
   readonly at?: string;
+  /** Services to link to the throwaway account, e.g. `["spotify"]`. */
+  readonly services?: readonly string[];
 }
 
 /** Creates a QA account and adopts its session cookie. */
@@ -24,13 +26,14 @@ export async function signIn(page: any, options: SignInOptions = {}) {
 
   await page.goto("/");
   await page.evaluate(
-    async ({ displayName: name }: { displayName: string }) => {
+    async ({ displayName: name, services }: { displayName: string; services: readonly string[] }) => {
       const response = await fetch("/__dev/session", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           displayName: name,
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          services,
         }),
       });
 
@@ -38,7 +41,7 @@ export async function signIn(page: any, options: SignInOptions = {}) {
         throw new Error(`Development sign-in failed: ${response.status}`);
       }
     },
-    { displayName },
+    { displayName, services: options.services ?? [] },
   );
 
   await page.goto(options.at ?? "/");

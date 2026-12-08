@@ -2,9 +2,19 @@ import { Effect } from "effect";
 import type { HttpServerRequest } from "effect/http/HttpServerRequest";
 import { HttpApiBuilder, HttpApiError } from "effect/http-api";
 
-import { Api, UpstreamError, type HistoryExport, type StatsRange } from "~/api";
+import {
+  Api,
+  UpstreamError,
+  type HistoryExport,
+  type StatsRange,
+  type TopKind,
+  type TopListSource,
+  type TopPage,
+} from "~/api";
 import { csvCell } from "~/lib/download";
 
+import type { RankingUnavailable } from "../rankings";
+import type { TopRange } from "../services/MusicService";
 import { UserStores } from "../userStore/client";
 import type { UserStore } from "../userStore/UserStore";
 
@@ -22,6 +32,38 @@ import type { UserStore } from "../userStore/UserStore";
 export type StatsAccountResolver<R = never> = (
   request: HttpServerRequest,
 ) => Effect.Effect<string, HttpApiError.Unauthorized | UpstreamError, R>;
+
+/**
+ * A service's native ranking, resolved outside this layer so the stats group
+ * keeps its existing dependencies (T30). The Worker entry supplies the
+ * implementation; tests that only read history need no upstream plumbing.
+ */
+export interface RankingRequest {
+  readonly accountId: string;
+  readonly source: Exclude<TopListSource, "history">;
+  readonly kind: TopKind;
+  readonly range: TopRange;
+  readonly limit: number;
+  readonly offset: number;
+}
+
+export type RankingsResolver = (
+  request: RankingRequest,
+) => Effect.Effect<TopPage, RankingUnavailable | UpstreamError>;
+
+/**
+ * The ranges every native ranking has (services/MusicService.ts). A year is
+ * not one of them, so the page disables it for a ranking source rather than
+ * silently showing a different period.
+ */
+const rankingRange = (range: StatsRange): TopRange | null =>
+  range === "30d"
+    ? "4weeks"
+    : range === "6m"
+      ? "6months"
+      : range === "all"
+        ? "alltime"
+        : null;
 
 const storeFailure = (message: string) => (cause: unknown) =>
   new UpstreamError({
@@ -108,6 +150,7 @@ const toCsv = (plays: readonly HistoryExport["plays"][number][]): string => {
 
 export const StatsGroupLive = <R = never>(
   resolveAccount: StatsAccountResolver<R>,
+  rankings?: RankingsResolver,
 ) =>
   HttpApiBuilder.group(Api, "stats", (handlers) =>
     handlers
@@ -155,17 +198,46 @@ export const StatsGroupLive = <R = never>(
       )
       .handle("top", ({ request, params, query }) =>
         Effect.gen(function* () {
-          const store = yield* accountStore(yield* resolveAccount(request));
+          const accountId = yield* resolveAccount(request);
+          const range = rangeOf(query.range);
+          const source = query.source ?? "history";
+          const limit = bounded(query.limit, 25, 1, 100);
+          const offset = offsetOf(query.offset);
+
+          if (source !== "history") {
+            const nativeRange = rankingRange(range);
+
+            if (rankings === undefined || nativeRange === null) {
+              return yield* new HttpApiError.BadRequest({});
+            }
+
+            return yield* rankings({
+              accountId,
+              source,
+              kind: params.kind,
+              range: nativeRange,
+              limit,
+              offset,
+            }).pipe(
+              // The page only offers a connected service, so an unconnected
+              // one is a bad request rather than an upstream outage.
+              Effect.catchTag("RankingUnavailable", () =>
+                Effect.fail(new HttpApiError.BadRequest({})),
+              ),
+            );
+          }
+
+          const store = yield* accountStore(accountId);
 
           return yield* read(
             () =>
               store.top({
                 kind: params.kind,
-                range: rangeOf(query.range),
+                range,
                 fromDay: query.from ?? null,
                 toDay: query.to ?? null,
-                limit: bounded(query.limit, 25, 1, 100),
-                offset: offsetOf(query.offset),
+                limit,
+                offset,
               }),
             "Failed to read the top list",
           );

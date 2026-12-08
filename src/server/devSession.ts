@@ -2,7 +2,9 @@ import { Effect, Layer } from "effect";
 
 import { DatabaseLive } from "./db";
 import { Accounts } from "./db/accounts";
+import { Identities } from "./db/identities";
 import { Sessions } from "./db/sessions";
+import { isServiceId } from "./services/model";
 import { Session, sessionCookieName, sessionLifetimeMs } from "./session";
 
 /**
@@ -20,6 +22,8 @@ export const devSessionPath = "/__dev/session";
 interface DevSessionRequest {
   readonly displayName?: unknown;
   readonly timezone?: unknown;
+  /** Services to link, so the shell shows a connected-service state. */
+  readonly services?: unknown;
 }
 
 const displayNameOf = (body: DevSessionRequest | null): string => {
@@ -40,15 +44,33 @@ const timezoneOf = (body: DevSessionRequest | null): string => {
     : "UTC";
 };
 
+/**
+ * Fake connections for the QA scenarios. They carry no usable token: the
+ * scenarios stub the API they exercise, and a real upstream call from a
+ * development account would be a live request, which QA never makes.
+ */
+const servicesOf = (body: DevSessionRequest | null): ReadonlyArray<string> => {
+  const value = body?.services;
+
+  if (!Array.isArray(value)) return [];
+
+  return value
+    .filter((service): service is string => typeof service === "string")
+    .filter((service) => isServiceId(service))
+    .slice(0, 5);
+};
+
 const JSON_HEADERS = {
   "cache-control": "no-store",
   "content-type": "application/json; charset=utf-8",
 } as const;
 
 export function createDevSessionHandler(source: { readonly DB: D1Database }) {
-  const Data = Layer.mergeAll(Accounts.layer, Sessions.layer).pipe(
-    Layer.provide(DatabaseLive(source.DB)),
-  );
+  const Data = Layer.mergeAll(
+    Accounts.layer,
+    Sessions.layer,
+    Identities.layer,
+  ).pipe(Layer.provide(DatabaseLive(source.DB)));
   const Live = Session.layer.pipe(Layer.provideMerge(Data));
 
   return async (request: Request): Promise<Response | null> => {
@@ -75,14 +97,30 @@ export function createDevSessionHandler(source: { readonly DB: D1Database }) {
     const created = await Effect.runPromise(
       Effect.gen(function* () {
         const accounts = yield* Accounts;
+        const identities = yield* Identities;
         const session = yield* Session;
+        const now = Date.now();
         const account = yield* accounts.create(
           {
             displayName: displayNameOf(body),
             timezone: timezoneOf(body),
           },
-          Date.now(),
+          now,
         );
+
+        for (const service of servicesOf(body)) {
+          yield* identities.link(
+            {
+              accountId: account.id,
+              service,
+              externalUserId: `qa-${account.id}-${service}`,
+              displayName: displayNameOf(body),
+              scopes: "",
+            },
+            now,
+          );
+        }
+
         const fresh = yield* session.create(
           account.id,
           request.headers.get("user-agent"),
