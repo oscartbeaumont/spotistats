@@ -9,7 +9,7 @@ import {
 import { createSignal, For, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 
-import { api } from "~/client/api";
+import { loadPublicProfileUsername } from "~/client/profile";
 import { useSession } from "~/client/session";
 import { profilePath } from "~/lib/profile";
 import { shareDisplayUrl, shareHref, shareTargets, type ShareTarget } from "~/lib/share";
@@ -137,7 +137,7 @@ const canWebShare = (): boolean =>
   typeof navigator !== "undefined" && typeof navigator.share === "function";
 
 const itemClass =
-  "flex h-11 cursor-default select-none items-center gap-3 rounded-control px-3 text-body text-ink outline-none data-highlighted:bg-prev";
+  "flex h-11 select-none items-center gap-3 rounded-control px-3 text-body text-ink no-underline outline-none data-highlighted:bg-prev";
 const itemIconClass = "size-5 shrink-0 text-ink";
 
 export interface ShareMenuProps {
@@ -157,7 +157,21 @@ export interface ShareMenuProps {
 
 export function ShareMenu(props: ShareMenuProps) {
   const menu = createMenuController();
+  const [phone, setPhone] = createSignal(false);
   let trigger: HTMLButtonElement | undefined;
+
+  // A touch-sized window gets the bottom sheet the design draws; a wider one
+  // keeps the anchored panel. "auto" keys on pointer type, which a narrow
+  // desktop window can get wrong.
+  onSettled(() => {
+    const query = window.matchMedia("(max-width: 767px)");
+    const sync = () => setPhone(query.matches);
+
+    sync();
+    query.addEventListener("change", sync);
+
+    return () => query.removeEventListener("change", sync);
+  });
 
   const heading = () => props.heading ?? "Share this profile";
 
@@ -233,8 +247,14 @@ export function ShareMenu(props: ShareMenuProps) {
 
       {/* On a phone the same actions present as a bottom sheet; on a pointer
           device they stay the anchored panel the reference draws. */}
-      <Menu controller={menu} presentation="auto" onAction={onAction}>
+      <Menu
+        controller={menu}
+        presentation={phone() ? "sheet" : "popover"}
+        onAction={onAction}
+      >
         <MenuContent
+          align="end"
+          collisionPadding={32}
           class="w-[364px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-tile border border-line bg-surface p-0 text-ink shadow-[0_24px_60px_rgb(18_18_18/0.18)]"
           aria-label={heading()}
         >
@@ -279,7 +299,7 @@ export function ShareMenu(props: ShareMenuProps) {
               {(target) => (
                 <MenuItem
                   value={target.id}
-                  class={itemClass}
+                  class={`${itemClass} cursor-pointer`}
                   render={(itemProps) => (
                     <a
                       {...itemProps}
@@ -299,11 +319,7 @@ export function ShareMenu(props: ShareMenuProps) {
 
             <Show when={props.downloadUrl !== undefined}>
               <MenuSeparator class="my-1 h-px bg-line" />
-              <MenuItem
-                value="download"
-                class={itemClass}
-                onSelect={() => downloadCard()}
-              >
+              <MenuItem value="download" class={itemClass}>
                 <MenuItemIcon class={itemIconClass}>
                   <DownloadIcon />
                 </MenuItemIcon>
@@ -326,9 +342,9 @@ export function ShareMenu(props: ShareMenuProps) {
  * The owner's Share button on the Overview and in Settings.
  *
  * It needs the profile's public state before it can share anything, so it
- * reads `GET /api/profile` once after mount and renders nothing until a public
- * name exists. A private profile has no page to share; T33 owns the toggle
- * that creates one.
+ * reads the profile through the shared client cache and renders nothing until
+ * a public name exists. A private profile has no page to share; T33 owns the
+ * toggle that creates one.
  */
 export function OwnerShare(props: { class?: string; heading?: string }) {
   const session = useSession();
@@ -346,17 +362,11 @@ export function OwnerShare(props: { class?: string; heading?: string }) {
 
     setDisplayName(state.data.account.displayName);
 
-    void api
-      .profile()
-      .then((profile) => {
-        if (profile.isPublic && profile.username !== null) {
-          setUsername(profile.username);
-        }
-      })
-      .catch(() => {
-        // No public profile (or the feature is off): no Share button. The
-        // profile page and Settings explain how to make one.
-      });
+    // One shared read for both responsive copies; it resolves to null when
+    // there is no public profile to share.
+    void loadPublicProfileUsername().then((name) => {
+      if (name !== null) setUsername(name);
+    });
   });
 
   return (

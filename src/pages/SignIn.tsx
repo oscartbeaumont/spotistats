@@ -130,7 +130,7 @@ export default function SignInPage() {
           <p class="text-small font-semibold uppercase tracking-[0.18em] text-mute">
             Sign in
           </p>
-          <h1 class="mt-4 max-w-[470px] text-headline text-ink">
+          <h1 class="mt-4 max-w-[470px] text-headline text-ink [overflow-wrap:anywhere]">
             Pick up where your listening left off.
           </h1>
 
@@ -175,13 +175,18 @@ export default function SignInPage() {
                 ref={noticeRef}
                 tabindex="-1"
                 role="alert"
-                class="mb-4 rounded-control bg-down-bg p-4 text-down outline-none lg:mt-4"
+                // The notice is focused on arrival so a screen reader reads
+                // it; it is not a control, so it must not draw the control
+                // ring. The global :focus-visible rule is unlayered and beats
+                // the utility, hence the inline style.
+                style={{ outline: "none" }}
+                class="mb-4 rounded-control bg-down-bg p-4 text-small text-down outline-none lg:mt-4"
               >
                 <div class="flex items-start gap-2.5">
                   <ErrorIcon />
                   <div class="min-w-0">
-                    <p class="text-body font-semibold">{notice().title}</p>
-                    <p class="mt-0.5 text-body">{notice().description}</p>
+                    <p class="font-semibold">{notice().title}</p>
+                    <p class="mt-0.5">{notice().description}</p>
                   </div>
                 </div>
               </div>
@@ -262,13 +267,14 @@ export default function SignInPage() {
                 ref={noticeRef}
                 tabindex="-1"
                 role="status"
-                class="mt-6 rounded-control bg-butter p-4 text-ink outline-none lg:mt-0"
+                style={{ outline: "none" }}
+                class="mt-6 rounded-control bg-butter p-4 text-small text-ink outline-none lg:mt-0"
               >
                 <div class="flex items-start gap-2.5">
                   <RefreshIcon />
                   <div class="min-w-0">
-                    <p class="text-body font-semibold">{notice().title}</p>
-                    <p class="mt-0.5 text-body">{notice().description}</p>
+                    <p class="font-semibold">{notice().title}</p>
+                    <p class="mt-0.5">{notice().description}</p>
                   </div>
                 </div>
               </div>

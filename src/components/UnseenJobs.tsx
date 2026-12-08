@@ -12,9 +12,9 @@ import { toast } from "~/ui/Toast";
  * Announces a job that finished while its owner was somewhere else.
  *
  * D1 keeps `result_seen = 0` until the job page is opened, so this reads the
- * job list on arrival and on every client navigation: one toast per unseen job
- * per visit, linking straight to it. The shell's Library dot comes from the
- * same store.
+ * job list on arrival, then only when the next page is in the Library where
+ * the jobs live. One toast per unseen job per visit, linking straight to it.
+ * The shell's Library dot comes from the same store.
  */
 export function UnseenJobs() {
   const location = useLocation();
@@ -59,8 +59,11 @@ export function UnseenJobs() {
 
   createEffect(
     () => location.pathname,
-    () => {
-      if (started) void announce();
+    (path, previous) => {
+      // Arriving on the Library is when the badge and a finished job matter;
+      // every other navigation would spend a D1 read to learn nothing new.
+      if (!started || path === previous) return;
+      if (path.startsWith("/library")) void announce();
     },
   );
 

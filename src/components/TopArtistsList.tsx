@@ -33,7 +33,7 @@ export function TopArtistsList(props: {
             {(artist, index) => (
               <li>
                 <div class="flex items-baseline justify-between gap-3">
-                  <span class="truncate text-body font-medium text-ink">
+                  <span class="truncate text-body font-normal text-ink">
                     {artist.name}
                   </span>
                   <span class="font-mono text-[11px] text-mute">

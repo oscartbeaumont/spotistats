@@ -3,6 +3,11 @@ import { createEffect, Errored, Loading, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 
 import { capture } from "~/client/analytics";
+import {
+  clearSessionExpired,
+  expiredSignInPath,
+  sessionExpired,
+} from "~/client/bootstrap";
 import { useSession } from "~/client/session";
 import { Announcement } from "~/components/Announcement";
 import { AppError } from "~/components/AppError";
@@ -193,12 +198,37 @@ export function RootLayout(props: { children?: JSX.Element }) {
   // A protected page opened without a session (a client navigation after the
   // cookie expired). The server redirects a direct request; this catches the
   // in-page case.
-  const gated = () => !signedIn() && requiresSession(path());
+  //
+  // A 401 mid-session is the same gate even on "/": the landing page must not
+  // stand in for the page the person was reading.
+  const expiredLanding = () => sessionExpired() && path() === "/";
+  const gated = () =>
+    !signedIn() && (requiresSession(path()) || expiredLanding());
 
   createEffect(
-    () => ({ current: path(), gated: gated(), signedIn: signedIn() }),
+    () => ({
+      current: path(),
+      gated: gated(),
+      signedIn: signedIn(),
+      expired: sessionExpired(),
+    }),
     (value) => {
       if (typeof window === "undefined") return;
+
+      if (value.expired && !isSignInPath(value.current)) {
+        // Keep the page they were on, so signing back in returns there, and
+        // carry the notice the sign-in screen already renders for `relogin`.
+        navigate(
+          expiredSignInPath(window.location.pathname, window.location.search),
+          { replace: true },
+        );
+
+        return;
+      }
+
+      if (isSignInPath(value.current)) {
+        clearSessionExpired();
+      }
 
       if (value.gated) {
         navigate(signInPath(value.current), { replace: true });

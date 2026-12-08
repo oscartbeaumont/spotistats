@@ -26,7 +26,7 @@ import { HourChart } from "~/components/HourChart";
 import { KpiTiles } from "~/components/KpiTiles";
 import { LoadFailure } from "~/components/LoadFailure";
 import { NowPlayingCard } from "~/components/NowPlayingCard";
-import { OverviewSkeleton } from "~/components/OverviewSkeleton";
+import { OverviewSkeleton, TileSkeletonRow } from "~/components/OverviewSkeleton";
 import { RefreshFailure } from "~/components/RefreshFailure";
 import { OwnerShare } from "~/components/ShareMenu";
 import { StatsWelcome } from "~/components/StatsWelcome";
@@ -71,22 +71,8 @@ type OverviewState =
 
 const pollIntervalMs = 15_000;
 
-/** One poll, skipped while the tab is hidden: a background tab wastes calls. */
-const poll = async () => {
-  if (document.visibilityState !== "visible") return;
-
-  updateNowPlaying(await fetchNowPlaying());
-};
-
-/** The tab may be backgrounded and come back; poll at once when it does. */
-const onVisibilityChange = (event: Event) => {
-  if (
-    event.target instanceof Document &&
-    event.target.visibilityState === "visible"
-  ) {
-    void poll();
-  }
-};
+/** The phone's Segmented: Custom moves onto the dates row under 768. */
+const phoneRanges = overviewRanges.filter((option) => option.value !== "custom");
 
 /** A local `YYYY-MM-DD` offset by days, for the custom range's default. */
 const dayOffset = (days: number) => {
@@ -201,8 +187,17 @@ export default function OverviewPage() {
   const [weeks, setWeeks] = createSignal<WeeklyHistory["weeks"]>([]);
   const [state, setState] = createSignal<OverviewState>({ status: "loading" });
   const [refreshing, setRefreshing] = createSignal(false);
+  const [retrying, setRetrying] = createSignal(false);
   const [refreshError, setRefreshError] = createSignal<string | null>(null);
   const [reload, setReload] = createSignal(0);
+  /**
+   * Whether the first now-playing poll has answered. The Overview reserves the
+   * card's column until it has, so the headline does not rewrap when the card
+   * (or a "nothing playing" answer) first arrives.
+   */
+  const [nowPlayingSettled, setNowPlayingSettled] = createSignal(false);
+  /** The phone grid hides Custom in the Segmented; the dates row owns it. */
+  const [phone, setPhone] = createSignal(false);
   /**
    * Whether the account has any plays at all. A range can be empty while the
    * account is not, so the empty copy needs the account-level answer. `null`
@@ -313,7 +308,10 @@ export default function OverviewPage() {
     const selected = range();
     const from = customFrom();
     const to = customTo();
-    setRefreshError(null);
+
+    // A retry keeps its notice on screen so the button can show that the
+    // request is running; any other load has nothing to say yet.
+    if (!retrying()) setRefreshError(null);
 
     if (state().status !== "ready") setState({ status: "loading" });
     else setRefreshing(true);
@@ -333,10 +331,15 @@ export default function OverviewPage() {
         if (available.length === 0) {
           next = null;
         } else {
+          // The default is chosen here, where the list is known, and stored
+          // with it. `weekStart` is not an effect dependency, so this write
+          // cannot schedule the second, duplicate week request the navigation
+          // buttons used to cause.
+          const preferred = weekStart();
           const start =
-            weekStart() !== null &&
-            available.some((week) => week.weekStart === weekStart())
-              ? (weekStart() as string)
+            preferred !== null &&
+            available.some((week) => week.weekStart === preferred)
+              ? preferred
               : (available[0]?.weekStart ?? null);
 
           if (start === null) {
@@ -384,6 +387,7 @@ export default function OverviewPage() {
       }
 
       setState({ status: "ready", view: next });
+      setRefreshError(null);
     } catch (error) {
       if (generation !== loadGeneration) return;
 
@@ -400,8 +404,22 @@ export default function OverviewPage() {
         setState({ status: "error", message: apiFailureMessage(error) });
       }
     } finally {
-      if (generation === loadGeneration) setRefreshing(false);
+      if (generation === loadGeneration) {
+        setRefreshing(false);
+        setRetrying(false);
+      }
     }
+  };
+
+  /**
+   * Week navigation is its own load: `weekStart` is deliberately not in the
+   * effect's dependencies, so moving a week cannot re-run the loader.
+   */
+  const chooseWeek = (start: string | null) => {
+    if (start === null || start === weekStart()) return;
+
+    setWeekStart(start);
+    untrack(() => void load());
   };
 
   let loadGeneration = 0;
@@ -412,22 +430,68 @@ export default function OverviewPage() {
   // (its own state, the week list) would re-trigger itself. The server render
   // computes but never runs the effect, so the page fetches only in a browser.
   createEffect(
-    () => [range(), weekStart(), customFrom(), customTo(), reload()] as const,
+    () => [range(), customFrom(), customTo(), reload()] as const,
     () => {
       untrack(() => void load());
     },
   );
 
+  let disposed = false;
+  const pollController = new AbortController();
+
+  /** One poll, skipped while the tab is hidden: a background tab wastes calls. */
+  const poll = async () => {
+    if (disposed || document.visibilityState !== "visible") return;
+
+    const answer = await fetchNowPlaying(pollController.signal);
+
+    // An aborted request belongs to a page that has gone; it must not write a
+    // value the next page would show.
+    if (disposed || pollController.signal.aborted) return;
+
+    // A failed poll keeps the last good card. Only a successful body can say
+    // "nothing is playing".
+    if (answer.ok) updateNowPlaying(answer.info);
+
+    setNowPlayingSettled(true);
+  };
+
+  /** The tab may be backgrounded and come back; poll at once when it does. */
+  const onVisibilityChange = (event: Event) => {
+    if (
+      event.target instanceof Document &&
+      event.target.visibilityState === "visible"
+    ) {
+      void poll();
+    }
+  };
+
   onSettled(() => {
     void poll();
     pollTimer = window.setInterval(() => void poll(), pollIntervalMs);
     document.addEventListener("visibilitychange", onVisibilityChange);
+
+    const query = window.matchMedia("(max-width: 767px)");
+    const syncPhone = () => setPhone(query.matches);
+
+    syncPhone();
+    query.addEventListener("change", syncPhone);
+
+    return () => {
+      query.removeEventListener("change", syncPhone);
+    };
   });
 
   onCleanup(() => {
+    disposed = true;
+    pollController.abort();
+
     if (pollTimer !== undefined) window.clearInterval(pollTimer);
+
     document.removeEventListener("visibilitychange", onVisibilityChange);
-    // The shell's mini player only has data while this page is polling.
+
+    // Nothing polls now-playing once this page is gone, so the shell must not
+    // keep drawing the last track (and its equaliser) as if it were live.
     updateNowPlaying(null);
   });
 
@@ -446,16 +510,30 @@ export default function OverviewPage() {
 
   const busy = () => state().status === "loading" || refreshing();
 
+  /** Once the first poll says "nothing playing", the card's column collapses. */
+  const nowPlayingCollapsed = () =>
+    nowPlayingSettled() && nowPlaying() === null;
+
   return (
     <main class="page-enter mx-auto w-full max-w-[1440px] px-page pb-10 pt-3 md:pt-5">
       <div class="sticky top-14 z-30 -mx-page border-b border-line/70 bg-paper/95 px-page py-2 backdrop-blur-sm md:static md:mx-0 md:border-b-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
           <div class="flex flex-wrap items-center gap-2">
             <Segmented
               label="Time range"
-              options={overviewRanges}
-              value={range()}
+              options={phone() ? phoneRanges : overviewRanges}
+              value={phone() && range() === "custom" ? null : range()}
               onValueChange={(value) => setRange(value)}
             />
+            <Show when={refreshing()}>
+              {/* The numbers stay visible while the next range loads; this is
+                  the only sign that the click is doing something. */}
+              <span
+                role="status"
+                class="rounded-pill bg-prev px-2.5 py-1 text-small text-mute"
+              >
+                Updating…
+              </span>
+            </Show>
             <div class="ml-auto hidden items-center gap-2 md:flex">
               {/* The owner's profile is what there is to share; the button
                   only appears once a name is public (T33 owns the toggle). */}
@@ -471,12 +549,12 @@ export default function OverviewPage() {
                   onOlder={
                     olderWeek() === undefined
                       ? undefined
-                      : () => setWeekStart(olderWeek() ?? null)
+                      : () => chooseWeek(olderWeek() ?? null)
                   }
                   onNewer={
                     newerWeek() === undefined
                       ? undefined
-                      : () => setWeekStart(newerWeek() ?? null)
+                      : () => chooseWeek(newerWeek() ?? null)
                   }
                 />
               </Show>
@@ -513,12 +591,12 @@ export default function OverviewPage() {
             onOlder={
               olderWeek() === undefined
                 ? undefined
-                : () => setWeekStart(olderWeek() ?? null)
+                : () => chooseWeek(olderWeek() ?? null)
             }
             onNewer={
               newerWeek() === undefined
                 ? undefined
-                : () => setWeekStart(newerWeek() ?? null)
+                : () => chooseWeek(newerWeek() ?? null)
             }
           />
         </div>
@@ -534,32 +612,42 @@ export default function OverviewPage() {
             onTo={setCustomTo}
           />
         </div>
-        <div class="mt-2 flex items-center gap-3 md:hidden">
-          <Sheet
-            trigger="Choose dates"
-            title="Custom range"
-            description={`${formatDayShort(customFrom())} – ${formatDayShort(customTo())}`}
-          >
-            <CustomDates
-              id="custom-mobile"
-              from={customFrom()}
-              to={customTo()}
-              onFrom={setCustomFrom}
-              onTo={setCustomTo}
-            />
-          </Sheet>
-          <span class="font-mono text-[11px] text-mute">
-            {formatDayShort(customFrom())} – {formatDayShort(customTo())}
-          </span>
-        </div>
       </Show>
+
+      {/* The phone's Segmented has no room for a sixth item, so Custom lives
+          here instead: opening the sheet is choosing the custom range. */}
+      <div class="mt-2 flex items-center gap-3 md:hidden">
+        <Sheet
+          trigger="Choose dates"
+          title="Custom range"
+          description={`${formatDayShort(customFrom())} – ${formatDayShort(customTo())}`}
+          onOpenChange={(open) => {
+            if (open && range() !== "custom") setRange("custom");
+          }}
+        >
+          <CustomDates
+            id="custom-mobile"
+            from={customFrom()}
+            to={customTo()}
+            onFrom={setCustomFrom}
+            onTo={setCustomTo}
+          />
+        </Sheet>
+        <span class="font-mono text-[11px] text-mute">
+          {formatDayShort(customFrom())} – {formatDayShort(customTo())}
+        </span>
+      </div>
 
       <Show when={refreshError()}>
         {(message) => (
           <RefreshFailure
             class="mt-4"
             message={message()}
-            onRetry={() => setReload((value) => value + 1)}
+            retrying={retrying()}
+            onRetry={() => {
+              setRetrying(true);
+              setReload((value) => value + 1);
+            }}
           />
         )}
       </Show>
@@ -587,16 +675,21 @@ export default function OverviewPage() {
         <Show when={state().status !== "error"}>
           <div
             class={`order-1 md:col-span-2 xl:row-start-1 ${
-              nowPlaying() === null ? "xl:col-span-4" : "xl:col-span-3"
+              nowPlayingCollapsed() ? "xl:col-span-4" : "xl:col-span-3"
             }`}
           >
           <Show
             when={state().status !== "loading" || insights() !== null}
             fallback={
-              <>
-                <div class="skeleton h-[3.2rem] w-4/5 rounded-control md:h-[4.2rem]" />
-                <div class="skeleton mt-4 h-3 w-56 rounded-control" />
-              </>
+              /* Two lines at the real headline's line-height (three on a
+                 phone, where the same sentence wraps more); the meta bar is
+                 the same 19px row the real meta occupies. */
+              <div aria-hidden="true" class="text-headline">
+                <div class="skeleton h-[1.04em] w-full rounded-control" />
+                <div class="skeleton h-[1.04em] w-full rounded-control" />
+                <div class="skeleton h-[1.04em] w-3/5 rounded-control md:hidden" />
+                <div class="skeleton mt-3 h-[19px] w-56 rounded-control" />
+              </div>
             }
           >
             {/* Replaces the headline skeleton, so it fades in rather than
@@ -628,34 +721,54 @@ export default function OverviewPage() {
           </div>
         </Show>
 
-        <Show when={nowPlaying()}>
-          {(info) => (
-            <NowPlayingCard
-              service={info().service}
-              title={info().title}
-              artist={info().artists.join(", ")}
-              imageUrl={info().imageUrl}
-              progressMs={info().progressMs ?? undefined}
-              durationMs={info().durationMs ?? undefined}
-              playing={info().isPlaying}
-              class="order-3 md:order-2 md:col-span-2 xl:order-none xl:col-span-1 xl:col-start-4 xl:row-start-1"
-            />
-          )}
+        {/* The card's cell is reserved until the first poll answers, so the
+            headline keeps its three columns and the tiles keep their row even
+            when the answer is "nothing playing". */}
+        <Show
+          when={
+            state().status !== "error" &&
+            (!nowPlayingSettled() || nowPlaying() !== null)
+          }
+        >
+          <div class="order-3 md:order-2 md:col-span-2 xl:order-none xl:col-span-1 xl:col-start-4 xl:row-start-1">
+            <Show
+              when={nowPlaying()}
+              fallback={
+                <div class="skeleton h-[165px] rounded-tile md:h-[177px]" />
+              }
+            >
+              {(info) => (
+                <div class="fade-in">
+                  <NowPlayingCard
+                    service={info().service}
+                    title={info().title}
+                    artist={info().artists.join(", ")}
+                    imageUrl={info().imageUrl}
+                    progressMs={info().progressMs ?? undefined}
+                    durationMs={info().durationMs ?? undefined}
+                    playing={info().isPlaying}
+                  />
+                </div>
+              )}
+            </Show>
+          </div>
         </Show>
 
-        <Show when={state().status === "ready"}>
+        {/* The KPI cell is in the grid in every state: the skeleton keeps the
+            row's exact height, and only its contents swap. */}
+        <Show when={state().status !== "error"}>
           <div class="order-2 md:order-3 md:col-span-2 xl:order-none xl:col-span-4 xl:row-start-2">
-            <Show when={!empty()} fallback={<EmptyTiles />}>
-              <Show when={insights()}>{(data) => <KpiTiles insights={data()} />}</Show>
+            <Show when={state().status === "ready"} fallback={<TileSkeletonRow />}>
+              <Show when={!empty()} fallback={<EmptyTiles />}>
+                <Show when={insights()}>{(data) => <KpiTiles insights={data()} />}</Show>
+              </Show>
             </Show>
           </div>
         </Show>
       </div>
 
       <Show when={state().status === "loading"}>
-        <div class="mt-6">
-          <OverviewSkeleton />
-        </div>
+        <OverviewSkeleton />
       </Show>
 
       <Show when={state().status === "ready"}>

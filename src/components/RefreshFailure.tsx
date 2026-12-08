@@ -8,6 +8,8 @@ import { buttonStyles } from "~/ui/Button";
 export function RefreshFailure(props: {
   message: string;
   onRetry: () => void;
+  /** The retry is in flight: the button stays put but cannot be pressed again. */
+  retrying?: boolean;
   class?: string;
 }) {
   return (
@@ -22,9 +24,11 @@ export function RefreshFailure(props: {
       <button
         type="button"
         onClick={props.onRetry}
-        class={buttonStyles("secondary", "sm")}
+        disabled={props.retrying === true}
+        aria-busy={props.retrying === true ? "true" : undefined}
+        class={`${buttonStyles("secondary", "sm")} disabled:opacity-60`}
       >
-        Retry
+        {props.retrying === true ? "Retrying…" : "Retry"}
       </button>
     </div>
   );

@@ -1,8 +1,9 @@
 import { Show, createEffect, createSignal, onSettled } from "solid-js";
 
 import type { ServiceId } from "~/api";
-import { formatPlaybackTime } from "~/lib/landing";
+import { updateNowPlayingVisible } from "~/client/nowPlaying";
 import { CoverImage } from "~/components/CoverImage";
+import { formatPlaybackTime } from "~/lib/landing";
 import { ProgressBar } from "~/ui/ProgressBar";
 import { serviceLabel } from "~/ui/services";
 
@@ -55,6 +56,32 @@ export function NowPlayingCard(props: {
     return () => window.clearInterval(timer);
   });
 
+  /*
+   * The phone's mini player must not repeat the card while the card is on
+   * screen. The card owns the answer because it is the element that scrolls;
+   * the shell only reads the signal.
+   */
+  let card: HTMLElement | undefined;
+
+  onSettled(() => {
+    if (card === undefined || typeof IntersectionObserver === "undefined") {
+      return;
+    }
+
+    const observer = new IntersectionObserver((entries) => {
+      const entry = entries.at(-1);
+
+      if (entry !== undefined) updateNowPlayingVisible(entry.isIntersecting);
+    });
+
+    observer.observe(card);
+
+    return () => {
+      observer.disconnect();
+      updateNowPlayingVisible(false);
+    };
+  });
+
   const progress = () =>
     Math.min(Math.max(0, (props.progressMs ?? 0) + ticked()), duration());
   const percent = () =>
@@ -62,7 +89,8 @@ export function NowPlayingCard(props: {
 
   return (
     <section
-      class={`lift flex min-w-0 flex-col rounded-tile bg-ink p-3.5 text-white md:p-5 ${props.class ?? ""}`}
+      ref={(element) => (card = element)}
+      class={`flex min-w-0 flex-col rounded-tile bg-ink p-3.5 text-white md:p-5 ${props.class ?? ""}`}
       aria-label="Now playing"
     >
       <header class="flex items-center justify-between gap-3">

@@ -19,10 +19,16 @@ export const unseenJobs = unseen;
 
 export const unseenCount = (): number => unseen().length;
 
+/**
+ * How many recent jobs the badge reads. Unseen results are recent by nature,
+ * and the full list is the Library page's job, not every navigation's.
+ */
+export const unseenJobLimit = 10;
+
 /** Reads the account's recent jobs and keeps the unseen finished ones. */
 export async function refreshUnseenJobs(): Promise<readonly JobRecord[]> {
   try {
-    const answer = await transferApi.jobs(50);
+    const answer = await transferApi.jobs(unseenJobLimit);
     const jobs = finishedUnseen(answer.jobs);
 
     setUnseen(jobs);

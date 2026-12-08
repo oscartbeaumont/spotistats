@@ -342,6 +342,31 @@ export default {
       },
     },
     {
+      name: "the mini player yields to the full card on a phone",
+      note: "The same track must not be drawn twice; the mini strip returns once the card is scrolled away.",
+      run: async (page: any) => {
+        if ((page.viewportSize()?.width ?? 1440) >= 768) return;
+
+        await page.getByRole("region", { name: "Now playing" }).waitFor();
+        // Step 2 leaves the page scrolled to the ranked lists, so the card is
+        // already out of view and the strip is the only player.
+        await page.waitForTimeout(400);
+        assert.equal(await page.locator("[data-mini-player]").count(), 1);
+
+        await page.evaluate(() => document.body.scrollTo(0, 0));
+        await page.waitForTimeout(400);
+        assert.equal(
+          await page.locator("[data-mini-player]").count(),
+          0,
+          "the mini player is removed while the card is visible",
+        );
+        assert.equal(
+          await page.getByRole("region", { name: "Now playing" }).count(),
+          1,
+        );
+      },
+    },
+    {
       name: "desktop layout matches the reference grid",
       run: async (page: any) => {
         // The desktop grid is the point of this step, so the 390 run leaves it
@@ -422,6 +447,16 @@ export default {
     {
       name: "week mode shows the navigator and moves between weeks",
       run: async (page: any) => {
+        const weekRequests: string[] = [];
+
+        page.on("request", (request: any) => {
+          const url = new URL(request.url());
+
+          if (/^\/api\/stats\/weeks\/\d{4}-\d{2}-\d{2}$/.test(url.pathname)) {
+            weekRequests.push(url.pathname);
+          }
+        });
+
         await page.getByRole("radio", { name: "Week" }).click();
         await page.getByRole("button", { name: "Previous week" }).waitFor();
         await page.waitForFunction(
@@ -430,26 +465,39 @@ export default {
             true,
         );
         assert.match(await headline(page).innerText(), /hours of music this week/);
+        await page.waitForTimeout(300);
+        assert.equal(
+          weekRequests.length,
+          1,
+          "choosing Week reads one week, not the same week twice",
+        );
 
         const newer = page.getByRole("button", { name: "Next week" });
         assert.equal(await newer.isDisabled(), true);
 
         await page.getByRole("button", { name: "Previous week" }).click();
-        await page.waitForTimeout(200);
+        await page.waitForTimeout(300);
         assert.equal(await page.getByRole("button", { name: "Next week" }).isDisabled(), false);
+        assert.equal(weekRequests.length, 2, "moving a week reads one more week");
       },
     },
     {
       name: "the custom range takes dates, in a sheet on a phone",
       run: async (page: any) => {
-        await page.getByRole("radio", { name: "Custom" }).click();
-
         if ((page.viewportSize()?.width ?? 1440) < 768) {
+          // The phone's five-preset control has no Custom item; the dates row
+          // below it is how Custom is chosen.
+          assert.equal(
+            await page.getByRole("radio", { name: "Custom" }).count(),
+            0,
+            "the phone Segmented shows only the presets",
+          );
           await page.getByRole("button", { name: "Choose dates" }).click();
           await page.locator('input[type="date"]:visible').first().waitFor();
           assert.ok((await page.locator('input[type="date"]:visible').count()) >= 2);
           await page.keyboard.press("Escape");
         } else {
+          await page.getByRole("radio", { name: "Custom" }).click();
           const from = page.locator("#custom-desktop-from");
           await from.waitFor();
           await from.fill("2026-11-01");
@@ -550,6 +598,45 @@ export default {
         await page.goto("/", { waitUntil: "domcontentloaded" });
         await page.locator(".skeleton").first().waitFor({ timeout: 5_000 });
         assert.ok((await page.locator(".skeleton").count()) >= 4);
+      },
+    },
+    {
+      name: "the first load does not shift the grid",
+      note: "A 1.2s stats response must not move the card, the tiles or the charts.",
+      run: async (page: any) => {
+        await page.unroute("**/api/stats/**");
+        await installOverviewRoutes(page, { delayMs: 1_200 });
+        await page.addInitScript(() => {
+          const shifts: number[] = [];
+
+          (window as unknown as { __layoutShifts: number[] }).__layoutShifts = shifts;
+
+          new PerformanceObserver((list) => {
+            for (const entry of list.getEntries()) {
+              const shift = entry as PerformanceEntry & {
+                hadRecentInput: boolean;
+                value: number;
+              };
+
+              if (!shift.hadRecentInput) shifts.push(shift.value);
+            }
+          }).observe({ type: "layout-shift", buffered: true });
+        });
+
+        await page.goto("/", { waitUntil: "domcontentloaded" });
+        await page.getByRole("region", { name: "Now playing" }).waitFor();
+        await page.waitForTimeout(2_500);
+
+        const cls = await page.evaluate(() =>
+          (
+            (window as unknown as { __layoutShifts?: number[] }).__layoutShifts ?? []
+          ).reduce((total, value) => total + value, 0),
+        );
+
+        assert.ok(cls < 0.02, `overview CLS is ${cls.toFixed(4)}`);
+
+        await page.unroute("**/api/stats/**");
+        await installOverviewRoutes(page);
       },
     },
     {
@@ -695,6 +782,107 @@ export default {
           `unexpected animation ${animated}`,
         );
         await page.emulateMedia({ reducedMotion: "no-preference" });
+      },
+    },
+    {
+      name: "a range change shows an updating pill while the numbers stay",
+      run: async (page: any) => {
+        await page.unroute("**/api/stats/**");
+        await installOverviewRoutes(page);
+        await page.goto("/");
+        await headline(page).waitFor();
+
+        await page.unroute("**/api/stats/**");
+        await installOverviewRoutes(page, { delayMs: 900 });
+        await page.getByRole("radio", { name: "6 months" }).click();
+        await page.getByText("Updating…").waitFor();
+        // The old numbers are still the page's numbers while the new range
+        // loads.
+        assert.match(await headline(page).innerText(), /83\.9 hours of music this month/);
+
+        await page.waitForFunction(
+          () =>
+            document.querySelector("main h1")?.textContent?.includes("over six months") ===
+            true,
+        );
+        await page.getByText("Updating…").waitFor({ state: "detached" });
+      },
+    },
+    {
+      name: "the overview reads the profile once for both share buttons",
+      run: async (page: any) => {
+        let profileRequests = 0;
+
+        await page.route(/\/api\/profile$/, async (route: any) => {
+          profileRequests += 1;
+          await route.continue();
+        });
+        await page.unroute("**/api/stats/**");
+        await installOverviewRoutes(page);
+        await page.goto("/");
+        await headline(page).waitFor();
+        await page.waitForTimeout(500);
+
+        assert.equal(
+          profileRequests,
+          1,
+          "the avatar menu and both share buttons share one profile read",
+        );
+        await page.unroute(/\/api\/profile$/);
+      },
+    },
+    {
+      name: "leaving the overview clears the shell's last track",
+      note: "Nothing polls now-playing on the next page, so a frozen mini player must not stay behind.",
+      run: async (page: any) => {
+        await page.unroute("**/api/stats/**");
+        await installOverviewRoutes(page);
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.goto("/");
+        await page.getByRole("region", { name: "Now playing" }).waitFor();
+
+        // Scroll the card away so the mini strip is the visible player.
+        await page.evaluate(() => document.body.scrollTo(0, document.body.scrollHeight));
+        await page.waitForTimeout(400);
+        assert.equal(await page.locator("[data-mini-player]").count(), 1);
+
+        await page
+          .locator("nav.app-tabbar")
+          .getByRole("link", { name: "Top" })
+          .click();
+        await page.waitForURL((url: URL) => url.pathname === "/top/tracks");
+        await page.waitForTimeout(400);
+
+        assert.equal(
+          await page.locator("[data-mini-player]").count(),
+          0,
+          "the next page does not keep a frozen track",
+        );
+      },
+    },
+    {
+      name: "a 401 mid-session explains itself on the sign-in screen",
+      note: "The overview must not silently become the signed-out landing page.",
+      run: async (page: any) => {
+        await page.unroute("**/api/stats/**");
+        await installOverviewRoutes(page);
+        await page.goto("/");
+        await headline(page).waitFor();
+
+        await page.unroute("**/api/stats/**");
+        await page.route("**/api/stats/insights**", (route: any) =>
+          route.fulfill(json({ _tag: "Unauthorized" }, 401)),
+        );
+        await page.getByRole("radio", { name: "6 months" }).click();
+
+        await page.waitForURL((url: URL) => url.pathname === "/signin");
+        const url = new URL(page.url());
+
+        assert.equal(url.searchParams.get("error"), "relogin");
+        assert.equal(url.searchParams.get("return"), "/");
+        await page
+          .getByText(/Your connection expired|Your .* connection expired/)
+          .waitFor();
       },
     },
   ],

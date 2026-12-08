@@ -49,11 +49,9 @@ export function KpiTiles(props: { insights: ListeningInsights }) {
   const perDay = () => Math.round(totals().listens / activeDays());
   const perPlay = () => averagePlayMinutes(totals().listeningMs, totals().listens);
 
-  // The API has no per-day artist counts, so the artists strip ranks the top
-  // artists rather than inventing a daily shape for them.
-  const artistStrip = () =>
-    sparkline(props.insights.topArtists.map((artist) => artist.listens));
-
+  // The API has no per-day artist counts. The five top-artist totals are not
+  // a time series, and drawing them as bars read as five chunky slabs, so the
+  // Artists tile has no sparkline rather than a misleading one.
   const streakFrom = () => {
     const index = streakStart(trend(), props.insights.trendUnit);
 
@@ -104,7 +102,6 @@ export function KpiTiles(props: { insights: ListeningInsights }) {
         }
         sub={totals().tracks === 0 ? undefined : `${totals().tracks.toLocaleString()} tracks`}
         delta={delta(totals().artists, previous()?.artists)}
-        bars={artistStrip()}
       />
       <Tile
         tone="butter"

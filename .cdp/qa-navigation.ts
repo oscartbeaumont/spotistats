@@ -81,6 +81,50 @@ export default {
       },
     },
     {
+      name: "the jobs badge reads a small list only for the Library",
+      note: "The badge is a hint; every other navigation must not spend a jobs read on it.",
+      run: async (page: any) => {
+        const requests: string[] = [];
+
+        page.on("request", (request: any) => {
+          const url = new URL(request.url());
+
+          if (
+            request.method() === "GET" &&
+            (url.pathname === "/api/jobs" || url.pathname === "/api/jobs/")
+          ) {
+            requests.push(url.search);
+          }
+        });
+
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.goto("/");
+        await page.locator("main h1").waitFor();
+        await page.waitForTimeout(400);
+
+        assert.equal(requests.length, 1, "the overview mount reads the badge once");
+        assert.equal(new URLSearchParams(requests[0]).get("limit"), "10");
+
+        await page.getByRole("link", { name: "Top music", exact: true }).click();
+        await page.waitForURL((url: URL) => url.pathname === "/top/tracks");
+        await page.waitForTimeout(400);
+        assert.equal(requests.length, 1, "a non-Library navigation stays quiet");
+
+        await page.getByRole("link", { name: "Library", exact: true }).click();
+        await page.waitForURL((url: URL) => url.pathname === "/library");
+
+        // The page's mount runs after the navigation transition commits, so
+        // poll for its request rather than assuming a fixed frame count.
+        const deadline = Date.now() + 3_000;
+
+        while (requests.length < 2 && Date.now() < deadline) {
+          await page.waitForTimeout(100);
+        }
+
+        assert.equal(requests.length, 2, "arriving in the Library refreshes it");
+      },
+    },
+    {
       name: "desktop tabs navigate and animate the page change",
       run: async (page: any) => {
         await page.setViewportSize({ width: 1440, height: 900 });
@@ -91,6 +135,11 @@ export default {
         const chrome = page.locator("header.app-chrome-desktop");
         await chrome.waitFor();
         assert.equal(await page.locator("nav.app-tabbar").isVisible(), false);
+        assert.deepEqual(
+          await chrome.locator("nav a").allTextContents(),
+          ["Overview", "Top music", "Library", "Settings"],
+          "the desktop nav ends with Settings",
+        );
 
         await page.getByRole("link", { name: "Top music", exact: true }).click();
         await page.waitForURL((url: URL) => url.pathname === "/top/tracks");

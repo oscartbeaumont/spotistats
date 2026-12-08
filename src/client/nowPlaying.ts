@@ -48,13 +48,20 @@ const NowPlayingResponse = Schema.Struct({
 const decodeNowPlaying = Schema.decodeUnknownOption(NowPlayingResponse);
 
 /**
- * One poll of the live card. A failed or unreadable answer is "nothing is
- * playing": the card must never break the overview, and the next poll may
- * still succeed.
+ * One poll of the live card.
+ *
+ * A request that failed (a dropped connection, a 5xx, an aborted signal) is
+ * not evidence that nothing is playing: the caller keeps the last good card
+ * and tries again. Only a successful body can say "nothing is playing", so the
+ * two answers stay distinct instead of both becoming `null`.
  */
+export type NowPlayingPoll =
+  | { readonly ok: true; readonly info: NowPlayingInfo | null }
+  | { readonly ok: false };
+
 export async function fetchNowPlaying(
   signal?: AbortSignal,
-): Promise<NowPlayingInfo | null> {
+): Promise<NowPlayingPoll> {
   try {
     const response = await fetch("/api/now-playing", {
       headers: { accept: "application/json" },
@@ -62,16 +69,27 @@ export async function fetchNowPlaying(
       signal,
     });
 
-    if (!response.ok) return null;
+    if (!response.ok) return { ok: false };
 
-    return Option.getOrNull(decodeNowPlaying(await response.json()));
+    return { ok: true, info: Option.getOrNull(decodeNowPlaying(await response.json())) };
   } catch {
-    return null;
+    return { ok: false };
   }
 }
 
-export { nowPlaying };
+const [nowPlayingVisible, setNowPlayingVisible] = createSignal(false);
+
+/**
+ * Whether the Overview's full now-playing card is on screen. The phone's mini
+ * player reads this and renders nothing while the card already shows the same
+ * track, so the two never cover each other.
+ */
+export { nowPlaying, nowPlayingVisible };
 
 export function updateNowPlaying(info: NowPlayingInfo | null): void {
   setNowPlaying(info);
+}
+
+export function updateNowPlayingVisible(visible: boolean): void {
+  setNowPlayingVisible(visible);
 }

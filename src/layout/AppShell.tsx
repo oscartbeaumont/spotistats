@@ -12,7 +12,7 @@ import type { JSX } from "@solidjs/web";
 
 import { api, apiFailureMessage } from "~/client/api";
 import { captureError, resetAnalytics } from "~/client/analytics";
-import { nowPlaying } from "~/client/nowPlaying";
+import { nowPlaying, nowPlayingVisible } from "~/client/nowPlaying";
 import { loadProfileUsername, profileUsername } from "~/client/profile";
 import { useSession } from "~/client/session";
 import { MiniPlayer } from "~/components/MiniPlayer";
@@ -78,6 +78,7 @@ const desktopTabs: ReadonlyArray<Omit<Tab, "icon">> = [
   { href: "/", label: "Overview", section: "overview" },
   { href: "/top/tracks", label: "Top music", section: "top" },
   { href: "/library", label: "Library", section: "library" },
+  { href: "/settings", label: "Settings", section: "settings" },
 ];
 
 /** The phone tabs, drawn with an icon and a label. */
@@ -174,8 +175,7 @@ function AccountMenu() {
             <Avatar
               name={value().displayName}
               src={value().avatarUrl}
-              size="md"
-              class="ring-2 ring-line"
+              size="sm"
             />
           </MenuTrigger>
           <MenuContent class="min-w-56 rounded-tile border border-line bg-surface p-1.5 font-sans text-body shadow-[0_18px_40px_rgb(18_18_18_/_0.16)]">
@@ -286,6 +286,14 @@ function SearchButton() {
   );
 }
 
+/**
+ * Whether the phone's mini player is on screen. It hides itself while the
+ * Overview's full card is visible, so the reserved space follows the same
+ * answer.
+ */
+const miniPlayerVisible = () =>
+  nowPlaying() !== null && !nowPlayingVisible();
+
 /** The name a badged tab reads out, so the dot is not a silent decoration. */
 function badgeLabel(count: number): string | undefined {
   if (count === 0) return undefined;
@@ -353,9 +361,9 @@ export function AppShell(props: { children?: JSX.Element }) {
   // space; the merge screen keeps the page's usual bottom padding.
   const pageBottom = () =>
     !focused()
-      ? nowPlaying() === null
-        ? "pb-[calc(64px+env(safe-area-inset-bottom))]"
-        : "pb-[calc(128px+env(safe-area-inset-bottom))]"
+      ? miniPlayerVisible()
+        ? "pb-[calc(128px+env(safe-area-inset-bottom))]"
+        : "pb-[calc(64px+env(safe-area-inset-bottom))]"
       : location.pathname.startsWith("/library")
         ? "pb-0"
         : "pb-8";

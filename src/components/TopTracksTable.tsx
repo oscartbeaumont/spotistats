@@ -18,7 +18,7 @@ export function TopTracksTable(props: {
 
   return (
     <section class={`min-w-0 rounded-tile bg-surface ${props.class ?? ""}`}>
-      <header class="flex items-center justify-between gap-4 border-b border-line p-pad py-3">
+      <header class="flex items-center justify-between gap-4 border-b border-line p-pad pb-3">
         <h2 class="text-card-title font-semibold text-ink">Top tracks</h2>
         <a
           href="/top/tracks"
@@ -49,7 +49,7 @@ export function TopTracksTable(props: {
                   class="size-9 shrink-0 rounded-control object-cover"
                 />
                 <div class="min-w-0 flex-1">
-                  <p class="truncate text-body font-medium leading-tight text-ink">
+                  <p class="truncate text-body font-normal leading-tight text-ink">
                     {track.name}
                   </p>
                   <p class="truncate text-small text-mute">
