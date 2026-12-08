@@ -374,15 +374,78 @@ export const FeatureKey = Schema.Literals([
 
 export type FeatureKey = typeof FeatureKey.Type;
 
+/** How much of one library category a service can do. */
+export const LibraryAccess = Schema.Literals(["none", "read", "readwrite"]);
+
+export type LibraryAccess = typeof LibraryAccess.Type;
+
+/**
+ * What a service's history source can report: nothing, exact timestamps or
+ * approximate ones (Apple's recent-items poll, which is labelled as such).
+ */
+export const HistoryPrecision = Schema.Literals(["none", "exact", "approx"]);
+
+export type HistoryPrecision = typeof HistoryPrecision.Type;
+
+/** Whether a service has native top rankings, and whether they cover every range. */
+export const TopLists = Schema.Literals(["none", "partial", "full"]);
+
+export type TopLists = typeof TopLists.Type;
+
+/** How a service accepts library writes, which sizes a transfer's batches. */
+export const WriteBatch = Schema.Literals([
+  "none",
+  "single",
+  "batch",
+  "whole-list",
+]);
+
+export type WriteBatch = typeof WriteBatch.Type;
+
+/**
+ * What one service can do (ARCHITECTURE §6.3).
+ *
+ * This is data, not a call: the UI asks whether a transfer target can accept
+ * saved albums before offering the checkbox, and a workflow checks the same
+ * answer instead of discovering the gap halfway through a write. It lives in
+ * the shared contract because `GET /api/config` carries it to the client and
+ * both sides must read one shape.
+ */
+export const Capabilities = Schema.Struct({
+  /** The service can identify a user through sign-in. */
+  signIn: Schema.Boolean,
+  history: Schema.Struct({
+    api: HistoryPrecision,
+    /** A full-history backfill exists (Last.fm), not just an incremental poll. */
+    backfill: Schema.Boolean,
+    /** A file export can supply exact history (Spotify, Apple, YouTube). */
+    fileImport: Schema.Boolean,
+  }),
+  nowPlaying: Schema.Boolean,
+  topLists: TopLists,
+  library: Schema.Struct({
+    playlists: LibraryAccess,
+    likedTracks: LibraryAccess,
+    savedAlbums: LibraryAccess,
+    followedArtists: LibraryAccess,
+  }),
+  catalog: Schema.Struct({ isrc: Schema.Boolean, search: Schema.Boolean }),
+  writeBatch: WriteBatch,
+});
+
+export type Capabilities = typeof Capabilities.Type;
+
 /**
  * `GET /api/config`: what the app may offer this request's account right
  * now. Disabled services and features are absent from the UI, and their
  * routes refuse the request, so the client and the worker read one answer.
+ * Capabilities travel even when a service is off, so the landing page can say
+ * what is planned and the UI can explain why a transfer target is disabled.
  */
 export const Config = Schema.Struct({
   services: Schema.Record(
     ServiceId,
-    Schema.Struct({ enabled: Schema.Boolean }),
+    Schema.Struct({ enabled: Schema.Boolean, capabilities: Capabilities }),
   ),
   features: Schema.Record(FeatureKey, Schema.Boolean),
 });

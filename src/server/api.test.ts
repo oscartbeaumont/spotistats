@@ -11,6 +11,7 @@ import type { Account } from "./db/accounts";
 import { Identities, type Identity } from "./db/identities";
 import type { Session as SessionRow } from "./db/sessions";
 import { ConfigGroupLive } from "./handlers/config";
+import { CAPABILITIES } from "./services/capabilities";
 import { StatsGroupLive } from "./handlers/stats";
 import {
   Session,
@@ -110,11 +111,17 @@ const identities = {
 /** What `GET /api/config` and `GET /api/session` report with no Flagship. */
 const flagDefaults = {
   services: {
-    spotify: { enabled: true },
-    "apple-music": { enabled: false },
-    "youtube-music": { enabled: false },
-    lastfm: { enabled: false },
-    soundcloud: { enabled: false },
+    spotify: { enabled: true, capabilities: CAPABILITIES.spotify },
+    "apple-music": {
+      enabled: false,
+      capabilities: CAPABILITIES["apple-music"],
+    },
+    "youtube-music": {
+      enabled: false,
+      capabilities: CAPABILITIES["youtube-music"],
+    },
+    lastfm: { enabled: false, capabilities: CAPABILITIES.lastfm },
+    soundcloud: { enabled: false, capabilities: CAPABILITIES.soundcloud },
   },
   features: {
     "feature-transfers": false,

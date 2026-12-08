@@ -4,7 +4,7 @@ import { HttpRouter, HttpServer } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { Api, FeatureKey, ServiceId } from "~/api";
+import { Api, type Config, FeatureKey, ServiceId } from "~/api";
 
 import { AccountGroupLive, SessionGroupLive, withAccount } from "./api";
 import { Identities } from "./db/identities";
@@ -17,6 +17,7 @@ import {
   SERVICE_IDS,
   serviceFlagKey,
 } from "./flags";
+import { CAPABILITIES } from "./services/capabilities";
 import { ConfigGroupLive } from "./handlers/config";
 import { StatsGroupLive } from "./handlers/stats";
 import { Session } from "./session";
@@ -55,9 +56,12 @@ const withFlags = <A>(
   );
 
 const defaults = {
-  services: SERVICE_IDS.reduce<Record<string, { enabled: boolean }>>(
+  services: SERVICE_IDS.reduce<Record<string, Config["services"][ServiceId]>>(
     (services, id) => {
-      services[id] = { enabled: FLAG_DEFAULTS[serviceFlagKey(id)] };
+      services[id] = {
+        enabled: FLAG_DEFAULTS[serviceFlagKey(id)],
+        capabilities: CAPABILITIES[id],
+      };
 
       return services;
     },
@@ -87,8 +91,11 @@ describe("defaults", () => {
     const snapshot = await withFlags({}, (flags) => flags.snapshot());
 
     expect(snapshot).toEqual(defaults);
-    expect(snapshot.services.spotify).toEqual({ enabled: true });
-    expect(snapshot.services["apple-music"]).toEqual({ enabled: false });
+    expect(snapshot.services.spotify.enabled).toBe(true);
+    expect(snapshot.services.spotify.capabilities.library.playlists).toBe(
+      "readwrite",
+    );
+    expect(snapshot.services["apple-music"].enabled).toBe(false);
     expect(snapshot.features["feature-file-imports"]).toBe(true);
   });
 
@@ -113,7 +120,7 @@ describe("Flagship evaluation", () => {
       "account-42",
     );
 
-    expect(snapshot.services.lastfm).toEqual({ enabled: true });
+    expect(snapshot.services.lastfm.enabled).toBe(true);
     expect(binding.getBooleanValue).toHaveBeenCalledWith(
       "service-lastfm",
       false,
@@ -188,8 +195,8 @@ describe("FLAGS_OVERRIDE", () => {
       (flags) => flags.snapshot(),
     );
 
-    expect(snapshot.services.lastfm).toEqual({ enabled: true });
-    expect(snapshot.services.spotify).toEqual({ enabled: false });
+    expect(snapshot.services.lastfm.enabled).toBe(true);
+    expect(snapshot.services.spotify.enabled).toBe(false);
     expect(binding.getBooleanValue).not.toHaveBeenCalledWith(
       "service-lastfm",
       expect.anything(),
@@ -207,7 +214,7 @@ describe("FLAGS_OVERRIDE", () => {
     );
 
     expect(snapshot.features["feature-transfers"]).toBe(true);
-    expect(snapshot.services.lastfm).toEqual({ enabled: false });
+    expect(snapshot.services.lastfm.enabled).toBe(false);
   });
 
   it("ignores entries that are not booleans", async () => {
@@ -221,7 +228,7 @@ describe("FLAGS_OVERRIDE", () => {
       (flags) => flags.snapshot(),
     );
 
-    expect(snapshot.services.lastfm).toEqual({ enabled: false });
+    expect(snapshot.services.lastfm.enabled).toBe(false);
     expect(snapshot.features["feature-transfers"]).toBe(true);
   });
 

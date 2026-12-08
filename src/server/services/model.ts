@@ -1,22 +1,21 @@
+import { Schema } from "effect";
+
+import { ServiceId } from "~/api";
+
 /**
  * The shared music-service model (ARCHITECTURE §6.1).
  *
- * T06 needs the play shape before T10's service abstraction exists. This is
- * deliberately the minimal subset the UserStore consumes: T10 owns the full
- * `MusicService` contract and should extend this module rather than define a
- * second, drifting copy of these types.
+ * These are Effect Schemas rather than plain interfaces so a file import, an
+ * archive and an upstream response all decode through the same definitions
+ * that the client sees. The `ServiceId` schema lives in the HTTP contract
+ * (`~/api`) and is re-exported here: the flag table and the model must agree
+ * on what a service is, and one list cannot drift from the other.
  */
 
-/** The streaming services Spotistats can hold history from. */
-export const serviceIds = [
-  "spotify",
-  "apple-music",
-  "youtube-music",
-  "lastfm",
-  "soundcloud",
-] as const;
+export { ServiceId } from "~/api";
 
-export type ServiceId = (typeof serviceIds)[number];
+/** Every service, in the order the contract lists them. */
+export const serviceIds = ServiceId.literals;
 
 /**
  * Where a play came from. Services report their own history; the `file:`
@@ -39,32 +38,106 @@ export const playSources = [
 
 export type PlaySource = (typeof playSources)[number];
 
+export const PlaySource = Schema.Literals(playSources);
+
 /** Whether a play's timestamp is the source's own or an estimate. */
-export type PlayPrecision = "exact" | "approx";
+export const PlayPrecision = Schema.Literals(["exact", "approx"]);
+
+export type PlayPrecision = typeof PlayPrecision.Type;
 
 /** A track as one service identifies it. */
-export interface TrackRef {
-  readonly service: ServiceId;
-  readonly id: string;
-  readonly isrc?: string | null;
-  readonly title: string;
-  readonly artists: readonly string[];
-  readonly album?: string | null;
-  readonly durationMs?: number | null;
-  readonly imageUrl?: string | null;
-  readonly url?: string | null;
-}
+export const TrackRef = Schema.Struct({
+  service: ServiceId,
+  id: Schema.String,
+  /** Present when the source or its catalog supplies one; the matcher's key. */
+  isrc: Schema.optional(Schema.NullOr(Schema.String)),
+  title: Schema.String,
+  /** Display names, primary artist first. */
+  artists: Schema.Array(Schema.String),
+  album: Schema.optional(Schema.NullOr(Schema.String)),
+  durationMs: Schema.optional(Schema.NullOr(Schema.Finite)),
+  imageUrl: Schema.optional(Schema.NullOr(Schema.String)),
+  url: Schema.optional(Schema.NullOr(Schema.String)),
+});
+
+export type TrackRef = typeof TrackRef.Type;
+
+/** An album as one service identifies it. */
+export const AlbumRef = Schema.Struct({
+  service: ServiceId,
+  id: Schema.String,
+  /** Universal Product Code, where the service exposes it for matching. */
+  upc: Schema.optional(Schema.NullOr(Schema.String)),
+  title: Schema.String,
+  artists: Schema.Array(Schema.String),
+  imageUrl: Schema.optional(Schema.NullOr(Schema.String)),
+  url: Schema.optional(Schema.NullOr(Schema.String)),
+});
+
+export type AlbumRef = typeof AlbumRef.Type;
+
+/** An artist as one service identifies it. */
+export const ArtistRef = Schema.Struct({
+  service: ServiceId,
+  id: Schema.String,
+  name: Schema.String,
+  imageUrl: Schema.optional(Schema.NullOr(Schema.String)),
+  url: Schema.optional(Schema.NullOr(Schema.String)),
+});
+
+export type ArtistRef = typeof ArtistRef.Type;
+
+/** A playlist as one service identifies it. */
+export const PlaylistRef = Schema.Struct({
+  service: ServiceId,
+  id: Schema.String,
+  name: Schema.String,
+  description: Schema.optional(Schema.NullOr(Schema.String)),
+  public: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  collaborative: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  /**
+   * Whether the signed-in user owns it. Transfers may only write into their
+   * own playlists; followed playlists are read-only for them.
+   */
+  ownedByUser: Schema.Boolean,
+  trackCount: Schema.optional(Schema.NullOr(Schema.Finite)),
+  imageUrl: Schema.optional(Schema.NullOr(Schema.String)),
+  url: Schema.optional(Schema.NullOr(Schema.String)),
+});
+
+export type PlaylistRef = typeof PlaylistRef.Type;
 
 /** One listen as a service (or an uploaded export) reports it. */
-export interface HistoryPlay {
-  readonly track: TrackRef;
+export const HistoryPlay = Schema.Struct({
+  track: TrackRef,
   /** The source's own timestamp; see the UserStore's start-time normalisation. */
-  readonly playedAtMs: number;
-  readonly msPlayed?: number | null;
-  readonly precision: PlayPrecision;
+  playedAtMs: Schema.Finite,
+  msPlayed: Schema.optional(Schema.NullOr(Schema.Finite)),
+  precision: PlayPrecision,
   /** Stable per-source id, or a hash the caller derives from the fields. */
-  readonly sourcePlayId: string;
-}
+  sourcePlayId: Schema.String,
+});
+
+export type HistoryPlay = typeof HistoryPlay.Type;
+
+/** A track saved in a library, with when the user added it where known. */
+export const LibraryTrack = Schema.Struct({
+  track: TrackRef,
+  /** ISO timestamp of when it was saved; ordering matters when restoring. */
+  addedAt: Schema.NullOr(Schema.String),
+});
+
+export type LibraryTrack = typeof LibraryTrack.Type;
+
+/** What a service says is playing right now. */
+export const NowPlaying = Schema.Struct({
+  track: TrackRef,
+  /** Position in the track, when the service reports it. */
+  progressMs: Schema.optional(Schema.NullOr(Schema.Finite)),
+  isPlaying: Schema.Boolean,
+});
+
+export type NowPlaying = typeof NowPlaying.Type;
 
 /** Narrows an arbitrary string to a known service. */
 export const isServiceId = (value: string | null): value is ServiceId =>

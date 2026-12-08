@@ -2,6 +2,8 @@ import { Context, Effect, Layer, Ref } from "effect";
 
 import { FeatureKey, type Config, ServiceId } from "~/api";
 
+import { capabilitiesOf } from "./services/capabilities";
+
 /**
  * Cloudflare Flagship flags (ARCHITECTURE §9).
  *
@@ -166,10 +168,12 @@ const make = (source: FlagsSource, targetingKey: string) =>
 
     const snapshot = (): Effect.Effect<Config> =>
       Effect.gen(function* () {
+        // A disabled service still carries its capabilities: the landing page
+        // says what is planned and the UI explains a disabled transfer target.
         const services = yield* Effect.forEach(SERVICE_IDS, (id) =>
           Effect.map(isEnabled(serviceFlagKey(id)), (enabled) => [
             id,
-            { enabled },
+            { enabled, capabilities: capabilitiesOf(id) },
           ] as const),
         );
         const features = yield* Effect.forEach(FEATURE_KEYS, (key) =>
