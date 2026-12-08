@@ -233,6 +233,13 @@ const make = Effect.gen(function* () {
       Effect.map((rows) => rows.length > 0),
     );
 
+  /**
+   * Writes a terminal state, unless the row is already finished differently.
+   *
+   * A cancel can land while a workflow's last `done` is still in flight; the
+   * first terminal outcome wins, and a replay of the same outcome is allowed
+   * so a retried D1 write is still idempotent.
+   */
   const finish = (id: string, result: JobResult, now: number) =>
     sql<{ id: string }>`
       UPDATE jobs
@@ -243,6 +250,7 @@ const make = Effect.gen(function* () {
         updated_at = ${now},
         finished_at = ${now}
       WHERE id = ${id}
+        AND (finished_at IS NULL OR status = ${result.status})
       RETURNING id
     `.pipe(
       Effect.mapError(databaseError("Failed to finish the job")),

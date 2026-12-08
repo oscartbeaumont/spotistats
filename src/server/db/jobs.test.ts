@@ -213,6 +213,36 @@ describe("Jobs", () => {
     expect(stored?.resultJson).toBeNull();
   });
 
+  it("keeps the first terminal outcome and allows a replay", async () => {
+    const job = await run((jobs) => jobs.create(newTransfer(), 0));
+
+    const [first, conflicting, replay] = await run((jobs) =>
+      Effect.all([
+        jobs.finish(
+          job.id,
+          { status: "cancelled", resultJson: null, error: null },
+          1_000,
+        ),
+        jobs.finish(
+          job.id,
+          { status: "succeeded", resultJson: '{"written":1}', error: null },
+          2_000,
+        ),
+        jobs.finish(
+          job.id,
+          { status: "cancelled", resultJson: null, error: null },
+          3_000,
+        ),
+      ]),
+    );
+
+    const stored = await run((jobs) => jobs.byId(job.id));
+
+    expect([first, conflicting, replay]).toEqual([true, false, true]);
+    expect(stored?.status).toBe("cancelled");
+    expect(stored?.resultJson).toBeNull();
+  });
+
   it("cleans up only the finished jobs older than the cutoff", async () => {
     await run((jobs) =>
       Effect.gen(function* () {

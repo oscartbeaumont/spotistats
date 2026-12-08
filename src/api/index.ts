@@ -7,6 +7,9 @@ import {
   HttpApiSchema,
 } from "effect/http-api";
 
+import { UpstreamError } from "./errors";
+import { JobGroup } from "./jobs";
+
 /**
  * The shared contract between the Spotistats client and its worker.
  *
@@ -240,21 +243,7 @@ const Csv = HttpApiSchema.asText({ contentType: "text/csv; charset=utf-8" })(
   Schema.String,
 );
 
-/**
- * An upstream dependency (Spotify or the database) rejected or failed a call.
- * The client receives this as a typed 502 instead of a generic 500.
- */
-export class UpstreamError extends Schema.TaggedError<UpstreamError, { readonly brand: unique symbol }>()(
-  "UpstreamError",
-  {
-    service: Schema.String,
-    message: Schema.String,
-    /** The HTTP status the upstream returned, when there was one. */
-    status: Schema.NullOr(Schema.Finite),
-    /** Spotify's `Retry-After`, in milliseconds, when it asked us to wait. */
-    retryAfterMs: Schema.optional(Schema.Finite),
-  },
-) {}
+export { UpstreamError } from "./errors";
 
 const trackingErrors = [
   HttpApiError.Unauthorized,
@@ -728,6 +717,7 @@ export const Api = HttpApi.make("spotistats")
   .add(AccountGroup)
   .add(ConfigGroup)
   .add(SessionGroup)
-  .add(StatsGroup);
+  .add(StatsGroup)
+  .add(JobGroup);
 
 export type Api = typeof Api;

@@ -9,6 +9,8 @@ const statsCallback = vi.fn(async () => new Response(null, { status: 302 }));
 
 const apiHandler = vi.fn(async () => new Response("{}", { status: 200 }));
 
+const handleJobLive = vi.fn(async (): Promise<Response | null> => null);
+
 const proxyPostHog = vi.fn(async () => new Response("posthog"));
 
 const productionOrigin = "https://spotistats.otbeaumont.me";
@@ -20,6 +22,7 @@ const makeMiddleware = (
   createMiddleware({
     statsLogin,
     statsCallback,
+    handleJobLive,
     apiHandler,
     isPostHogPath: () => false,
     proxyPostHog,
@@ -37,6 +40,7 @@ const withMaintenance = (mode: string) =>
     {
       statsLogin,
       statsCallback,
+      handleJobLive,
       apiHandler,
       isPostHogPath: () => false,
       proxyPostHog,
@@ -52,6 +56,7 @@ const withAnnouncement = (announcement: string | undefined) =>
     {
       statsLogin,
       statsCallback,
+      handleJobLive,
       apiHandler,
       isPostHogPath: () => false,
       proxyPostHog,

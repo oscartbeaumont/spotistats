@@ -1,7 +1,12 @@
 import { env } from "cloudflare:workers";
 import { Effect } from "effect";
 
-import { ServicesLive, apiHandler, statsOAuthConfig } from "./handler";
+import {
+  ServicesLive,
+  apiHandler,
+  handleJobLive,
+  statsOAuthConfig,
+} from "./handler";
 import { createMiddleware } from "./middleware-core";
 import { statsCallback, statsLogin } from "./oauth";
 import { isPostHogPath, proxyPostHog } from "./posthog";
@@ -25,6 +30,7 @@ export default createMiddleware(
           Effect.orDie,
         ),
       ),
+    handleJobLive,
     apiHandler,
     isPostHogPath,
     proxyPostHog,

@@ -13,6 +13,9 @@ import type { Session as SessionRow } from "./db/sessions";
 import { ConfigGroupLive } from "./handlers/config";
 import { CAPABILITIES } from "./services/capabilities";
 import { StatsGroupLive } from "./handlers/stats";
+import { JobGroupLive } from "./jobs/api";
+import { JobHubs } from "./jobs/hub";
+import { Jobs } from "./jobs/jobs";
 import {
   Session,
   type SessionRequest,
@@ -136,6 +139,7 @@ const ApiLayer = HttpApiBuilder.layer(Api).pipe(
   // falls back to its default because no Flagship binding is provided.
   Layer.provide(ConfigGroupLive({})),
   Layer.provide(SessionGroupLive({})),
+  Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: "http://spotistats.test" })),
   // These tests exercise the session and legacy Spotify routes; the stats
   // handlers still need their group completed, so they take the same session
   // resolver the worker uses and a store stub they never call.
@@ -150,6 +154,12 @@ const ApiLayer = HttpApiBuilder.layer(Api).pipe(
       Layer.mock(Tracking, tracking),
       Layer.mock(Session, session),
       Layer.mock(Identities, identities),
+      Layer.mock(Jobs, {}),
+      Layer.mock(JobHubs, {
+        forJob: () => {
+          throw new Error("not used in this test");
+        },
+      }),
       Layer.succeed(SqlClient, {} as SqlClient),
     ),
   ),

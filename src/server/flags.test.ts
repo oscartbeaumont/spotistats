@@ -20,6 +20,9 @@ import {
 import { CAPABILITIES } from "./services/capabilities";
 import { ConfigGroupLive } from "./handlers/config";
 import { StatsGroupLive } from "./handlers/stats";
+import { JobGroupLive } from "./jobs/api";
+import { JobHubs } from "./jobs/hub";
+import { Jobs } from "./jobs/jobs";
 import { Session } from "./session";
 import { Spotify } from "./spotify";
 import { Tracking } from "./tracking";
@@ -280,6 +283,7 @@ const handlerFor = (source: FlagsSource) => {
     Layer.provide(AccountGroupLive),
     Layer.provide(ConfigGroupLive(source)),
     Layer.provide(SessionGroupLive(source)),
+    Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: "http://spotistats.test" })),
     // Config does not touch stats; this only completes the Api layer.
     Layer.provide(
       StatsGroupLive((request) =>
@@ -292,6 +296,12 @@ const handlerFor = (source: FlagsSource) => {
         Layer.mock(Tracking, {}),
         Layer.mock(Session, {}),
         Layer.mock(Identities, {}),
+        Layer.mock(Jobs, {}),
+        Layer.mock(JobHubs, {
+          forJob: () => {
+            throw new Error("not used in this test");
+          },
+        }),
         Layer.succeed(SqlClient, {} as SqlClient),
       ),
     ),

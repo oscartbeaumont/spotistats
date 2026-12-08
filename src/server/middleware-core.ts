@@ -24,6 +24,11 @@ export interface MiddlewareEvent {
 export interface MiddlewareRoutes {
   statsLogin(request: Request): Promise<Response>;
   statsCallback(request: Request): Promise<Response>;
+  /**
+   * The job WebSocket upgrade, which has to reach a Durable Object before the
+   * `HttpApi` sees it. Returns null for every other path.
+   */
+  handleJobLive(request: Request): Promise<Response | null>;
   apiHandler(request: Request): Promise<Response>;
   isPostHogPath(path: string): boolean;
   proxyPostHog(request: Request): Promise<Response>;
@@ -73,7 +78,7 @@ const isLocalhostOrigin = (value: string): boolean => {
  * clients, which have no session cookie to protect anyway. In development any
  * localhost port is accepted, since parallel worktrees run on different ones.
  */
-const originAllowed = (
+export const originAllowed = (
   origin: string | null,
   publicOrigin: string,
   isDevelopment: boolean,
@@ -226,6 +231,15 @@ export function createMiddleware(
     }
 
     if (pathname.startsWith("/api/")) {
+      const live = await routes.handleJobLive(request);
+
+      if (live !== null) {
+        // A 101 carries the WebSocket and has no cacheable body.
+        if (live.status !== 101) setHeader(live, "Cache-Control", "no-store");
+
+        return withSecurityHeaders(live);
+      }
+
       const response = await routes.apiHandler(request);
       setHeader(response, "Cache-Control", "no-store");
 

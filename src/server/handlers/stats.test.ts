@@ -12,6 +12,9 @@ import {
 } from "~/api";
 
 import { AccountGroupLive, SessionGroupLive } from "../api";
+import { JobGroupLive } from "../jobs/api";
+import { JobHubs } from "../jobs/hub";
+import { Jobs } from "../jobs/jobs";
 import { ConfigGroupLive } from "./config";
 import { StatsGroupLive, type StatsAccountResolver } from "./stats";
 import { Identities } from "../db/identities";
@@ -98,6 +101,7 @@ const handlerFor = (
     Layer.provide(AccountGroupLive),
     Layer.provide(ConfigGroupLive({})),
     Layer.provide(SessionGroupLive({})),
+    Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: "http://spotistats.test" })),
     Layer.provide(StatsGroupLive(resolveAccount).pipe(Layer.provide(userStores))),
     Layer.provide(
       Layer.mergeAll(
@@ -105,6 +109,12 @@ const handlerFor = (
         Layer.mock(Tracking, {}),
         Layer.mock(Session, {}),
         Layer.mock(Identities, {}),
+        Layer.mock(Jobs, {}),
+        Layer.mock(JobHubs, {
+          forJob: () => {
+            throw new Error("not used in this test");
+          },
+        }),
         Layer.succeed(SqlClient, {} as SqlClient),
       ),
     ),
