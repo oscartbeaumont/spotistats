@@ -11,15 +11,13 @@ import type {
 
 import type { Env } from "../env";
 import type { PlaySource } from "../services/model";
-import {
-  deleteAllHistory,
-  deleteSource,
-  type DeleteSourceResult,
-} from "./delete";
+import { deleteSource, type DeleteSourceResult } from "./delete";
 import { ingestPlays, type IngestBatch, type IngestResult } from "./ingest";
 import {
   counts,
   exportPlays,
+  isDeleted,
+  markDeleted,
   readMeta,
   recent,
   setTimezone,
@@ -73,6 +71,8 @@ export class UserStore extends DurableObject<Env> {
    * needs the readable value written once. Safe to repeat.
    */
   init(accountId: string): void {
+    if (isDeleted(this.sql)) return;
+
     this.sql.exec(
       "insert into meta (key, value) values ('account_id', ?) on conflict(key) do nothing",
       accountId,
@@ -89,11 +89,24 @@ export class UserStore extends DurableObject<Env> {
     return deleteSource(this.sql, source);
   }
 
-  /** Wipes every play and track, then resets the database to a fresh schema. */
+  /**
+   * Wipes every play and track, then leaves a tombstone.
+   *
+   * The wipe and the tombstone are one critical section: a sync that was in
+   * flight when the account was deleted must not write between them and
+   * resurrect the history. Deleting the Durable Object's storage removes the
+   * schema too, so the migration runs again before the tombstone (which lives
+   * in `meta`) is written. `deleteAllHistory` is deliberately not called:
+   * `storage.deleteAll` already removes every table and row.
+   */
   async deleteAll(): Promise<void> {
-    deleteAllHistory(this.sql);
-    await this.ctx.storage.deleteAll();
-    migrate(this.sql);
+    const at = Date.now();
+
+    await this.ctx.blockConcurrencyWhile(async () => {
+      await this.ctx.storage.deleteAll();
+      migrate(this.sql);
+      markDeleted(this.sql, at);
+    });
   }
 
   exportPlays(
@@ -118,6 +131,8 @@ export class UserStore extends DurableObject<Env> {
   }
 
   setTimezone(timezone: string): void {
+    if (isDeleted(this.sql)) return;
+
     setTimezone(this.sql, timezone);
   }
 
@@ -129,6 +144,8 @@ export class UserStore extends DurableObject<Env> {
    * which is the one state the drop-legacy migration must not accept.
    */
   markLegacyMigrated(at: number): void {
+    if (isDeleted(this.sql)) return;
+
     writeMeta(this.sql, "legacy_migrated_at", String(at));
   }
 

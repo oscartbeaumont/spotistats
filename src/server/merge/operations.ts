@@ -186,7 +186,10 @@ export const makeMergeIo = (
 
         for (const [source, plays] of groupBySource(page.rows)) {
           const written = yield* Effect.tryPromise({
-            try: () => survivorStore.ingest({ source, plays }),
+            // Export returns the stored start-of-play times, so the copy must
+            // not run the source's end-to-start shift a second time: Spotify
+            // rows would lose their duration and land minutes early.
+            try: () => survivorStore.ingest({ source, plays, timestamps: "start" }),
             catch: storeFailure("Could not copy the history"),
           });
 

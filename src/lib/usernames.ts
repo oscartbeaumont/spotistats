@@ -121,9 +121,20 @@ export const validateUsername = (raw: string): UsernameValidation => {
 
   if (!shape.test(name) || separatorRun.test(name)) return { reason: "pattern" };
 
-  if (isReservedUsername(name)) return { reason: "reserved" };
+  // Separators are legal inside a name, so `adm.in` reads as "admin" and
+  // `spot.ify` as the service. Check the compact form as well, or the filter
+  // is a spelling exercise.
+  const compact = name.replaceAll(/[._]/g, "");
 
-  if (impersonationPatterns.some((word) => name.includes(word))) {
+  if (isReservedUsername(name) || isReservedUsername(compact)) {
+    return { reason: "reserved" };
+  }
+
+  if (
+    impersonationPatterns.some(
+      (word) => name.includes(word) || compact.includes(word),
+    )
+  ) {
     return { reason: "impersonation" };
   }
 

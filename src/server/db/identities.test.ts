@@ -253,6 +253,47 @@ describe("Identities", () => {
     expect(limited.map((identity) => identity.externalUserId)).toEqual(["due"]);
   });
 
+
+  it("does not schedule or resume identities of a deleted account", async () => {
+    const linked = await run((identities) =>
+      Effect.gen(function* () {
+        const due = yield* identities.link(
+          {
+            accountId: "account-1",
+            service: "spotify",
+            externalUserId: "gone",
+            historySync: "on",
+          },
+          0,
+        );
+        const paused = yield* identities.link(
+          {
+            accountId: "account-1",
+            service: "lastfm",
+            externalUserId: "paused-gone",
+            historySync: "paused",
+          },
+          0,
+        );
+
+        return [due, paused] as const;
+      }),
+    );
+
+    test.database
+      .prepare("UPDATE accounts SET deleted_at = 500 WHERE id = 'account-1'")
+      .run();
+
+    expect(await run((identities) => identities.due(1_000, 10))).toEqual([]);
+    expect(
+      await run((identities) =>
+        identities.resumeRecentlySeen(0, 1_000, ["lastfm"]),
+      ),
+    ).toBe(0);
+    expect(
+      await run((identities) => identities.byId(linked[1].identity.id)),
+    ).toMatchObject({ historySync: "paused" });
+  });
   it("refreshes the display fields without touching tokens", async () => {
     const linked = await run((identities) =>
       identities.link(

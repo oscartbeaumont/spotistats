@@ -127,7 +127,7 @@ const clampLimit = (value: number, maximum: number): number =>
   Math.min(Math.max(Math.trunc(value), 1), maximum);
 
 /** Artists are stored as JSON because SQLite has no array type. */
-const parseArtists = (value: string): readonly string[] => {
+export const parseArtists = (value: string): readonly string[] => {
   try {
     const parsed: unknown = JSON.parse(value);
 
@@ -336,3 +336,28 @@ export const setTimezone = (sql: Sql, timezone: string): void => {
 /** Reads a metadata value, for the migration and for T07's timezone lookups. */
 export const readMeta = (sql: Sql, key: string): string | null =>
   sql.exec<{ value: string }>("select value from meta where key = ?", key)[0]?.value ?? null;
+
+/**
+ * The account-deletion tombstone.
+ *
+ * `deleteAll` wipes the store and then writes this, so every later write can
+ * tell "the user has no history yet" from "this store was deleted" and refuse
+ * the second. Keeping it in `meta` means it survives the storage wipe that
+ * precedes it and is read by the same code on both drivers.
+ */
+export const deletedAtKey = "deleted_at";
+
+/** When the account's history was deleted, or null while it is live. */
+export const deletedAt = (sql: Sql): number | null => {
+  const value = readMeta(sql, deletedAtKey);
+
+  return value === null ? null : Number(value);
+};
+
+/** True once `deleteAll` has run; write RPCs must then do nothing. */
+export const isDeleted = (sql: Sql): boolean => deletedAt(sql) !== null;
+
+/** Records the tombstone after the store has been wiped and re-migrated. */
+export const markDeleted = (sql: Sql, at: number): void => {
+  writeMeta(sql, deletedAtKey, String(at));
+};

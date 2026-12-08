@@ -1,4 +1,5 @@
 import type { PlaySource } from "../services/model";
+import { isDeleted } from "./query";
 import type { Sql } from "./sql";
 
 /**
@@ -33,9 +34,14 @@ export interface DeleteSourceResult {
  * A canonical play from the deleted source may have been the row a duplicate
  * from another source pointed at. The earliest surviving duplicate of each such
  * play becomes canonical, so the listen stays in stats exactly once.
+ *
+ * A deleted store has nothing to disconnect; writing to it is refused like any
+ * other write after the tombstone is set.
  */
-export const deleteSource = (sql: Sql, source: PlaySource): DeleteSourceResult =>
-  sql.transaction(() => {
+export const deleteSource = (sql: Sql, source: PlaySource): DeleteSourceResult => {
+  if (isDeleted(sql)) return { deleted: 0 };
+
+  return sql.transaction(() => {
     const shadowed = sql.exec<IdRow>(
       `select distinct duplicate_of as id
        from plays
@@ -77,6 +83,7 @@ export const deleteSource = (sql: Sql, source: PlaySource): DeleteSourceResult =
 
     return { deleted };
   });
+};
 
 /**
  * Deletes all history but keeps the store's metadata (timezone, schema

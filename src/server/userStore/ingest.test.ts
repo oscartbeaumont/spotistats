@@ -7,9 +7,9 @@ import type {
   PlayPrecision,
   TrackRef,
 } from "../services/model";
-import { deleteSource } from "./delete";
+import { deleteAllHistory, deleteSource } from "./delete";
 import { ingestPlays } from "./ingest";
-import { counts } from "./query";
+import { counts, markDeleted } from "./query";
 import { asRows } from "./sql";
 import { openStore, type TestStore } from "./testSql";
 
@@ -310,6 +310,137 @@ describe("ingest", () => {
     expect(count("tracks")).toBe(1);
   });
 
+
+  it("does not shift a start timestamp the caller already normalised", () => {
+    // An account merge copies stored start times; running startOfPlay again
+    // would move a three-minute Spotify play three minutes early.
+    expect(
+      ingestPlays(store.sql, {
+        source: "spotify",
+        timestamps: "start",
+        plays: [play("sp-play-1", start)],
+      }),
+    ).toEqual({ inserted: 1, duplicates: 0, skipped: 0 });
+    expect(
+      ingestPlays(store.sql, {
+        source: "file:spotify-extended",
+        timestamps: "start",
+        plays: [
+          {
+            track: spotifyTrack({
+              id: "ext-1",
+              title: "Outro",
+              durationMs: 200_000,
+            }),
+            playedAtMs: start + 60_000,
+            msPlayed: 200_000,
+            precision: "exact",
+            sourcePlayId: "history-1",
+          },
+        ],
+      }),
+    ).toEqual({ inserted: 1, duplicates: 0, skipped: 0 });
+
+    expect(plays().map((row) => row.playedAtMs)).toEqual([
+      start,
+      start + 60_000,
+    ]);
+  });
+
+  it("creates a new track when ISRCs prove the recordings differ", () => {
+    ingestPlays(store.sql, {
+      source: "spotify",
+      plays: [
+        play("sp-play-1", start + 180_000, spotifyTrack({ isrc: "USRC17607839" })),
+      ],
+    });
+
+    const result = ingestPlays(store.sql, {
+      source: "lastfm",
+      plays: [
+        play("lf-play-1", start + 30_000, lastfmTrack({ isrc: "GBUM71021372" })),
+      ],
+    });
+
+    // Same artist and title, different recording: merging them would hide one
+    // track's listens inside the other.
+    expect(result.inserted).toBe(1);
+    expect(count("tracks")).toBe(2);
+    expect(count("track_sources")).toBe(2);
+  });
+
+  it("creates a new track when known durations differ by more than 10s", () => {
+    ingestPlays(store.sql, {
+      source: "spotify",
+      plays: [play("sp-play-1", start + 180_000)],
+    });
+
+    const result = ingestPlays(store.sql, {
+      source: "lastfm",
+      plays: [
+        play(
+          "lf-play-1",
+          start + 30_000,
+          lastfmTrack({ durationMs: 240_000 }),
+        ),
+      ],
+    });
+
+    expect(result.inserted).toBe(1);
+    expect(count("tracks")).toBe(2);
+  });
+
+
+  it("joins an alternate recording another ISRC-less source already created", () => {
+    ingestPlays(store.sql, {
+      source: "spotify",
+      plays: [play("sp-play-1", start + 180_000)],
+    });
+    // The 240s recording is distinct from the 180s one.
+    ingestPlays(store.sql, {
+      source: "lastfm",
+      plays: [play("lf-play-1", start + 30_000, lastfmTrack({ durationMs: 240_000 }))],
+    });
+
+    const result = ingestPlays(store.sql, {
+      source: "apple-music",
+      plays: [
+        play(
+          "am-play-1",
+          start + 600_000,
+          spotifyTrack({
+            service: "apple-music",
+            id: "am-1",
+            durationMs: 240_000,
+          }),
+        ),
+      ],
+    });
+
+    // Both 240s reports belong to one track; a third would fragment a release
+    // across the services that cannot prove they match by ISRC.
+    expect(result.inserted).toBe(1);
+    expect(count("tracks")).toBe(2);
+    expect(count("track_sources")).toBe(3);
+  });
+  it("refuses every write after the store has been deleted", () => {
+    ingestPlays(store.sql, {
+      source: "spotify",
+      plays: [play("sp-play-1", start + 180_000)],
+    });
+    deleteAllHistory(store.sql);
+    markDeleted(store.sql, start);
+
+    expect(
+      ingestPlays(store.sql, {
+        source: "spotify",
+        plays: [play("sp-play-2", start + 180_000)],
+      }),
+    ).toEqual({ inserted: 0, duplicates: 0, skipped: 1 });
+    expect(deleteSource(store.sql, "spotify")).toEqual({ deleted: 0 });
+    expect(count("plays")).toBe(0);
+    expect(count("tracks")).toBe(0);
+  });
   it("is idempotent for the same source play id", () => {
     const batch = {
       source: "spotify" as const,

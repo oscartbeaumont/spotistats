@@ -2,6 +2,7 @@ import { normalise } from "~/lib/matching";
 
 import type { HistoryPlay, PlayPrecision, TrackRef } from "../services/model";
 import type { PlaySource } from "../services/model";
+import { isDeleted } from "./query";
 import type { Sql } from "./sql";
 
 /**
@@ -15,6 +16,15 @@ import type { Sql } from "./sql";
 export interface IngestBatch {
   readonly source: PlaySource;
   readonly plays: readonly HistoryPlay[];
+  /**
+   * What each play's `playedAtMs` means.
+   *
+   * Sources report either when a track finished (Spotify's API and extended
+   * history) or when it started (Last.fm and the file formats). The default
+   * "end" runs `startOfPlay`; a copy that already reads stored start times
+   * passes "start" so the shift is not applied twice (an account merge).
+   */
+  readonly timestamps?: "start" | "end";
 }
 
 export interface IngestResult {
@@ -38,6 +48,10 @@ type MatchRow = {
   precision: string;
 };
 
+type ExistingIdRow = {
+  id: number;
+};
+
 /**
  * The shortest gap at which two sources are reporting different listens rather
  * than the same one. Long tracks get a wider window because their start-time
@@ -53,6 +67,9 @@ const dedupeWindowMs = (durationMs: number | null): number =>
  * `ts` at the end too, and there `ms_played` is the closer measure of how long
  * the listen lasted than the catalog duration. Last.fm and file formats whose
  * timestamp already means the start are left alone.
+ *
+ * Only called for batches whose timestamps are ends: a caller that already has
+ * starts (the merge's copy of stored rows) must not shift them again.
  */
 const startOfPlay = (
   source: PlaySource,
@@ -146,11 +163,67 @@ const createTrack = (sql: Sql, track: TrackRef, normKey: string): TrackRow => {
 };
 
 /**
+ * Whether two refs describe different recordings despite sharing artist and
+ * title: a remaster, a live version or a cover with identical credits.
+ *
+ * ISRC is authoritative when both sides have one. Durations are the fallback
+ * for sources that expose no ISRC; a difference the length of an intro or a
+ * verse is not the same recording, while a second of metadata rounding is.
+ */
+const isDifferentRecording = (incoming: TrackRef, existing: TrackRow): boolean => {
+  const isrcConflict =
+    incoming.isrc !== undefined &&
+    incoming.isrc !== null &&
+    existing.isrc !== null &&
+    incoming.isrc !== existing.isrc;
+
+  const durationConflict =
+    incoming.durationMs !== undefined &&
+    incoming.durationMs !== null &&
+    existing.durationMs !== null &&
+    Math.abs(incoming.durationMs - existing.durationMs) > 10_000;
+
+  return isrcConflict || durationConflict;
+};
+
+/**
+ * A norm key for a recording the fallback deliberately did not merge into.
+ *
+ * `norm_key` is unique because artist and title normally identify one
+ * recording. When ISRCs or durations prove otherwise, the row still needs a key
+ * of its own: the discriminator keeps the original lookup (plain artist|title)
+ * pointing at the first recording, which is what an ISRC-less source should
+ * match, while the new row resolves by its own source id or ISRC.
+ */
+const recordingNormKey = (sql: Sql, base: string, track: TrackRef): string => {
+  const discriminator =
+    track.isrc !== undefined && track.isrc !== null
+      ? `isrc:${track.isrc}`
+      : track.durationMs !== undefined && track.durationMs !== null
+        ? `ms:${track.durationMs}`
+        : "other";
+  const prefix = `${base}|${discriminator}`;
+  let key = prefix;
+  let suffix = 1;
+
+  while (
+    sql.exec<ExistingIdRow>("select id from tracks where norm_key = ? limit 1", key)
+      .length > 0
+  ) {
+    key = `${prefix}|${suffix}`;
+    suffix += 1;
+  }
+
+  return key;
+};
+
+/**
  * Finds the track a play belongs to, creating it when no service has seen it.
  *
  * Order matters: a service's own id is exact, ISRC is the strongest shared
  * identifier, and the normalised artist and title are the fallback for
- * services that expose neither.
+ * services that expose neither. The fallback is not trusted when both sides
+ * carry evidence that they are different recordings.
  */
 const resolveTrack = (sql: Sql, track: TrackRef): TrackRow => {
   const bySource = sql.exec<TrackRow>(
@@ -178,17 +251,31 @@ const resolveTrack = (sql: Sql, track: TrackRef): TrackRow => {
   }
 
   const normKey = `${normalise(track.artists[0] ?? "")}|${normalise(track.title)}`;
-  const byKey = sql.exec<TrackRow>(
-    "select id, duration_ms as durationMs, isrc from tracks where norm_key = ? limit 1",
+  // `normKey` is punctuation-free, so the `|` discriminator cannot collide
+  // with artist or title text. Reading the discriminated siblings too means a
+  // second source for the same alternate recording joins the row the first
+  // source created instead of adding another copy of it.
+  const candidates = sql.exec<TrackRow>(
+    `select id, duration_ms as durationMs, isrc
+     from tracks
+     where norm_key = ? or norm_key like ?
+     order by case when norm_key = ? then 0 else 1 end, id asc`,
     normKey,
-  )[0];
+    `${normKey}|%`,
+    normKey,
+  );
+  const byKey = candidates.find((row) => !isDifferentRecording(track, row));
 
   if (byKey !== undefined) {
     addSourceRow(sql, byKey.id, track);
     return fillTrack(sql, byKey, track);
   }
 
-  return createTrack(sql, track, normKey);
+  return createTrack(
+    sql,
+    track,
+    candidates.length === 0 ? normKey : recordingNormKey(sql, normKey, track),
+  );
 };
 
 const insertPlay = (
@@ -263,9 +350,17 @@ const findDuplicate = (
  * re-running an import or a workflow step inserts nothing. `duplicates` counts
  * new rows stored as duplicates; a promotion of an approximate play to an
  * exact one counts as an insert.
+ *
+ * A deleted account's store refuses every write. The tombstone is set by
+ * `deleteAll` once storage is wiped, so a sync that was already in flight when
+ * the account was deleted lands nowhere instead of resurrecting the history.
  */
-export const ingestPlays = (sql: Sql, batch: IngestBatch): IngestResult =>
-  sql.transaction(() => {
+export const ingestPlays = (sql: Sql, batch: IngestBatch): IngestResult => {
+  if (isDeleted(sql)) {
+    return { inserted: 0, duplicates: 0, skipped: batch.plays.length };
+  }
+
+  return sql.transaction(() => {
     let inserted = 0;
     let duplicates = 0;
     let skipped = 0;
@@ -285,7 +380,10 @@ export const ingestPlays = (sql: Sql, batch: IngestBatch): IngestResult =>
       const track = resolveTrack(sql, play.track);
       // The stored row may predate the duration: trust whichever source knows.
       const durationMs = track.durationMs ?? play.track.durationMs ?? null;
-      const playedAtMs = startOfPlay(batch.source, play, durationMs);
+      const playedAtMs =
+        batch.timestamps === "start"
+          ? play.playedAtMs
+          : startOfPlay(batch.source, play, durationMs);
       const match = findDuplicate(
         sql,
         track.id,
@@ -329,3 +427,4 @@ export const ingestPlays = (sql: Sql, batch: IngestBatch): IngestResult =>
 
     return { inserted, duplicates, skipped };
   });
+};

@@ -71,6 +71,20 @@ describe("validateUsername", () => {
     });
   });
 
+
+  it("reports impersonation hidden behind separators", () => {
+    // Separators are legal, so the reserved and impersonation rules read the
+    // name with them removed too: otherwise `adm.in` reads as "admin".
+    expect(validateUsername("adm.in")).toEqual({ reason: "reserved" });
+    expect(validateUsername("spot.ify")).toEqual({ reason: "reserved" });
+    expect(validateUsername("offi.cial")).toEqual({ reason: "reserved" });
+    expect(validateUsername("admin.oscar")).toEqual({ reason: "impersonation" });
+    expect(validateUsername("spot.ify_news")).toEqual({
+      reason: "impersonation",
+    });
+    expect(validateUsername("ver.ify")).toEqual({ reason: "impersonation" });
+    expect(validateUsername("veri.fy")).toEqual({ reason: "impersonation" });
+  });
   it("reports profanity, including leetspeak and separator evasion", () => {
     expect(validateUsername("shit")).toEqual({ reason: "profanity" });
     expect(validateUsername("sh1t")).toEqual({ reason: "profanity" });

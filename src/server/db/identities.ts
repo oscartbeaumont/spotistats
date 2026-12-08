@@ -230,19 +230,34 @@ const make = Effect.gen(function* () {
 
     return sql<Identity>`
       SELECT
-        id, account_id AS accountId, service, external_user_id AS externalUserId,
-        display_name AS displayName, email, avatar_url AS avatarUrl, scopes,
-        access_token_enc AS accessTokenEnc, access_expires_at AS accessExpiresAt,
-        refresh_token_enc AS refreshTokenEnc, status, history_sync AS historySync,
-        history_consented_at AS historyConsentedAt, sync_cursor AS syncCursor,
-        next_sync_after AS nextSyncAfter, last_sync_at AS lastSyncAt, last_error AS lastError,
-        created_at AS createdAt, updated_at AS updatedAt
+        identities.id,
+        identities.account_id AS accountId,
+        identities.service,
+        identities.external_user_id AS externalUserId,
+        identities.display_name AS displayName,
+        identities.email,
+        identities.avatar_url AS avatarUrl,
+        identities.scopes,
+        identities.access_token_enc AS accessTokenEnc,
+        identities.access_expires_at AS accessExpiresAt,
+        identities.refresh_token_enc AS refreshTokenEnc,
+        identities.status,
+        identities.history_sync AS historySync,
+        identities.history_consented_at AS historyConsentedAt,
+        identities.sync_cursor AS syncCursor,
+        identities.next_sync_after AS nextSyncAfter,
+        identities.last_sync_at AS lastSyncAt,
+        identities.last_error AS lastError,
+        identities.created_at AS createdAt,
+        identities.updated_at AS updatedAt
       FROM identities
-      WHERE history_sync = 'on'
-        AND status = 'active'
-        AND next_sync_after <= ${now}
+      INNER JOIN accounts ON accounts.id = identities.account_id
+      WHERE identities.history_sync = 'on'
+        AND identities.status = 'active'
+        AND identities.next_sync_after <= ${now}
+        AND accounts.deleted_at IS NULL
         ${filter}
-      ORDER BY next_sync_after ASC, id ASC
+      ORDER BY identities.next_sync_after ASC, identities.id ASC
       LIMIT ${limit}
     `.pipe(Effect.mapError(databaseError("Failed to list the due identities")));
   };

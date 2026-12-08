@@ -76,11 +76,20 @@ const make = Effect.gen(function* () {
    * claim loses on the primary key instead of passing a stale check. Freeing a
    * `redirect` or `held` name happens in the same statement once its hold has
    * expired, so no sweep is needed before a claim can succeed.
+   *
+   * The SELECT also refuses to claim a second name for an account that already
+   * has an active one. The partial unique index would otherwise reject the row
+   * with a database error; returning null is the `taken` outcome the caller
+   * already handles.
    */
   const claim = (name: string, accountId: string, now: number) =>
     sql<Username>`
       INSERT INTO usernames (name, account_id, status, redirect_to, hold_until, created_at)
-      VALUES (${name}, ${accountId}, 'active', NULL, NULL, ${now})
+      SELECT ${name}, ${accountId}, 'active', NULL, NULL, ${now}
+      WHERE NOT EXISTS (
+        SELECT 1 FROM usernames
+        WHERE account_id = ${accountId} AND status = 'active' AND name <> ${name}
+      )
       ON CONFLICT (name) DO UPDATE SET
         account_id = excluded.account_id,
         status = 'active',
@@ -119,6 +128,11 @@ const make = Effect.gen(function* () {
    * transaction, and the redirect is guarded on the target being free, so a
    * name another account holds changes nothing at all. Nothing throws in that
    * case.
+   *
+   * The claim also refuses to run while the account still has an active name.
+   * If a concurrent rename (or a lost race on the redirect) left one behind,
+   * the insert matches nothing instead of violating the index and surfacing as
+   * a 500.
    */
   const rename = (
     accountId: string,
@@ -147,7 +161,11 @@ const make = Effect.gen(function* () {
         `,
         sql<Username>`
           INSERT INTO usernames (name, account_id, status, redirect_to, hold_until, created_at)
-          VALUES (${to}, ${accountId}, 'active', NULL, NULL, ${now})
+          SELECT ${to}, ${accountId}, 'active', NULL, NULL, ${now}
+          WHERE NOT EXISTS (
+            SELECT 1 FROM usernames
+            WHERE account_id = ${accountId} AND status = 'active' AND name <> ${to}
+          )
           ON CONFLICT (name) DO UPDATE SET
             account_id = excluded.account_id,
             status = 'active',

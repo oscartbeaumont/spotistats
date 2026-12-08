@@ -50,11 +50,13 @@ describe("Usernames", () => {
 
     await run((usernames) => usernames.claim("oscar", "account-1", 0));
 
-    const failure = await run((usernames) =>
-      usernames.claim("oscar-b", "account-1", 1_000).pipe(Effect.flip),
+    // The guard makes a second claim a no-op rather than the constraint
+    // turning it into a database error the caller cannot classify.
+    const second = await run((usernames) =>
+      usernames.claim("oscar-b", "account-1", 1_000),
     );
 
-    expect(failure._tag).toBe("UpstreamError");
+    expect(second).toBeNull();
     expect(await run((usernames) => usernames.byAccount("account-1"))).toMatchObject(
       { name: "oscar", status: "active" },
     );
@@ -215,6 +217,28 @@ describe("Usernames", () => {
     expect(target?.createdAt).toBe(0);
   });
 
+  it("answers taken when a raced rename already claimed a new name", async () => {
+    // Two renames of one account read the same old name and both try to claim
+    // a different new one. The loser reaches the database after the winner
+    // committed: its redirect matches nothing and the account already has an
+    // active name. The partial index makes that split state impossible to seed
+    // normally, so it is dropped for the seed; in production the claim guard is
+    // what prevents the second insert and the 500 the index would raise.
+    test.database.exec("DROP INDEX idx_usernames_active_account");
+    test.database
+      .prepare(
+        "INSERT INTO usernames (name, account_id, status, redirect_to, hold_until, created_at) VALUES ('oscar', 'account-1', 'active', NULL, NULL, 0), ('new-name', 'account-1', 'active', NULL, NULL, 1)",
+      )
+      .run();
+
+    const renamed = await run((usernames) =>
+      usernames.rename("account-1", "another", 2_000, day),
+    );
+
+    expect(renamed).toEqual({ _tag: "taken" });
+    expect(usernameCount()).toBe(2);
+    expect(await run((usernames) => usernames.byName("another"))).toBeNull();
+  });
   it("answers taken for a held name that has not been freed yet", async () => {
     await run((usernames) =>
       Effect.gen(function* () {

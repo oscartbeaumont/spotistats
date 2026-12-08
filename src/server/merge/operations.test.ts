@@ -251,6 +251,60 @@ describe("account merge operations", () => {
     ]);
   });
 
+
+  it("copies Spotify rows at their stored start time and still dedupes", async () => {
+    // B stores the start of the play (start), even though Spotify reported its
+    // end. The copy must keep it exactly and still recognise A's Last.fm
+    // report of the same listen.
+    ingestPlays(mergedStore.sql, { source: "spotify", plays: [spotifyPlay] });
+    ingestPlays(survivorStore.sql, { source: "lastfm", plays: [lastfmPlay] });
+
+    const io = await build();
+
+    await copyAll(io);
+
+    const copied = survivorStore.database
+      .prepare(
+        "SELECT played_at_ms AS playedAtMs, duplicate_of AS duplicateOf FROM plays WHERE source = 'spotify'",
+      )
+      .get() as { playedAtMs: number; duplicateOf: number | null } | undefined;
+
+    expect(copied?.playedAtMs).toBe(start);
+    expect(copied?.duplicateOf).not.toBeNull();
+  });
+
+  it("copies extended-history rows without subtracting ms_played again", async () => {
+    const extendedPlay: HistoryPlay = {
+      track: {
+        service: "spotify",
+        id: "sp-ext-1",
+        title: "Midnight City",
+        artists: ["M83"],
+        durationMs: 200_000,
+      },
+      playedAtMs: start + 200_000,
+      msPlayed: 200_000,
+      precision: "exact",
+      sourcePlayId: "history-1",
+    };
+
+    ingestPlays(mergedStore.sql, {
+      source: "file:spotify-extended",
+      plays: [extendedPlay],
+    });
+
+    const io = await build();
+
+    await copyAll(io);
+
+    const copied = survivorStore.database
+      .prepare(
+        "SELECT played_at_ms AS playedAtMs FROM plays WHERE source = 'file:spotify-extended'",
+      )
+      .get() as { playedAtMs: number } | undefined;
+
+    expect(copied?.playedAtMs).toBe(start);
+  });
   it("copies B's duplicate rows so deleting a source in A re-promotes the other", async () => {
     ingestPlays(mergedStore.sql, { source: "spotify", plays: [spotifyPlay] });
     // B holds its own Last.fm duplicate of the Spotify play: the copy must

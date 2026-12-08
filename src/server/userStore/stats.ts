@@ -17,6 +17,7 @@ import {
 import { isoDayFromNumber, isoDayNumber, startOfWeek } from "~/lib/weeks";
 
 import { isServiceId } from "../services/model";
+import { parseArtists } from "./query";
 import type { Sql, SqlValue } from "./sql";
 
 /**
@@ -237,7 +238,22 @@ interface StatsWindow {
   readonly toMs: number;
 }
 
-const clampDays = (today: number, days: number): number => today - (days - 1) * DAY_MS;
+/**
+ * The first instant of the local day `days - 1` days before `now`'s day.
+ *
+ * Counting whole calendar days from the local key, rather than subtracting
+ * `days * 24h`, keeps a seven-day range exactly seven local days across a DST
+ * change instead of letting an eighth hour of a day creep in.
+ */
+const startOfDaysAgo = (zone: string, now: number, days: number): number => {
+  const today = isoDayNumber(localDayKey(zone, now));
+  const start =
+    today === null
+      ? null
+      : startOfLocalDayKey(zone, isoDayFromNumber(today - (days - 1)));
+
+  return start ?? startOfLocalDay(zone, now);
+};
 
 /**
  * Turns a range choice into concrete UTC bounds. Presets start at local
@@ -248,17 +264,17 @@ export const resolveWindow = (
   query: StatsQuery,
   now: number,
 ): StatsWindow => {
-  const today = startOfLocalDay(zone, now);
-
   switch (query.range) {
     case "7d":
-      return { fromMs: clampDays(today, 7), toMs: now };
+      return { fromMs: startOfDaysAgo(zone, now, 7), toMs: now };
     case "30d":
-      return { fromMs: clampDays(today, 30), toMs: now };
+      return { fromMs: startOfDaysAgo(zone, now, 30), toMs: now };
+    // Six months and a year are 183 and 365 local days including today, the
+    // same spans `storyRangeDays` reports; the helper subtracts `days - 1`.
     case "6m":
-      return { fromMs: today - 182 * DAY_MS, toMs: now };
+      return { fromMs: startOfDaysAgo(zone, now, 183), toMs: now };
     case "1y":
-      return { fromMs: today - 364 * DAY_MS, toMs: now };
+      return { fromMs: startOfDaysAgo(zone, now, 365), toMs: now };
     case "all":
       return { fromMs: 0, toMs: now };
     case "custom": {
@@ -266,7 +282,7 @@ export const resolveWindow = (
       const toStart =
         query.toDay === null ? null : startOfLocalDayKey(zone, query.toDay);
 
-      const fromMs = Math.max(0, from ?? clampDays(today, 30));
+      const fromMs = Math.max(0, from ?? startOfDaysAgo(zone, now, 30));
       const toMs = Math.min(
         toStart === null ? now : toStart + DAY_MS - 1,
         now,
@@ -601,19 +617,6 @@ const bucketCounts = (rows: readonly BucketRow[], size: number): number[] => {
   return counts;
 };
 
-/** Artists are stored as JSON because SQLite has no array type. */
-const parseArtists = (value: string): readonly string[] => {
-  try {
-    const parsed: unknown = JSON.parse(value);
-
-    return Array.isArray(parsed)
-      ? parsed.filter((artist): artist is string => typeof artist === "string")
-      : [];
-  } catch {
-    return [];
-  }
-};
-
 const artistNames = (value: string): string | null => {
   const names = parseArtists(value);
 
@@ -787,14 +790,34 @@ interface PreviousReport {
   readonly trend: readonly TrendRow[];
 }
 
-const previousWindow = (window: StatsWindow): StatsWindow | null => {
+/**
+ * The equal-length period immediately before `window`, counted in local days.
+ *
+ * Subtracting the window's millisecond length gives a previous week that
+ * crosses the same DST change, so a spring week is 167 hours and the pair is
+ * not actually equal in local days. Walking back by day keys keeps both
+ * periods the same number of calendar days, which is what the deltas compare.
+ */
+const previousWindow = (
+  zone: string,
+  window: StatsWindow,
+): StatsWindow | null => {
   if (window.fromMs <= 0) return null;
 
-  const length = window.toMs - window.fromMs;
+  const firstDay = isoDayNumber(localDayKey(zone, window.fromMs));
+  const lastDay = isoDayNumber(localDayKey(zone, window.toMs));
+  const start =
+    firstDay === null || lastDay === null
+      ? null
+      : startOfLocalDayKey(
+          zone,
+          isoDayFromNumber(firstDay - (lastDay - firstDay + 1)),
+        );
   const toMs = window.fromMs - 1;
-  const fromMs = Math.max(0, window.fromMs - length);
 
-  return toMs > fromMs ? { fromMs, toMs } : null;
+  if (start === null || toMs <= start) return null;
+
+  return { fromMs: Math.max(0, start), toMs };
 };
 
 const readPrevious = (
@@ -803,7 +826,7 @@ const readPrevious = (
   window: StatsWindow,
   trendUnit: "day" | "month",
 ): PreviousReport | null => {
-  const previous = previousWindow(window);
+  const previous = previousWindow(zone, window);
 
   if (previous === null) return null;
 

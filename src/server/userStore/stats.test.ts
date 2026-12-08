@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { isoDayFromNumber, isoDayNumber } from "~/lib/weeks";
+
 import type { PlaySource, ServiceId } from "../services/model";
 import {
   insights,
   localDayKey,
   publicSummary,
+  resolveWindow,
   startOfLocalDay,
+  startOfLocalDayKey,
   top,
   weeklyHistory,
   weeklyInsights,
@@ -249,6 +253,53 @@ describe("insights", () => {
     expect(data.previous?.trend?.reduce((sum, value) => sum + value, 0)).toBe(2);
   });
 
+
+  it("counts preset days from local day keys across a DST change", () => {
+    const { one } = seedTwoTracks();
+    // Europe/London moved to BST on 29 March 2026. A seven-day window ending
+    // on the 31st must start at midnight on the 25th, not at 23:00 on the
+    // 24th (which subtracting six 24-hour days lands on).
+    const now = Date.UTC(2026, 2, 31, 12);
+
+    expect(
+      resolveWindow(
+        "Europe/London",
+        { range: "7d", fromDay: null, toDay: null },
+        now,
+      ),
+    ).toEqual({ fromMs: Date.UTC(2026, 2, 25), toMs: now });
+
+    // 23:30 local on the 24th belongs to the previous period, never to this
+    // one; the old arithmetic pulled it into the "seven" days as an eighth.
+    addPlay(one, Date.UTC(2026, 2, 24, 23, 30));
+    addPlay(one, Date.UTC(2026, 2, 26, 12));
+
+    const data = insights(
+      store.sql,
+      "Europe/London",
+      { range: "7d", fromDay: null, toDay: null },
+      now,
+    );
+
+    expect(data.totals.listens).toBe(1);
+    expect(data.previous?.listens).toBe(1);
+  });
+  it("keeps six months and a year at 183 and 365 local days", () => {
+    const zone = "Europe/London";
+    const now = Date.UTC(2026, 9, 31, 12);
+    const today = isoDayNumber(localDayKey(zone, now)) ?? 0;
+    const localMidnight = (day: number): number =>
+      startOfLocalDayKey(zone, isoDayFromNumber(day)) ?? 0;
+
+    // `today` is the last day of the range, so 183 days start 182 days back
+    // and 365 days start 364 back: the same spans storyRangeDays reports.
+    expect(
+      resolveWindow(zone, { range: "6m", fromDay: null, toDay: null }, now),
+    ).toEqual({ fromMs: localMidnight(today - 182), toMs: now });
+    expect(
+      resolveWindow(zone, { range: "1y", fromDay: null, toDay: null }, now),
+    ).toEqual({ fromMs: localMidnight(today - 364), toMs: now });
+  });
   it("omits the previous period for all time", () => {
     const { one } = seedTwoTracks();
     addPlay(one, start + 10 * hour);
