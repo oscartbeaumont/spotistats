@@ -311,6 +311,15 @@ export function AppShell(props: { children?: JSX.Element }) {
   const location = useLocation();
   const section = () => sectionFor(location.pathname);
 
+  /*
+   * The merge confirmation is a focused flow: on a phone it owns the screen
+   * (a Cancel link instead of the avatar menu, no tab bar or mini player), as
+   * merge-mobile.png draws it. On desktop it stays inside the full chrome,
+   * which is what merge-desktop.png shows.
+   */
+  const focused = () =>
+    location.pathname.startsWith("/settings/connections/merge");
+
   return (
     <div class="flex min-h-dvh flex-col bg-paper">
       <header class="app-chrome-desktop sticky top-0 z-40 hidden border-b border-line bg-paper/95 backdrop-blur-sm md:block">
@@ -338,26 +347,42 @@ export function AppShell(props: { children?: JSX.Element }) {
         <a href="/" aria-label="Spotistats home" class="no-underline">
           <LogoLockup size={26} />
         </a>
-        <AccountMenu />
+        <Show
+          when={focused()}
+          fallback={<AccountMenu />}
+        >
+          <a
+            href="/settings/connections"
+            class="no-underline text-small text-mute transition-colors duration-[var(--dur-hover)] hover:text-ink"
+          >
+            Cancel
+          </a>
+        </Show>
       </header>
 
       <div
         class={`page-content flex-1 md:pb-0 ${
-          nowPlaying() === null
-            ? "pb-[calc(64px+env(safe-area-inset-bottom))]"
-            : "pb-[calc(128px+env(safe-area-inset-bottom))]"
+          focused()
+            ? "pb-8"
+            : nowPlaying() === null
+              ? "pb-[calc(64px+env(safe-area-inset-bottom))]"
+              : "pb-[calc(128px+env(safe-area-inset-bottom))]"
         }`}
       >
         {props.children}
       </div>
 
-      <div class="fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] z-40 md:hidden">
-        <MiniPlayer />
-      </div>
+      <Show when={!focused()}>
+        <div class="fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] z-40 md:hidden">
+          <MiniPlayer />
+        </div>
+      </Show>
 
       <nav
         aria-label="Main"
-        class="app-tabbar fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-paper pb-[env(safe-area-inset-bottom)] md:hidden"
+        class={`app-tabbar fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-paper pb-[env(safe-area-inset-bottom)] md:hidden ${
+          focused() ? "hidden" : ""
+        }`}
       >
         <For each={mobileTabs}>
           {(tab) => {

@@ -25,6 +25,8 @@ const JobPage = lazy(() => import("./pages/Job"));
 
 const SettingsPage = lazy(() => import("./pages/Settings"));
 
+const MergeAccountsPage = lazy(() => import("./pages/MergeAccounts"));
+
 const StoryPage = lazy(() => import("./pages/Story"));
 
 const TermsPage = lazy(() => import("./pages/Terms"));
@@ -57,6 +59,7 @@ const pages: Record<AppPath, Component> = {
   "/settings": SettingsPage,
   "/settings/profile": SettingsPage,
   "/settings/connections": SettingsPage,
+  "/settings/connections/merge": MergeAccountsPage,
   "/settings/data": SettingsPage,
   "/story": StoryPage,
   "/terms": TermsPage,

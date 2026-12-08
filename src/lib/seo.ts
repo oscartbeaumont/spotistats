@@ -139,6 +139,9 @@ export const titleForPath = (path: string) => {
   if (route === "/settings/connections")
     return "Connected services — Spotistats";
 
+  if (route === "/settings/connections/merge")
+    return "Merge accounts — Spotistats";
+
   if (route === "/settings/data") return "Your data — Spotistats";
 
   if (route === "/story") return "Your listening story — Spotistats";

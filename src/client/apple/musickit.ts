@@ -324,3 +324,14 @@ export const connectAppleMusic = (
     return { storefront: connected.storefront };
   });
 };
+
+/**
+ * The same flow as a Promise, for a component that only needs the outcome.
+ *
+ * A rejected Promise carries the same declared error, so the caller's message
+ * mapping still sees `MusicKitLoadError` and friends rather than a string.
+ */
+export const connectAppleMusicPromise = (
+  overrides: Partial<MusicKitDeps> = {},
+): Promise<{ readonly storefront: string }> =>
+  Effect.runPromise(connectAppleMusic(overrides));

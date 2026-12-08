@@ -64,6 +64,24 @@ export function LogoGlyph(props: {
   );
 }
 
+/** The wordmark on its own, for screens whose design is type-only. */
+export function LogoWordmark(props: { size?: number; class?: string }) {
+  const size = () => props.size ?? 34;
+
+  return (
+    <span
+      class={`font-sans font-bold text-ink ${props.class ?? ""}`}
+      style={{
+        "font-size": `${size() * 0.73}px`,
+        "letter-spacing": "-0.037em",
+        "line-height": "1",
+      }}
+    >
+      Spotistats
+    </span>
+  );
+}
+
 /**
  * The lockup: a tiled glyph and the wordmark as live text, so it stays crisp
  * and follows the theme rather than being an image.

@@ -66,7 +66,13 @@ describe("access", () => {
   });
 
   it("requires a session for the app pages", () => {
-    for (const path of ["/library", "/top/tracks", "/settings", "/library/jobs/x"]) {
+    for (const path of [
+      "/library",
+      "/top/tracks",
+      "/settings",
+      "/settings/connections/merge",
+      "/library/jobs/x",
+    ]) {
       expect(requiresSession(path), path).toBe(true);
     }
   });

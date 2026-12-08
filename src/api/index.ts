@@ -16,6 +16,12 @@ import { ServiceId } from "./services";
 import { TransferGroup } from "./transfers";
 
 export { ServiceId } from "./services";
+export {
+  MergeAccountSummary,
+  MergePreview,
+  MergeOfferRejected,
+  MergeRequest,
+} from "./account";
 
 /**
  * The shared contract between the Spotistats client and its worker.

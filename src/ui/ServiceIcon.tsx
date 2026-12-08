@@ -3,11 +3,13 @@ import type { ServiceId } from "~/api";
 import { serviceLabel } from "./services";
 
 const sizes = {
+  xs: "size-4",
   sm: "size-6",
   md: "size-10",
 } as const;
 
 const glyphSizes = {
+  xs: "size-2",
   sm: "size-3",
   md: "size-5",
 } as const;
@@ -20,8 +22,8 @@ const glyphSizes = {
 export function ServiceIcon(props: {
   service: ServiceId;
   size?: keyof typeof sizes;
-  /** On an ink card the circle inverts. */
-  tone?: "quiet" | "ink";
+  /** On an ink card the circle inverts; `bare` drops the circle entirely. */
+  tone?: "quiet" | "ink" | "bare";
   class?: string;
 }) {
   const size = () => props.size ?? "md";
@@ -32,9 +34,13 @@ export function ServiceIcon(props: {
       aria-label={serviceLabel(props.service)}
       class={`inline-flex shrink-0 items-center justify-center rounded-pill ${
         sizes[size()]
-      } ${props.tone === "ink" ? "bg-white/10 text-white" : "bg-prev text-ink"} ${
-        props.class ?? ""
-      }`}
+      } ${
+        props.tone === "ink"
+          ? "bg-white/10 text-white"
+          : props.tone === "bare"
+            ? "text-current"
+            : "bg-prev text-ink"
+      } ${props.class ?? ""}`}
     >
       <svg
         class={glyphSizes[size()]}

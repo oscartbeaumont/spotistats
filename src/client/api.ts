@@ -262,4 +262,11 @@ export const api = {
 
   syncConnection: (id: string) =>
     runApi(client.connections.sync({ params: { id } })),
+
+  // The merge screen previews both accounts from the signed offer and then
+  // starts the job; the offer is the only credential either call needs.
+  mergePreview: (offer: string) =>
+    runApi(client["account-merge"].preview({ query: { offer } })),
+  merge: (offer: string) =>
+    runApi(client["account-merge"].merge({ payload: { offer } })),
 } as const;

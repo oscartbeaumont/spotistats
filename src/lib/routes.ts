@@ -19,6 +19,7 @@ export const appPaths = [
   "/settings",
   "/settings/profile",
   "/settings/connections",
+  "/settings/connections/merge",
   "/settings/data",
   "/story",
   "/terms",
@@ -206,6 +207,7 @@ export function pageNameFor(path: string): RoutePage {
     case "/settings":
     case "/settings/profile":
     case "/settings/connections":
+    case "/settings/connections/merge":
     case "/settings/data":
       return "settings";
     case "/@:username":

@@ -13,6 +13,8 @@ import { initialJobSnapshot } from "~/lib/jobs";
 import { AccountGroupLive, SessionGroupLive } from "../api";
 import { createMergeOffer, mergeOfferLifetimeMs } from "../auth/mergeOffer";
 import { Accounts } from "../db/accounts";
+import { Identities } from "../db/identities";
+import { Profiles } from "../db/profiles";
 import { Sessions } from "../db/sessions";
 import { createTestDatabase, type TestDatabase } from "../db/testDatabase";
 import { ConfigGroupLive } from "./config";
@@ -34,6 +36,7 @@ import { SqliteD1 } from "../sqliteD1";
 import { SyncQueue } from "../sync/scheduler";
 import { Tracking } from "../tracking";
 import { UserStores } from "../userStore/client";
+import type { UserStore } from "../userStore/UserStore";
 
 /**
  * `POST /api/account/merge` refuses everything but a genuine, unexpired offer
@@ -92,6 +95,20 @@ const post = (body: unknown, init: RequestInit = {}) =>
     }),
   );
 
+/**
+ * The history counts the preview reads. The survivor and the merged account
+ * get different numbers so the test proves the summary follows the account id
+ * instead of accidentally reading the same store twice.
+ */
+const historyCounts = (accountId: string) => ({
+  plays: accountId === "account-2" ? 7 : 12,
+  canonicalPlays: accountId === "account-2" ? 6 : 10,
+  tracks: accountId === "account-2" ? 3 : 4,
+  firstPlayedAtMs: null,
+  lastPlayedAtMs: null,
+  bySource: [],
+});
+
 const offer = (survivor: string, merged: string, at = Date.now()) =>
   Effect.runPromise(
     createMergeOffer(
@@ -144,6 +161,15 @@ const build = async () => {
         Layer.mock(Spotify, {}),
         Layer.mock(Tracking, {}),
         Accounts.layer.pipe(Layer.provide(database)),
+        Identities.layer.pipe(Layer.provide(database)),
+        Profiles.layer.pipe(Layer.provide(database)),
+        Layer.succeed(UserStores, {
+          forAccount: (accountId: string) =>
+            // oxlint-disable-next-line quality/no-chained-type-assertions -- the test only calls counts
+            ({
+              counts: async () => historyCounts(accountId),
+            }) as unknown as DurableObjectStub<UserStore>,
+        }),
         Layer.succeed(SyncQueue, { enqueue: () => Effect.succeed(0) }),
         jobs,
         database,
@@ -181,6 +207,11 @@ beforeEach(async () => {
       "INSERT INTO sessions (id, account_id, created_at, expires_at, last_seen_at) VALUES (?, 'account-1', ?, ?, ?)",
     )
     .run(sessionId, now, now + 86_400_000, now);
+  test.database
+    .prepare(
+      "INSERT INTO identities (id, account_id, service, external_user_id, scopes, status, history_sync, next_sync_after, created_at, updated_at) VALUES ('identity-1', 'account-1', 'spotify', 'oscar', '', 'active', 'off', 0, ?, ?), ('identity-2', 'account-2', 'apple-music', 'apple-sub', '', 'active', 'off', 0, ?, ?)",
+    )
+    .run(now, now, now, now);
 
   const built = await build();
 
@@ -269,5 +300,80 @@ describe("the account merge API", () => {
 
     expect(response.status).toBe(404);
     expect(started).toHaveLength(0);
+  });
+});
+
+const preview = (token: string) =>
+  request(`/api/account/merge?offer=${encodeURIComponent(token)}`, signedIn());
+
+describe("the merge preview API", () => {
+  it("shows both accounts and their history for a genuine offer", async () => {
+    const response = await preview(await offer("account-1", "account-2"));
+    const body: unknown = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({
+      survivor: {
+        id: "account-1",
+        displayName: "Oscar",
+        username: null,
+        plays: 10,
+        tracks: 4,
+        services: ["spotify"],
+      },
+      merged: {
+        id: "account-2",
+        displayName: "Old",
+        plays: 6,
+        tracks: 3,
+        services: ["apple-music"],
+      },
+    });
+  });
+
+  it("requires a session", async () => {
+    const response = await request(
+      `/api/account/merge?offer=${encodeURIComponent(
+        await offer("account-1", "account-2"),
+      )}`,
+    );
+
+    expect(response.status).toBe(401);
+  });
+
+  it("refuses an offer issued for another account", async () => {
+    const response = await preview(await offer("account-2", "account-1"));
+
+    expect(response.status).toBe(403);
+  });
+
+  it("rejects a tampered offer before naming either account", async () => {
+    const genuine = await offer("account-1", "account-2");
+    const tampered = `${genuine.slice(0, -1)}${genuine.endsWith("A") ? "B" : "A"}`;
+    const response = await preview(tampered);
+    const body: unknown = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(JSON.stringify(body)).toContain("invalid");
+    expect(JSON.stringify(body)).not.toContain("account-2");
+  });
+
+  it("rejects an expired offer", async () => {
+    const response = await preview(
+      await offer(
+        "account-1",
+        "account-2",
+        Date.now() - mergeOfferLifetimeMs - 1_000,
+      ),
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain("expired");
+  });
+
+  it("answers 404 when the merged account is gone", async () => {
+    const response = await preview(await offer("account-1", "account-missing"));
+
+    expect(response.status).toBe(404);
   });
 });
