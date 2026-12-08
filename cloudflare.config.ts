@@ -164,14 +164,23 @@ export default defineConfig(({ isPreview, mode }) => ({
     // Development only: miniflare support for Flagship may lag, and the tests
     // inject their own layer, so local runs read an override instead (T02). It
     // is absent from production so a stale override can never ship.
+    //
+    // Public profiles are the one opt-in feature a local run needs: their page
+    // is server-rendered, so a browser scenario cannot stub it at the network
+    // boundary, and T33/T34 need the real username and summary flow. Production
+    // keeps the documented default (off) until launch.
     env:
       mode === "development"
         ? {
             ...env,
             // A local run can turn any flag on for QA without editing this
             // file: `FLAGS_OVERRIDE='{"feature-transfers":true}' pnpm dev`.
+            // The default keeps public profiles on locally, because their page
+            // is server-rendered and a browser scenario cannot stub it; the
+            // production default stays off.
             FLAGS_OVERRIDE: bindings.text<string>(
-              process.env.FLAGS_OVERRIDE ?? "{}",
+              process.env.FLAGS_OVERRIDE ??
+                JSON.stringify({ "feature-public-profiles": true }),
             ),
           }
         : env,

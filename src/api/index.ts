@@ -605,6 +605,55 @@ export const PublicSummary = Schema.Struct({
 
 export type PublicSummary = typeof PublicSummary.Type;
 
+/** The totals block of a public profile, once the owner publishes it. */
+export const PublicProfileTotals = Schema.Struct({
+  listens: Schema.Finite,
+  listeningMs: Schema.Finite,
+  artists: Schema.Finite,
+  streak: Schema.Struct({
+    current: Schema.Finite,
+    longest: Schema.Finite,
+  }),
+});
+
+export type PublicProfileTotals = typeof PublicProfileTotals.Type;
+
+/**
+ * What `GET /@name` renders (ARCHITECTURE §11).
+ *
+ * Every section the owner hid is `null`, not merely unrendered, so a hidden
+ * block's data never reaches the page, its HTML or its meta tags. The page is
+ * server-rendered, so this schema is also what the document embeds for
+ * hydration, and the client decodes it with the same definition.
+ */
+export const PublicProfile = Schema.Struct({
+  username: Schema.String,
+  displayName: Schema.String,
+  /** Present only when the owner publishes an avatar. */
+  avatarUrl: Schema.NullOr(Schema.String),
+  period: PublicSummaryPeriod,
+  totals: Schema.NullOr(PublicProfileTotals),
+  topArtists: Schema.NullOr(
+    Schema.Array(
+      Schema.Struct({ name: Schema.String, listens: Schema.Finite }),
+    ),
+  ),
+  topTracks: Schema.NullOr(
+    Schema.Array(
+      Schema.Struct({
+        name: Schema.String,
+        artistNames: Schema.NullOr(Schema.String),
+      }),
+    ),
+  ),
+  /** The `v` query on the share card's URL; recomputed at most hourly. */
+  summaryVersion: Schema.String,
+  /** When the summary was last recomputed, for the page's "updated" line. */
+  updatedAt: Schema.Finite,
+});
+
+export type PublicProfile = typeof PublicProfile.Type;
+
 /** The newest canonical plays, for the overview's recent list. */
 export const RecentPlay = Schema.Struct({
   playedAtMs: Schema.Finite,

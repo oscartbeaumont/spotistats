@@ -19,10 +19,15 @@ export function Seo(props: {
   path: string;
   publicPage: boolean;
   description?: string;
+  /** The share image; a profile publishes its own versioned card. */
+  image?: string;
+  imageAlt?: string;
   /** Emit the FAQ structured data. Only the sign-in screen has the FAQ copy. */
   faq?: boolean;
 }) {
   const description = () => props.description ?? siteDescription;
+  const image = () => props.image ?? siteImage;
+  const imageAlt = () => props.imageAlt ?? siteImageAlt;
   const canonical = () => canonicalUrl(props.path);
 
   const robots = () =>
@@ -43,18 +48,18 @@ export function Seo(props: {
       <Meta property="og:title" content={props.title} />
       <Meta property="og:description" content={description()} />
       <Meta property="og:url" content={canonical()} />
-      <Meta property="og:image" content={siteImage} />
+      <Meta property="og:image" content={image()} />
       <Meta property="og:image:type" content="image/png" />
       <Meta property="og:image:width" content="1200" />
       <Meta property="og:image:height" content="630" />
-      <Meta property="og:image:alt" content={siteImageAlt} />
+      <Meta property="og:image:alt" content={imageAlt()} />
       <Meta property="og:locale" content="en_US" />
 
       <Meta name="twitter:card" content="summary_large_image" />
       <Meta name="twitter:title" content={props.title} />
       <Meta name="twitter:description" content={description()} />
-      <Meta name="twitter:image" content={siteImage} />
-      <Meta name="twitter:image:alt" content={siteImageAlt} />
+      <Meta name="twitter:image" content={image()} />
+      <Meta name="twitter:image:alt" content={imageAlt()} />
 
       <script
         type="application/ld+json"

@@ -71,7 +71,11 @@ export const Router = createRouter({
   routes: [
     ...appPaths.map((path) => ({ path, component: pages[path] })),
     { path: "/library/jobs/:id", component: JobPage },
-    { path: "/@:username", component: PublicProfilePage },
+    // Solid Router only treats a whole segment as a parameter, so `/@:name`
+    // would be a literal path. The page reads the `@` prefix itself and
+    // answers any other single segment with the 404 page. Static routes score
+    // higher than this one, so `/signin` and `/terms` never reach it.
+    { path: "/:handle", component: PublicProfilePage },
     ...devRoutes,
     { path: "*404", component: NotFoundPage },
   ],

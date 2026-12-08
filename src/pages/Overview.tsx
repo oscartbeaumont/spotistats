@@ -28,6 +28,7 @@ import { LoadFailure } from "~/components/LoadFailure";
 import { NowPlayingCard } from "~/components/NowPlayingCard";
 import { OverviewSkeleton } from "~/components/OverviewSkeleton";
 import { RefreshFailure } from "~/components/RefreshFailure";
+import { OwnerShare } from "~/components/ShareMenu";
 import { StatsWelcome } from "~/components/StatsWelcome";
 import { TopArtistsList } from "~/components/TopArtistsList";
 import { TopTracksTable } from "~/components/TopTracksTable";
@@ -443,6 +444,9 @@ export default function OverviewPage() {
               onValueChange={(value) => setRange(value)}
             />
             <div class="ml-auto hidden items-center gap-2 md:flex">
+              {/* The owner's profile is what there is to share; the button
+                  only appears once a name is public (T33 owns the toggle). */}
+              <OwnerShare class="hidden md:inline-flex" />
               <Show when={range() === "7d"}>
                 <WeekNavigator
                   label={
@@ -586,17 +590,22 @@ export default function OverviewPage() {
             <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-small text-mute">
               <p class="hidden md:block">{meta()}</p>
               <p class="md:hidden">{mobileMeta()}</p>
-              <Show when={!nothingYet()}>
-                <a
-                  href={`/story?range=${(view()?.range ?? range())}`}
-                  class="no-underline inline-flex items-center gap-1 font-semibold text-cobalt md:hidden"
-                >
-                <svg viewBox="0 0 24 24" fill="currentColor" class="size-3" aria-hidden="true">
-                  <path d="M8 5.5v13l11-6.5-11-6.5Z" />
-                </svg>
-                  Play your month
-                </a>
-              </Show>
+              <div class="flex items-center gap-3">
+                <Show when={!nothingYet()}>
+                  <a
+                    href={`/story?range=${(view()?.range ?? range())}`}
+                    class="no-underline inline-flex items-center gap-1 font-semibold text-cobalt md:hidden"
+                  >
+                  <svg viewBox="0 0 24 24" fill="currentColor" class="size-3" aria-hidden="true">
+                    <path d="M8 5.5v13l11-6.5-11-6.5Z" />
+                  </svg>
+                    Play your month
+                  </a>
+                </Show>
+                {/* The phone has no action row, so the profile's share button
+                    lives beside the month's story link instead. */}
+                <OwnerShare class="md:hidden" />
+              </div>
             </div>
           </Show>
           </div>

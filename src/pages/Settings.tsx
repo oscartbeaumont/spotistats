@@ -2,6 +2,7 @@ import { useLocation } from "@solidjs/router";
 import { For, Show } from "solid-js";
 
 import { useSession } from "~/client/session";
+import { OwnerShare } from "~/components/ShareMenu";
 import { Card } from "~/ui/Card";
 
 const tabs = [
@@ -61,6 +62,16 @@ export default function SettingsPage() {
               <p class="text-small text-mute">
                 Profile, connections and data controls arrive with T33.
               </p>
+              {/* T33 replaces this card; the share action belongs to the
+                  profile tab now, so T34's button is not lost in the merge. */}
+              <Show when={active()?.href === "/settings/profile"}>
+                <div class="mt-4 border-t border-line pt-4">
+                  <p class="text-small text-mute">
+                    Share your public profile with anyone who can open the link.
+                  </p>
+                  <OwnerShare class="mt-3" heading="Share your profile" />
+                </div>
+              </Show>
             </div>
           )}
         </Show>

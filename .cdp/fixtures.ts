@@ -46,25 +46,39 @@ export interface SignInOptions {
   readonly linkedService?: string;
   /** Connections with their own display name or scopes. */
   readonly identities?: readonly DemoIdentity[];
+  /**
+   * Makes the account a public profile with this name and seeds a month of
+   * plays (T34). The server may suffix a name another run already took, so
+   * the resolved name is returned.
+   */
+  readonly publicProfile?: string;
 }
 
-/** Creates a QA account and adopts its session cookie. */
-export async function signIn(page: any, options: SignInOptions = {}) {
+/**
+ * Creates a QA account and adopts its session cookie. Returns the public
+ * profile's resolved username when one was asked for.
+ */
+export async function signIn(
+  page: any,
+  options: SignInOptions = {},
+): Promise<string | null> {
   const displayName = options.displayName ?? demoDisplayName;
   const identities = options.identities ?? [];
 
   await page.goto("/");
-  await page.evaluate(
+  const username = await page.evaluate(
     async ({
       displayName: name,
       identities: connections,
       services,
       linkedService,
+      publicProfile,
     }: {
       displayName: string;
       identities: readonly DemoIdentity[];
       services: readonly string[];
       linkedService?: string;
+      publicProfile?: string;
     }) => {
       const response = await fetch("/__dev/session", {
         method: "POST",
@@ -75,22 +89,32 @@ export async function signIn(page: any, options: SignInOptions = {}) {
           ...(services.length === 0 ? {} : { services }),
           ...(linkedService === undefined ? {} : { linkService: linkedService }),
           ...(connections.length === 0 ? {} : { identities: connections }),
+          ...(publicProfile === undefined ? {} : { publicProfile }),
         }),
       });
 
       if (!response.ok) {
         throw new Error(`Development sign-in failed: ${response.status}`);
       }
+
+      const body = (await response.json()) as {
+        profile?: { username?: string } | null;
+      };
+
+      return body.profile?.username ?? null;
     },
     {
       displayName,
       identities,
       services: options.services ?? [],
       linkedService: options.linkedService,
+      publicProfile: options.publicProfile,
     },
   );
 
   await page.goto(options.at ?? "/");
+
+  return username;
 }
 /** Drops the session cookie without changing the account. */
 export async function signOut(page: any) {

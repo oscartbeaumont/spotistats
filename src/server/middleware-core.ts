@@ -29,14 +29,31 @@ import {
  */
 export type PageSession = object;
 
+/**
+ * A public profile page's answer, resolved before the HTML is written.
+ *
+ * The view is opaque here for the same reason the page session is: the
+ * middleware only routes it, while the render decodes it with the contract's
+ * schema. A miss still renders the app (the 404 page) and is restamped with a
+ * 404, so a private and an unknown name are the same response.
+ */
+export type PublicProfilePage =
+  | { readonly _tag: "view"; readonly view: object; readonly cacheControl: string }
+  | { readonly _tag: "redirect"; readonly location: string; readonly cacheControl: string }
+  | { readonly _tag: "miss"; readonly cacheControl: string };
+
 /** The slice of the request event this middleware reads. */
 export interface MiddlewareEvent {
   readonly request: Request;
   /**
-   * The start-mode request bag. The middleware writes the session snapshot
-   * here so the page render can read it without a second database call.
+   * The start-mode request bag. The middleware writes the session and public
+   * profile snapshots here so the page render can read them without a second
+   * database call.
    */
-  readonly locals?: { session?: PageSession | null };
+  readonly locals?: {
+    session?: PageSession | null;
+    profile?: object | null;
+  };
 }
 
 /** The handlers the middleware dispatches to, in route order. */
@@ -93,6 +110,12 @@ export interface MiddlewareRoutes {
    * signed-in visitor to the sign-in screen.
    */
   resolveSession?(request: Request): Promise<PageSession | null>;
+  /**
+   * `GET /@name`: the public page's data, a redirect, or a miss, resolved
+   * before the render so the HTML and its meta tags are right on the first
+   * byte. Returns null for every other path.
+   */
+  resolvePublicProfile?(request: Request): Promise<PublicProfilePage | null>;
   /**
    * Development only: signs a throwaway account in so CDP scenarios can review
    * the signed-in screens. Absent in production, and the route is never
@@ -253,6 +276,71 @@ const sessionLookupFailedPage = `<!doctype html>
 
 function sessionLookupFailedResponse(): Response {
   return new Response(sessionLookupFailedPage, {
+    status: 503,
+    headers: {
+      "Cache-Control": "no-store",
+      "Content-Type": "text/html; charset=utf-8",
+      "Retry-After": "30",
+    },
+  });
+}
+
+/**
+ * A public profile whose lookup failed is an outage, not a missing name. It
+ * must not render the 404 page: that would say the name does not exist, and a
+ * private profile is deliberately indistinguishable from an unknown one.
+ */
+const publicProfileFailedPage = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Spotistats is unavailable</title>
+    <style>
+      :root { color-scheme: light; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: #f4f1ea;
+        color: #121212;
+        font-family: "Schibsted Grotesk", system-ui, sans-serif;
+        padding: 1rem;
+      }
+      main { max-width: 34rem; }
+      .eyebrow {
+        margin: 0 0 0.75rem;
+        font-size: 0.7rem;
+        font-weight: 700;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: #6f6a61;
+      }
+      h1 {
+        margin: 0 0 1rem;
+        font-size: clamp(2rem, 6vw, 3.25rem);
+        line-height: 1.05;
+        letter-spacing: -0.035em;
+      }
+      p { margin: 0 0 0.75rem; font-size: 0.95rem; line-height: 1.6; color: #6f6a61; }
+      a { color: #121212; }
+      a:focus-visible { outline: 2px solid #2f4bff; outline-offset: 2px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="eyebrow">Temporarily unavailable</p>
+      <h1>We could not load this page.</h1>
+      <p>Something behind Spotistats did not answer. Nothing has changed; try again in a moment.</p>
+      <p><a href="/">Reload Spotistats</a></p>
+    </main>
+  </body>
+</html>`;
+
+function publicProfileFailedResponse(): Response {
+  return new Response(publicProfileFailedPage, {
     status: 503,
     headers: {
       "Cache-Control": "no-store",
@@ -495,6 +583,41 @@ export function createMiddleware(
       );
     }
 
+    // The public profile is resolved before the session so an anonymous visit
+    // pays one lookup, and so a redirect never waits on a cookie it does not
+    // use. A failed lookup is an outage, not a missing name, so it must not
+    // become the 404 page.
+    let publicProfile: PublicProfilePage | null = null;
+
+    if (routes.resolvePublicProfile !== undefined) {
+      try {
+        publicProfile = await routes.resolvePublicProfile(request);
+      } catch (cause) {
+        console.error("Public profile lookup failed", cause);
+
+        return withSecurityHeaders(publicProfileFailedResponse());
+      }
+    }
+
+    if (publicProfile?._tag === "redirect") {
+      return withSecurityHeaders(
+        new Response(null, {
+          status: 301,
+          headers: {
+            location: publicProfile.location,
+            "cache-control": publicProfile.cacheControl,
+          },
+        }),
+      );
+    }
+
+    // The render reads the view instead of asking the database again, and a
+    // miss is a null view: the page then draws the same 404 as an unknown URL.
+    if (publicProfile !== null && event.locals !== undefined) {
+      event.locals["profile"] =
+        publicProfile._tag === "view" ? publicProfile.view : null;
+    }
+
     // One session read per page request: the HTML and the embedded snapshot
     // must agree, and a second read could see a different answer. A failed
     // lookup is an outage, not a sign-out: it gets the emergency page instead
@@ -536,8 +659,13 @@ export function createMiddleware(
     // swaps in for an unknown URL. Rebuild only that case with a 404 status:
     // the body and headers are the real page, and a rendered `Response` may
     // have immutable headers. Redirects, 304s and failures keep their status.
+    // A public profile's miss renders the 404 page at 200, so it is restamped
+    // with the status the lookup returned. Unknown URLs reach the same branch
+    // through `isNotFoundPath`.
+    const profileMiss = publicProfile?._tag === "miss";
+
     let response =
-      rendered.status === 200 && isNotFoundPath(pathname)
+      rendered.status === 200 && (isNotFoundPath(pathname) || profileMiss)
         ? new Response(rendered.body, {
             status: 404,
             statusText: "Not Found",
@@ -545,11 +673,27 @@ export function createMiddleware(
           })
         : rendered;
 
-    // Every page's shape depends on the session cookie, and a page rendered
-    // for a signed-in person carries their name and session snapshot. Rebuild
-    // the response (headers may be immutable) so a shared cache is told both
-    // things: vary on the cookie, and never store a signed-in page.
-    if (response.status === 200) {
+    if (publicProfile !== null) {
+      // The page owns its cache policy (ARCHITECTURE §11); a signed-in
+      // visitor's copy embeds their session snapshot, so it must never be
+      // stored by a shared cache even though the profile itself is public.
+      response = new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: response.headers,
+      });
+      setHeader(response, "Vary", "Cookie");
+      setHeader(
+        response,
+        "Cache-Control",
+        session === null ? publicProfile.cacheControl : "private, no-store",
+      );
+    } else if (response.status === 200) {
+      // Every page's shape depends on the session cookie, and a page rendered
+      // for a signed-in person carries their name and session snapshot.
+      // Rebuild the response (headers may be immutable) so a shared cache is
+      // told both things: vary on the cookie, and never store a signed-in
+      // page.
       response = new Response(response.body, {
         status: response.status,
         statusText: response.statusText,

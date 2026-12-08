@@ -15,6 +15,7 @@ import {
   publicProfileCacheControl,
   publicProfileCacheHeader,
   publicProfileMissCacheControl,
+  publicProfilePage,
   publicProfilePath,
   publicProfileResponse,
   type ProfileServiceShape,
@@ -152,6 +153,7 @@ describe("public profile paths", () => {
           topArtists: null,
           topTracks: null,
           summaryVersion: "v",
+          updatedAt: 0,
         },
       }),
     ).toBe(publicProfileCacheControl);
@@ -175,6 +177,7 @@ describe("public profile responses", () => {
       topArtists: null,
       topTracks: null,
       summaryVersion: "v1",
+      updatedAt: 0,
     };
 
     expect(publicProfileResponse({ _tag: "profile", view })).toEqual({
@@ -200,6 +203,37 @@ describe("public profile responses", () => {
       status: 404,
       headers: { "cache-control": publicProfileMissCacheControl },
       view: null,
+    });
+  });
+});
+
+describe("publicProfilePage", () => {
+  const view = {
+    username: "melody",
+    displayName: "Oscar",
+    avatarUrl: null,
+    period: "30d" as const,
+    totals: null,
+    topArtists: null,
+    topTracks: null,
+    summaryVersion: "v1",
+    updatedAt: 0,
+  };
+
+  it("separates a view, a redirect and a miss for the router", () => {
+    expect(publicProfilePage({ _tag: "profile", view })).toEqual({
+      _tag: "view",
+      view,
+      cacheControl: publicProfileCacheControl,
+    });
+    expect(publicProfilePage({ _tag: "redirect", to: "melody_2" })).toEqual({
+      _tag: "redirect",
+      location: "/@melody_2",
+      cacheControl: publicProfileCacheControl,
+    });
+    expect(publicProfilePage({ _tag: "not-found" })).toEqual({
+      _tag: "miss",
+      cacheControl: publicProfileMissCacheControl,
     });
   });
 });
@@ -663,6 +697,9 @@ describe("ProfileService summary version", () => {
     expect(
       resolution._tag === "profile" ? resolution.view.summaryVersion : null,
     ).toBe(stored);
+    expect(
+      resolution._tag === "profile" ? resolution.view.updatedAt : null,
+    ).toBe(clock);
   });
 
   it("recomputes after a settings change, not after an hour", async () => {
@@ -711,6 +748,11 @@ describe("ProfileService summary version", () => {
     expect(
       first._tag === "profile" ? first.view.summaryVersion : null,
     ).toBe(second._tag === "profile" ? second.view.summaryVersion : null);
+    // "Updated X ago" counts from the read whose numbers are shown, not from
+    // the page render that reused them.
+    expect(second._tag === "profile" ? second.view.updatedAt : null).toBe(
+      first._tag === "profile" ? first.view.updatedAt : null,
+    );
   });
 
   it("recomputes after an hour, in a new version", async () => {

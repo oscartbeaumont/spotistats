@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { appPaths, legacyRedirects } from "../lib/routes";
-import { createMiddleware } from "./middleware-core";
+import { createMiddleware, type PublicProfilePage } from "./middleware-core";
 
 const statsLogin = vi.fn(async () => new Response(null, { status: 302 }));
 
@@ -37,6 +37,9 @@ const makeMiddleware = (
     signedIn?: boolean;
     sessionFailure?: boolean;
     devSession?: (request: Request) => Promise<Response | null>;
+    resolvePublicProfile?: (
+      request: Request,
+    ) => Promise<PublicProfilePage | null>;
   } = {},
 ) =>
   createMiddleware({
@@ -58,10 +61,15 @@ const makeMiddleware = (
       return options.signedIn === true ? {} : null;
     },
     devSession: options.devSession,
+    resolvePublicProfile: options.resolvePublicProfile,
   });
 
 /** A middleware with the session resolved, so protected pages render. */
 const signedInMiddleware = makeMiddleware({ signedIn: true });
+
+/** A middleware whose public-profile lookup always answers `page`. */
+const profileMiddleware = (page: PublicProfilePage) =>
+  makeMiddleware({ resolvePublicProfile: async () => page });
 
 const middleware = makeMiddleware();
 
@@ -131,7 +139,10 @@ const callOn = (
 
   if (options.origin !== undefined) headers.set("origin", options.origin);
 
-  const locals = { session: undefined as object | null | undefined };
+  const locals = {
+    session: undefined as object | null | undefined,
+    profile: undefined as object | null | undefined,
+  };
   const event = {
     request: new Request(`${productionOrigin}${path}`, {
       method: options.method ?? "GET",
@@ -805,3 +816,101 @@ describe("development sign-in", () => {
     expect(devSession).not.toHaveBeenCalled();
   });
 });
+
+describe("public profile pages", () => {
+  const view = {
+    username: "danalopez",
+    displayName: "Dana Lopez",
+    avatarUrl: null,
+    period: "30d",
+    totals: null,
+    topArtists: null,
+    topTracks: null,
+    summaryVersion: "abc.1",
+    updatedAt: 1,
+  };
+
+  it("renders the page with its own cache policy and the view on locals", async () => {
+    const cacheControl = "public, max-age=60, s-maxage=300";
+    const { response, next, locals } = await call("/@danalopez", {
+      handler: profileMiddleware({
+        _tag: "view",
+        view,
+        cacheControl,
+      }),
+    });
+
+    expect(next).toHaveBeenCalledOnce();
+    expect(locals["profile"]).toEqual(view);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe(cacheControl);
+    expect(response.headers.get("vary")).toBe("Cookie");
+    expect(await response.text()).toBe(renderedBody);
+  });
+
+  it("renders the shared 404 page for a private or unknown name", async () => {
+    const { response, next, locals } = await call("/@nobody", {
+      handler: profileMiddleware({ _tag: "miss", cacheControl: "no-store" }),
+    });
+
+    expect(next).toHaveBeenCalledOnce();
+    expect(locals["profile"]).toBeNull();
+    expect(response.status).toBe(404);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.text()).toBe(renderedBody);
+  });
+
+  it("answers a former name with a permanent redirect before the render", async () => {
+    const { response, next } = await call("/@oldname", {
+      handler: profileMiddleware({
+        _tag: "redirect",
+        location: "/@newname",
+        cacheControl: "public, max-age=60",
+      }),
+    });
+
+    expect(next).not.toHaveBeenCalled();
+    expect(response.status).toBe(301);
+    expect(response.headers.get("location")).toBe("/@newname");
+    expect(response.headers.get("cache-control")).toBe("public, max-age=60");
+  });
+
+  it("never stores a signed-in visitor's copy in a shared cache", async () => {
+    const { response } = await call("/@danalopez", {
+      handler: makeMiddleware({
+        signedIn: true,
+        resolvePublicProfile: async () => ({
+          _tag: "view",
+          view,
+          cacheControl: "public, max-age=60",
+        }),
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+  });
+
+  it("answers a failed lookup with 503, not the 404 a missing name gives", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { response, next } = await call("/@danalopez", {
+      handler: makeMiddleware({
+        resolvePublicProfile: async () => {
+          throw new Error("user store unavailable");
+        },
+      }),
+    });
+
+    logged.mockRestore();
+
+    expect(next).not.toHaveBeenCalled();
+    expect(response.status).toBe(503);
+    expect(response.headers.get("Retry-After")).toBe("30");
+
+    const body = await response.text();
+
+    expect(body).toMatch(/could not load this page/i);
+    expect(body).not.toMatch(/not found/i);
+  });
+});
+

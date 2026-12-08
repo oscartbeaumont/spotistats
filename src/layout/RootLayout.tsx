@@ -15,6 +15,7 @@ import {
   isDevPath,
   isPublicPath,
   isSignInPath,
+  matchedRoute,
   pageNameFor,
   requiresSession,
   signInPath,
@@ -69,6 +70,17 @@ function interceptNavigation(
   // static file must reach the server, which the router's own link handler
   // would not do, so take the click over and hand it to the browser.
   if (!isAppPath(url.pathname)) {
+    event.preventDefault();
+    window.location.assign(url.toString());
+
+    return;
+  }
+
+  // A public profile is server-rendered with its own meta tags and embedded
+  // view. It has no public JSON endpoint to re-read on the client, so a
+  // client navigation would keep the previous page's snapshot; a document
+  // load is the correct, cacheable path (and what a shared link uses).
+  if (matchedRoute(url.pathname) === "/@:username") {
     event.preventDefault();
     window.location.assign(url.toString());
 
@@ -192,17 +204,24 @@ export function RootLayout(props: { children?: JSX.Element }) {
     },
   );
 
+  // The profile page publishes its own title, description and versioned card
+  // from the server-resolved view, so the site-wide tags would be a duplicate.
+  const profilePage = () => matchedRoute(path()) === "/@:username";
+
   const canonical = () => (isPublicPath(path()) ? path() : "/");
-  const indexable = () => isPublicPath(path()) && !(path() === "/" && signedIn());
+  const indexable = () =>
+    isPublicPath(path()) && !(path() === "/" && signedIn()) && !profilePage();
 
   return (
     <Show when={!devPage()} fallback={props.children}>
-      <Seo
-        title={titleForPath(path())}
-        path={canonical()}
-        publicPage={indexable()}
-        faq={path() === "/" && !signedIn()}
-      />
+      <Show when={!profilePage()}>
+        <Seo
+          title={titleForPath(path())}
+          path={canonical()}
+          publicPage={indexable()}
+          faq={path() === "/" && !signedIn()}
+        />
+      </Show>
 
       <Show
         when={bare()}

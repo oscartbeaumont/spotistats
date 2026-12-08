@@ -2,6 +2,11 @@ import { HydrationScript } from "@solidjs/web";
 import type { JSX } from "@solidjs/web";
 
 import {
+  publicProfileElementId,
+  readPublicProfileSnapshot,
+  serializePublicProfile,
+} from "./client/profilePage";
+import {
   readSessionSnapshot,
   serializeSession,
   sessionElementId,
@@ -57,6 +62,13 @@ export default function Document(props: { children?: JSX.Element }) {
           id={sessionElementId}
           type="application/json"
           innerHTML={serializeSession(readSessionSnapshot())}
+        />
+        {/* A public profile is server-rendered, so the same view has to reach
+            the browser for hydration. Empty on every other page. */}
+        <script
+          id={publicProfileElementId}
+          type="application/json"
+          innerHTML={serializePublicProfile(readPublicProfileSnapshot())}
         />
         {/* Must run before the async client entry, which start mode injects here. */}
         <HydrationScript />

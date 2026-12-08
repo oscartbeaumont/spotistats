@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { Effect } from "effect";
+import { Effect, Layer } from "effect";
 
 import { createAdminHandler } from "./admin";
 import { createAuthHandler } from "./auth/routes";
@@ -15,11 +15,22 @@ import {
   sessionView,
   statsOAuthConfig,
 } from "./handler";
-import { createMiddleware } from "./middleware-core";
+import { DatabaseLive } from "./db";
+import { Profiles as ProfilesRepo } from "./db/profiles";
+import { Usernames } from "./db/usernames";
+import { CloudflareEnvLive } from "./env";
+import { Flags } from "./flags";
+import { createMiddleware, type PublicProfilePage } from "./middleware-core";
 import { statsCallback, statsLogin } from "./oauth";
 import { createOgHandler } from "./og/handler";
 import { isPostHogPath, proxyPostHog } from "./posthog";
+import {
+  parsePublicProfilePath,
+  ProfileService,
+  publicProfilePage,
+} from "./profiles";
 import { musicServices } from "./services";
+import { UserStoresLive } from "./userStore/client";
 
 /**
  * Start-mode middleware.
@@ -55,6 +66,66 @@ const authHandler = (request: Request) =>
     tokenKey: env.TOKEN_ENCRYPTION_KEY,
     publicOrigin: env.PUBLIC_ORIGIN,
   })(request);
+
+/**
+ * The public page's data. It is built once at module scope like the other
+ * routes: this only assembles layers, and the bindings are read per request.
+ */
+const profilePlatform = Layer.merge(DatabaseLive(env.DB), CloudflareEnvLive(workerEnv));
+
+const publicProfileService = ProfileService.layer.pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      ProfilesRepo.layer.pipe(Layer.provide(profilePlatform)),
+      Usernames.layer.pipe(Layer.provide(profilePlatform)),
+      UserStoresLive.pipe(Layer.provide(profilePlatform)),
+    ),
+  ),
+);
+
+/**
+ * `feature-public-profiles` for the page. A public request has no account to
+ * target, so it uses the reserved anonymous key, exactly as the share card
+ * route does (T24). A disabled feature is a miss, not an explanation.
+ */
+const publicProfilesEnabled = () =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const flags = yield* Flags;
+
+      return yield* flags.isEnabled("feature-public-profiles");
+    }).pipe(Effect.provide(Flags.layer(env, "anonymous"))),
+  );
+
+/**
+ * The SSR lookup behind `GET /@name`. It answers null for every other path so
+ * the middleware can call it on each request without a route table of its own.
+ */
+const resolvePublicProfile = async (
+  request: Request,
+): Promise<PublicProfilePage | null> => {
+  const username = parsePublicProfilePath(new URL(request.url).pathname);
+
+  if (username === null) return null;
+
+  if (!(await publicProfilesEnabled())) {
+    return {
+      _tag: "miss",
+      // A miss is never cached: a name that goes private must disappear.
+      cacheControl: "no-store",
+    };
+  }
+
+  const resolution = await Effect.runPromise(
+    Effect.gen(function* () {
+      const profiles = yield* ProfileService;
+
+      return yield* profiles.resolvePublic(username);
+    }).pipe(Effect.provide(publicProfileService)),
+  );
+
+  return publicProfilePage(resolution);
+};
 
 export default createMiddleware(
   {
@@ -101,13 +172,14 @@ export default createMiddleware(
         throw cause;
       }
     },
-    devSession: createDevSessionHandler(env),
+    devSession: createDevSessionHandler(workerEnv),
     isPostHogPath,
     proxyPostHog,
     publicOrigin: env.PUBLIC_ORIGIN,
     // `FLAGS_OVERRIDE` exists only in development (T01), so its presence is the
     // Worker's one reliable "this is a local run" signal.
     isDevelopment: env.FLAGS_OVERRIDE !== undefined,
+    resolvePublicProfile,
   },
   {
     maintenanceMode: () => env.MAINTENANCE_MODE,

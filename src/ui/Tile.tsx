@@ -21,7 +21,8 @@ const tones: Record<TileTone, string> = {
  */
 export function Tile(props: {
   tone: TileTone;
-  label: string;
+  /** Usually a string; the public profile swaps the wording per breakpoint. */
+  label: JSX.Element;
   /** Usually an `AnimatedNumber`, or a formatted string. */
   value: JSX.Element;
   sub?: JSX.Element;

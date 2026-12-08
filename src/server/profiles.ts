@@ -3,8 +3,8 @@ import { Context, Effect, Layer } from "effect";
 import {
   UpstreamError,
   type ProfileView,
-  type PublicSummary,
-  type PublicSummaryPeriod,
+  type PublicProfile as PublicProfileData,
+  type PublicProfileTotals as PublicProfileTotalsData,
   type UsernameAvailability,
 } from "~/api";
 import {
@@ -45,29 +45,16 @@ export type ClaimUsernameResult =
   | { readonly _tag: "cooldown"; readonly retryAt: number };
 
 /** Totals a public profile may show, or nothing at all. */
-export interface PublicProfileTotals {
-  readonly listens: number;
-  readonly listeningMs: number;
-  readonly artists: number;
-  readonly streak: { readonly current: number; readonly longest: number };
-}
+export type PublicProfileTotals = PublicProfileTotalsData;
 
 /**
  * What `/@name` may render. Each setting the owner turned off is `null` here,
  * not merely unrendered: a hidden section's data never leaves this module.
+ *
+ * The shape lives in the shared contract because the page is server-rendered
+ * and the browser hydrates it from the embedded document.
  */
-export interface PublicProfileView {
-  readonly username: string;
-  readonly displayName: string;
-  /** Present only when the owner publishes an avatar. */
-  readonly avatarUrl: string | null;
-  readonly period: PublicSummaryPeriod;
-  readonly totals: PublicProfileTotals | null;
-  readonly topArtists: PublicSummary["topArtists"] | null;
-  readonly topTracks: PublicSummary["topTracks"] | null;
-  /** The `v` query for the OG image (T24); recomputed at most hourly. */
-  readonly summaryVersion: string;
-}
+export type PublicProfileView = PublicProfileData;
 
 export type PublicProfileResolution =
   | { readonly _tag: "profile"; readonly view: PublicProfileView }
@@ -150,6 +137,51 @@ export const publicProfileResponse = (
       };
     case "not-found":
       return { status: 404, headers, view: null };
+  }
+};
+
+/**
+ * The page request's answer, in the shape the middleware dispatches on.
+ *
+ * A view and a miss both render the app (the miss renders the 404 page), so
+ * they differ only by the status and the cache header; a redirect never
+ * reaches the render at all. Keeping the three cases in one function stops the
+ * page, the header and the status from disagreeing.
+ */
+export type PublicProfilePageOutcome =
+  | {
+      readonly _tag: "view";
+      readonly view: PublicProfileView;
+      readonly cacheControl: string;
+    }
+  | {
+      readonly _tag: "redirect";
+      readonly location: string;
+      readonly cacheControl: string;
+    }
+  | { readonly _tag: "miss"; readonly cacheControl: string };
+
+export const publicProfilePage = (
+  resolution: PublicProfileResolution,
+): PublicProfilePageOutcome => {
+  switch (resolution._tag) {
+    case "profile":
+      return {
+        _tag: "view",
+        view: resolution.view,
+        cacheControl: publicProfileCacheHeader(resolution),
+      };
+    case "redirect":
+      return {
+        _tag: "redirect",
+        location: publicProfilePath(resolution.to),
+        cacheControl: publicProfileCacheHeader(resolution),
+      };
+    case "not-found":
+      return {
+        _tag: "miss",
+        cacheControl: publicProfileCacheHeader(resolution),
+      };
   }
 };
 
@@ -462,13 +494,21 @@ const make = (now: () => number) =>
             : parseSummaryVersion(page.profile.summaryVersion);
 
         let summaryVersion: string;
+        /**
+         * The moment the numbers were last read. It comes from the stored
+         * version when that is reused, so "updated 2 minutes ago" counts from
+         * the read, not from this page render.
+         */
+        let updatedAt: number;
 
         if (stored !== null && at - stored.computedAt < summaryVersionTtlMs) {
           summaryVersion = stored.version;
+          updatedAt = stored.computedAt;
         } else {
           const hash = yield* sha256Hex(JSON.stringify(view));
 
           summaryVersion = `${hash}.${at.toString(36)}`;
+          updatedAt = at;
 
           yield* profiles.setSummaryVersion(
             page.profile.accountId,
@@ -477,9 +517,11 @@ const make = (now: () => number) =>
           );
         }
 
+        // `updatedAt` is deliberately outside the hash: it changes hourly,
+        // and the share card's URL must only change when the card would.
         return {
           _tag: "profile",
-          view: { ...view, summaryVersion },
+          view: { ...view, summaryVersion, updatedAt },
         } as const;
       });
 

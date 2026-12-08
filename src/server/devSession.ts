@@ -1,9 +1,14 @@
 import { Effect, Layer } from "effect";
 
+import { normalizeUsername, validateUsername } from "~/lib/usernames";
+
 import { DatabaseLive } from "./db";
 import { Accounts } from "./db/accounts";
 import { Identities, type NewIdentity } from "./db/identities";
+import { Profiles } from "./db/profiles";
 import { Sessions } from "./db/sessions";
+import { Usernames } from "./db/usernames";
+import type { Env } from "./env";
 import type { ServiceId } from "./services/model";
 import { isServiceId } from "./services/model";
 import { Session, sessionCookieName, sessionLifetimeMs } from "./session";
@@ -26,6 +31,16 @@ import { Session, sessionCookieName, sessionLifetimeMs } from "./session";
 
 export const devSessionPath = "/__dev/session";
 
+/**
+ * The bindings the handler needs. The history store is optional so the unit
+ * test can drive the identity behaviour with just the database; only a
+ * `publicProfile` request reaches it.
+ */
+export interface DevSessionSource {
+  readonly DB: D1Database;
+  readonly USER_STORE?: Env["USER_STORE"];
+}
+
 interface DevSessionRequest {
   readonly displayName?: unknown;
   readonly timezone?: unknown;
@@ -38,6 +53,17 @@ interface DevSessionRequest {
   readonly linkService?: unknown;
   /** Per-service options when a page shows the connection's own details. */
   readonly identities?: unknown;
+  /**
+   * Makes the account a public profile with this name and seeds a month of
+   * plays, so the SSR page can be reviewed with real data (T34). Development
+   * only; an unknown or invalid name is ignored.
+   */
+  readonly publicProfile?: unknown;
+  /**
+   * `false` claims the name but leaves the profile private, so QA can compare
+   * the private response with an unknown name. Defaults to public.
+   */
+  readonly profilePublic?: unknown;
 }
 
 const displayNameOf = (body: DevSessionRequest | null): string => {
@@ -151,16 +177,29 @@ const identitiesOf = (
   });
 };
 
+/** The public profile name a request asks for, or null when it asks for none. */
+const requestedProfile = (body: DevSessionRequest | null): string | null => {
+  const value = body?.publicProfile;
+
+  if (typeof value !== "string") return null;
+
+  const name = normalizeUsername(value);
+
+  return name.length > 0 && validateUsername(name) === "ok" ? name : null;
+};
+
 const JSON_HEADERS = {
   "cache-control": "no-store",
   "content-type": "application/json; charset=utf-8",
 } as const;
 
-export function createDevSessionHandler(source: { readonly DB: D1Database }) {
+export function createDevSessionHandler(source: DevSessionSource) {
   const Data = Layer.mergeAll(
     Accounts.layer,
     Sessions.layer,
     Identities.layer,
+    Profiles.layer,
+    Usernames.layer,
   ).pipe(Layer.provide(DatabaseLive(source.DB)));
   const Live = Session.layer.pipe(Layer.provideMerge(Data));
 
@@ -185,6 +224,8 @@ export function createDevSessionHandler(source: { readonly DB: D1Database }) {
       )
       .catch(() => null);
 
+    const profileName = requestedProfile(body);
+
     const created = await Effect.runPromise(
       Effect.gen(function* () {
         const accounts = yield* Accounts;
@@ -208,12 +249,75 @@ export function createDevSessionHandler(source: { readonly DB: D1Database }) {
           yield* identities.link(identity, now);
         }
 
+        // T34: a public profile with real summary data, so the SSR page can
+        // be screenshotted. A name another QA run already took gets a short
+        // suffix; the scenario reads the final name from the response.
+        let profile: { username: string } | null = null;
+
+        if (profileName !== null) {
+          const profiles = yield* Profiles;
+          const names = yield* Usernames;
+
+          yield* profiles.ensure(account.id, now);
+
+          let username = profileName;
+          let claimed = yield* names.claim(username, account.id, now);
+
+          if (claimed === null) {
+            username = `${profileName.slice(0, 15)}_${now.toString(36).slice(-4)}`;
+            claimed = yield* names.claim(username, account.id, now);
+
+            if (claimed === null) username = "";
+          }
+
+          if (username !== "") {
+            const isPublic = body?.profilePublic !== false;
+
+            if (isPublic) {
+              yield* profiles.update(
+                account.id,
+                { isPublic: true, showAvatar: true, period: "30d" },
+                now,
+              );
+            }
+
+            yield* profiles.setUsername(account.id, username, now);
+
+            const namespace = source.USER_STORE;
+
+            if (isPublic && namespace !== undefined) {
+              // Load the fixture only when a scenario asks for it, so a
+              // production Worker never evaluates the sample history.
+              const { publicProfileFixture } = yield* Effect.promise(
+                () => import("./devProfile"),
+              );
+              const stub = namespace.get(namespace.idFromName(account.id));
+              const plays = publicProfileFixture(now);
+
+              yield* Effect.promise(async () => {
+                await stub.init(account.id);
+                await stub.setTimezone(timezoneOf(body));
+                // Batches of 500 keep one RPC payload small; 1,734 plays land
+                // in four calls.
+                for (let index = 0; index < plays.length; index += 500) {
+                  await stub.ingest({
+                    source: "spotify",
+                    plays: plays.slice(index, index + 500),
+                  });
+                }
+              });
+            }
+
+            profile = { username };
+          }
+        }
+
         const fresh = yield* session.create(
           account.id,
           request.headers.get("user-agent"),
         );
 
-        return { account, token: fresh.token };
+        return { account, token: fresh.token, profile };
       }).pipe(Effect.provide(Live), Effect.orDie),
     );
 
@@ -223,6 +327,7 @@ export function createDevSessionHandler(source: { readonly DB: D1Database }) {
           id: created.account.id,
           displayName: created.account.displayName,
         },
+        profile: created.profile,
       }),
       {
         status: 201,

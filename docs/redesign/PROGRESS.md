@@ -39,10 +39,10 @@ P0.2 to P0.4 and T40 (production cutover) are Oscar's; T41 runs 14 days after cu
 | T29 | Overview page | merged | rd/t29-overview | ses_daa55e3faffe2oeUESg043iCS3 | Open questions: Should T07 expose previous-period top-track listens and a per-track play count for the now-playing card? That would bring back the reference's per-row delta chips and the 'N plays this month' line; both were deliberately left out rather than invented.; Confirm the 'about N a day' def |
 | T30 | Top music page | merged | rd/t30-top-music | ses_daa503f78ffeWUgr6EYbU750XI | Open questions: History artist and album rows have no stored entity URL (only track_sources track URLs), so they render no open action; should they open the representative track, a service search, or stay non-clickable?; Should the source selection and range persist across tab switches or page reloa |
 | T31 | Library hub | merged | rd/t31-library | ses_daa442c47ffebKyo1zJ68xvfYw | Open questions: ARCHITECTURE §9 says backups and restore stay available when `feature-transfers` is off, but `POST /api/transfers` refuses an archive restore without that flag, so the Library hides Restore with the transfer card. Should restore get a path independent of the transfer flag, or does th |
-| T32 | Transfer wizard and job page | in progress | rd/t32-transfer-ui | ses_daa32b441ffeRYtsOxFoRw2KA3 |  |
-| T33 | Settings | in progress | rd/t33-settings | ses_daa27bfdbffeRf84PZsd6nfFnt |  |
-| T34 | Public profile page and sharing | in progress | rd/t34-public-profile | ses_daa13ee02ffeNKjjTJMhxJr40A |  |
-| T35 | Story, legal pages and 404 | todo | rd/t35-story-legal |  |  |
+| T32 | Transfer wizard and job page | review | rd/t32-transfer-ui | ses_daa32b441ffeRYtsOxFoRw2KA3 |  |
+| T33 | Settings | review | rd/t33-settings | ses_daa27bfdbffeRf84PZsd6nfFnt |  |
+| T34 | Public profile page and sharing | merged | rd/t34-public-profile | ses_daa13ee02ffeNKjjTJMhxJr40A | Open questions: The reference username `@danalopez` is rejected by `validateUsername` as profanity (the obscenity matcher strips the dot and matches "anal"). QA uses `dana_plays`. Should the matcher allow that name, or is the reference just illustrative?; The design's public tiles have sparklines an |
+| T35 | Story, legal pages and 404 | review | rd/t35-story-legal | ses_daa0c533bffewUBeOpmKreiXOm |  |
 | T36 | Motion and polish pass | todo | rd/t36-motion-polish |  |  |
 | T37 | Legacy data migration workflow | merged | rd/t37-legacy-migration | ses_daa97db31ffe0L8C1HbXePYbM4 | Open questions: Artist names containing a comma (e.g. "Tyler, The Creator") split into two artists because raw_json is forbidden and `artist_names` is the only source. Primary artist results stay correct; do you accept this fidelity limit for secondary artists?; T41 should drop the new `legacy_migra |
 | T39 | QA scenarios | todo | rd/t39-qa-scenarios |  |  |

@@ -36,6 +36,7 @@ const view = (summaryVersion: string) => ({
   topArtists: [{ name: "Low Season", listens: 61 }],
   topTracks: [],
   summaryVersion,
+  updatedAt: 0,
 });
 
 const deps = (
