@@ -2,8 +2,9 @@ import { Effect, Layer } from "effect";
 
 import { DatabaseLive } from "./db";
 import { Accounts } from "./db/accounts";
-import { Identities } from "./db/identities";
+import { Identities, type NewIdentity } from "./db/identities";
 import { Sessions } from "./db/sessions";
+import type { ServiceId } from "./services/model";
 import { isServiceId } from "./services/model";
 import { Session, sessionCookieName, sessionLifetimeMs } from "./session";
 
@@ -15,6 +16,12 @@ import { Session, sessionCookieName, sessionLifetimeMs } from "./session";
  * session cookie directly, so the signed-in screens can be reviewed at both
  * sizes. It is only reachable when the middleware is built with
  * `isDevelopment` (a local `cf dev` run), and never in production.
+ *
+ * Connections can be asked for two ways: `services` (plus `linkService` for one
+ * with history on) keeps a scenario short, while `identities` lets it name the
+ * display name or scopes a page shows. Both end in tokenless rows scoped to the
+ * throwaway account: a real upstream call from a development account would be a
+ * live request, which QA never makes.
  */
 
 export const devSessionPath = "/__dev/session";
@@ -26,10 +33,11 @@ interface DevSessionRequest {
   readonly services?: unknown;
   /**
    * Links one tokenless identity with history on, so QA can review a page
-   * that branches on the connection. The fake identity can never reach a
-   * provider.
+   * that branches on the connection.
    */
   readonly linkService?: unknown;
+  /** Per-service options when a page shows the connection's own details. */
+  readonly identities?: unknown;
 }
 
 const displayNameOf = (body: DevSessionRequest | null): string => {
@@ -50,20 +58,97 @@ const timezoneOf = (body: DevSessionRequest | null): string => {
     : "UTC";
 };
 
-/**
- * Fake connections for the QA scenarios. They carry no usable token: the
- * scenarios stub the API they exercise, and a real upstream call from a
- * development account would be a live request, which QA never makes.
- */
-const servicesOf = (body: DevSessionRequest | null): ReadonlyArray<string> => {
+interface DevIdentityRequest {
+  readonly service?: unknown;
+  readonly displayName?: unknown;
+  readonly externalUserId?: unknown;
+  readonly scopes?: unknown;
+}
+
+const serviceOf = (value: unknown): ServiceId | null => {
+  if (typeof value !== "string" || !isServiceId(value)) return null;
+
+  return value;
+};
+
+const textOf = (value: unknown, fallback: string, limit: number): string => {
+  if (typeof value !== "string") return fallback;
+
+  const trimmed = value.trim().slice(0, limit);
+
+  return trimmed === "" ? fallback : trimmed;
+};
+
+const servicesOf = (body: DevSessionRequest | null): readonly ServiceId[] => {
   const value = body?.services;
 
   if (!Array.isArray(value)) return [];
 
   return value
-    .filter((service): service is string => typeof service === "string")
-    .filter((service) => isServiceId(service))
+    .map(serviceOf)
+    .filter((service): service is ServiceId => service !== null)
     .slice(0, 5);
+};
+
+/** The identities to link, in the order they were first asked for. */
+const identitiesOf = (
+  body: DevSessionRequest | null,
+  accountId: string,
+  accountName: string,
+  now: number,
+): readonly NewIdentity[] => {
+  /** The per-service options, or an empty object for a plain `services` entry. */
+  const requested = new Map<ServiceId, DevIdentityRequest>();
+
+  if (Array.isArray(body?.identities)) {
+    for (const entry of body.identities) {
+      if (typeof entry !== "object" || entry === null) continue;
+
+      const request = entry as DevIdentityRequest;
+      const service = serviceOf(request.service);
+
+      if (service !== null && !requested.has(service)) {
+        requested.set(service, request);
+      }
+    }
+  }
+
+  for (const service of servicesOf(body)) {
+    if (!requested.has(service)) requested.set(service, {});
+  }
+
+  const linkService = serviceOf(body?.linkService);
+
+  if (linkService !== null && !requested.has(linkService)) {
+    requested.set(linkService, {});
+  }
+
+  return [...requested.entries()].map(([service, request]) => {
+    const identity: NewIdentity = {
+      accountId,
+      service,
+      // The pair (service, external id) is unique across the database, so a
+      // fresh account needs its own: reusing `qa-spotify` would resolve to the
+      // first QA account's row and link nothing.
+      externalUserId: textOf(
+        request.externalUserId,
+        `qa-${accountId}-${service}`,
+        80,
+      ),
+      displayName: textOf(request.displayName, accountName, 80),
+      scopes:
+        typeof request.scopes === "string" ? request.scopes.slice(0, 500) : "",
+      // Linked without a credential: the connection is visible to every page
+      // that reads the identity, and an upstream call fails as it would for a
+      // revoked token rather than pretending to succeed.
+      accessTokenEnc: null,
+      refreshTokenEnc: null,
+    };
+
+    return service === linkService
+      ? { ...identity, historySync: "on" as const, historyConsentedAt: now }
+      : identity;
+  });
 };
 
 const JSON_HEADERS = {
@@ -100,11 +185,6 @@ export function createDevSessionHandler(source: { readonly DB: D1Database }) {
       )
       .catch(() => null);
 
-    const linkService =
-      typeof body?.linkService === "string" && isServiceId(body.linkService)
-        ? body.linkService
-        : null;
-
     const created = await Effect.runPromise(
       Effect.gen(function* () {
         const accounts = yield* Accounts;
@@ -119,31 +199,13 @@ export function createDevSessionHandler(source: { readonly DB: D1Database }) {
           now,
         );
 
-        const linked = servicesOf(body);
-        const extra =
-          linkService !== null && !linked.includes(linkService)
-            ? [linkService]
-            : [];
-
-        for (const service of [...linked, ...extra]) {
-          const identity = {
-            accountId: account.id,
-            service,
-            externalUserId: `qa-${account.id}-${service}`,
-            displayName: account.displayName,
-            scopes: "",
-          };
-
-          yield* identities.link(
-            service === linkService
-              ? {
-                  ...identity,
-                  historySync: "on" as const,
-                  historyConsentedAt: now,
-                }
-              : identity,
-            now,
-          );
+        for (const identity of identitiesOf(
+          body,
+          account.id,
+          account.displayName,
+          now,
+        )) {
+          yield* identities.link(identity, now);
         }
 
         const fresh = yield* session.create(

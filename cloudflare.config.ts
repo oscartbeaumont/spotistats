@@ -166,7 +166,14 @@ export default defineConfig(({ isPreview, mode }) => ({
     // is absent from production so a stale override can never ship.
     env:
       mode === "development"
-        ? { ...env, FLAGS_OVERRIDE: bindings.text<string>("{}") }
+        ? {
+            ...env,
+            // A local run can turn any flag on for QA without editing this
+            // file: `FLAGS_OVERRIDE='{"feature-transfers":true}' pnpm dev`.
+            FLAGS_OVERRIDE: bindings.text<string>(
+              process.env.FLAGS_OVERRIDE ?? "{}",
+            ),
+          }
         : env,
   },
 }));

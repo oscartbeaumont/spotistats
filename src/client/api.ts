@@ -9,6 +9,8 @@ import type {
   TopKind,
   TopListSource,
 } from "~/api";
+import type { BackupParams } from "~/api/backups";
+import type { TransferParams } from "~/api/transfers";
 import { errorMessage } from "~/lib/errors";
 
 /**
@@ -272,4 +274,17 @@ export const api = {
     runApi(client["account-merge"].preview({ query: { offer } })),
   merge: (offer: string) =>
     runApi(client["account-merge"].merge({ payload: { offer } })),
+
+  // The Library hub (T31). Jobs are the page's one source of truth: a backup,
+  // restore, import and transfer all appear in the same list.
+  jobs: (limit?: number) =>
+    runApi(client.jobs.list({ query: { limit } })),
+  job: (id: string) => runApi(client.jobs.get({ params: { id } })),
+  cancelJob: (id: string) => runApi(client.jobs.cancel({ params: { id } })),
+  backup: (params: BackupParams) =>
+    runApi(client.backups.create({ payload: params })),
+  restore: (params: TransferParams) =>
+    runApi(client.transfers.create({ payload: params })),
+  lastfmBackfill: (identityId?: string) =>
+    runApi(client.imports.lastfmBackfill({ payload: { identityId } })),
 } as const;

@@ -12,6 +12,27 @@ import assert from "node:assert/strict";
 
 export const demoDisplayName = "Dana Lopez";
 
+/**
+ * A connection a QA account holds.
+ *
+ * The development sign-in links these without a credential, so a page that
+ * needs a connected service can be reviewed until a real provider handshake
+ * is available. Omit `externalUserId`: the sign-in derives one per account,
+ * and (service, external id) is unique across the whole database, so a
+ * repeated id links nothing.
+ */
+export interface DemoIdentity {
+  readonly service:
+    | "spotify"
+    | "apple-music"
+    | "youtube-music"
+    | "lastfm"
+    | "soundcloud";
+  readonly displayName?: string;
+  readonly externalUserId?: string;
+  readonly scopes?: string;
+}
+
 export interface SignInOptions {
   readonly displayName?: string;
   /** Navigate here after signing in; defaults to the overview. */
@@ -23,20 +44,25 @@ export interface SignInOptions {
    * the connection sees the connected case. Development-only.
    */
   readonly linkedService?: string;
+  /** Connections with their own display name or scopes. */
+  readonly identities?: readonly DemoIdentity[];
 }
 
 /** Creates a QA account and adopts its session cookie. */
 export async function signIn(page: any, options: SignInOptions = {}) {
   const displayName = options.displayName ?? demoDisplayName;
+  const identities = options.identities ?? [];
 
   await page.goto("/");
   await page.evaluate(
     async ({
       displayName: name,
+      identities: connections,
       services,
       linkedService,
     }: {
       displayName: string;
+      identities: readonly DemoIdentity[];
       services: readonly string[];
       linkedService?: string;
     }) => {
@@ -46,8 +72,9 @@ export async function signIn(page: any, options: SignInOptions = {}) {
         body: JSON.stringify({
           displayName: name,
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-          services,
+          ...(services.length === 0 ? {} : { services }),
           ...(linkedService === undefined ? {} : { linkService: linkedService }),
+          ...(connections.length === 0 ? {} : { identities: connections }),
         }),
       });
 
@@ -57,6 +84,7 @@ export async function signIn(page: any, options: SignInOptions = {}) {
     },
     {
       displayName,
+      identities,
       services: options.services ?? [],
       linkedService: options.linkedService,
     },
@@ -64,7 +92,6 @@ export async function signIn(page: any, options: SignInOptions = {}) {
 
   await page.goto(options.at ?? "/");
 }
-
 /** Drops the session cookie without changing the account. */
 export async function signOut(page: any) {
   await page.context().clearCookies();
