@@ -854,7 +854,16 @@ function SignedInOverview() {
         <Show when={state().status !== "error"}>
           <div class="order-2 md:order-3 md:col-span-2 xl:order-none xl:col-span-4 xl:row-start-2">
             <Show when={state().status === "ready"} fallback={<TileSkeletonRow />}>
-              <Show when={!empty()} fallback={<EmptyTiles />}>
+              <Show
+                when={!empty()}
+                fallback={
+                  // A first-run account has no numbers to draw. The action
+                  // card takes the tiles' place instead of four dead "—"s.
+                  <Show when={nothingYet()} fallback={<EmptyTiles />}>
+                    <StatsWelcome historyOn={historyOn()} />
+                  </Show>
+                }
+              >
                 <Show when={insights()}>{(data) => <KpiTiles insights={data()} />}</Show>
               </Show>
             </Show>
@@ -870,21 +879,19 @@ function SignedInOverview() {
         <Show
           when={!empty()}
           fallback={
-            <>
+            // A first run already shows the action card in the tiles' row;
+            // an empty range on an account with plays keeps the chart context
+            // and the "see all time" escape.
+            <Show when={!nothingYet()}>
               <div class="mt-gap grid gap-gap xl:grid-cols-4">
                 <DailyChart
                   insights={insights() ?? emptyInsights()}
                   empty
                   class="xl:col-span-3"
                 />
-                <Show
-                  when={nothingYet()}
-                  fallback={<EmptyRange onAllTime={() => applyRange("all")} />}
-                >
-                  <StatsWelcome historyOn={historyOn()} />
-                </Show>
+                <EmptyRange onAllTime={() => applyRange("all")} />
               </div>
-            </>
+            </Show>
           }
         >
           <Show when={insights()}>
