@@ -4,12 +4,13 @@ import { bindings, defineConfig, exports, triggers } from "cf/config";
 const WORKER_NAME = "spotistats";
 
 /**
- * The Flagship app ID, noted when Oscar creates the `spotistats` app (P0.3).
- * Until then this placeholder stands in for the real ID: the binding exists so
- * the production shape is complete, but nothing reads it in development, where
- * `FLAGS_OVERRIDE` short-circuits evaluation (T02).
+ * The Flagship app `spotistats` (P0.3). It carries the eight flags from
+ * ARCHITECTURE §9 at their documented defaults, so a targetable flag can be
+ * changed from the dashboard without a redeploy. Development reads
+ * `FLAGS_OVERRIDE` instead, because miniflare support for Flagship may lag
+ * (T02).
  */
-const FLAGSHIP_APP_ID = "spotistats";
+const FLAGSHIP_APP_ID = "ea610ba2-a1d5-45b8-9657-8a2e89387521";
 
 /** Workflow names are account-wide, so they carry the Worker's name too. */
 const workflowName = (name: string) => `${WORKER_NAME}-${name}`;

@@ -54,8 +54,8 @@ import { UserStoresLive } from "./userStore/client";
  * bindings, so the services and their tests take their inputs explicitly.
  */
 
-/** The credentials the OAuth handshake and token endpoint share. */
-export const statsOAuthConfig = {
+/** The credentials SpotifyLive uses for its token endpoint. */
+const statsOAuthConfig = {
   clientId: env.SPOTIFY_CLIENT_ID,
   clientSecret: env.SPOTIFY_CLIENT_SECRET,
 } as const;

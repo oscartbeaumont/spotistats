@@ -15,7 +15,12 @@ import { SqliteD1 } from "../sqliteD1";
 import type { FlagsSource } from "../flags";
 import { createRateLimiter } from "../rateLimit";
 import { verifyMergeOffer } from "./mergeOffer";
-import { createAuthHandler, oauthCookieName } from "./routes";
+import {
+  callbackPath,
+  createAuthHandler,
+  oauthCookieName,
+  parseAuthPath,
+} from "./routes";
 
 /** 32 bytes of base64, so TOKEN_ENCRYPTION_KEY is accepted by T04's crypto. */
 const tokenKey = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=";
@@ -345,6 +350,35 @@ const startFrom = (ip: string) =>
 const startStateCount = () =>
   test.database.prepare("SELECT COUNT(*) AS count FROM oauth_states").get();
 
+describe("auth paths", () => {
+  it("keeps Spotify on the pre-rebuild redirect URI", () => {
+    // Spotify's dashboard is registered against this path, so cutover day must
+    // not need an edit there. Every other provider uses the generic path.
+    expect(callbackPath("spotify")).toBe("/account/stats/callback");
+    expect(callbackPath("lastfm")).toBe("/api/auth/lastfm/callback");
+    expect(callbackPath("apple-music")).toBe("/api/auth/apple-music/callback");
+  });
+
+  it("dispatches Spotify's legacy callback path to the callback", () => {
+    expect(parseAuthPath("/account/stats/callback")).toEqual({
+      service: "spotify",
+      action: "callback",
+    });
+    // The dashboard registers no trailing slash, but a copied URL can carry
+    // one and the generic path already tolerates it.
+    expect(parseAuthPath("/account/stats/callback/")).toEqual({
+      service: "spotify",
+      action: "callback",
+    });
+  });
+
+  it("leaves the retired login path and unknown paths unclaimed", () => {
+    expect(parseAuthPath("/account/stats/login")).toBeNull();
+    expect(parseAuthPath("/api/auth/tidal/callback")).toBeNull();
+    expect(parseAuthPath("/api/auth/spotify")).toBeNull();
+  });
+});
+
 describe("start", () => {
   it("redirects to the provider with a single-use state and a PKCE challenge", async () => {
     const response = await start("?return=/overview&tz=Europe/London");
@@ -381,7 +415,7 @@ describe("start", () => {
     expect(query.get("code_challenge")).toBe(expected);
     expect(query.get("code_challenge_method")).toBe("S256");
     expect(query.get("redirect_uri")).toBe(
-      `${origin}/api/auth/spotify/callback`,
+      `${origin}/account/stats/callback`,
     );
   });
 
@@ -478,7 +512,7 @@ describe("start", () => {
       true,
     );
     expect(recorded.authorize?.redirectUri).toBe(
-      `${localOrigin}/api/auth/spotify/callback`,
+      `${localOrigin}/account/stats/callback`,
     );
   });
 
@@ -586,6 +620,26 @@ describe("signin callback", () => {
 
     expect(response.status).toBe(302);
     expect(recorded.exchange).toMatchObject({ code: "lastfm-token" });
+  });
+
+  it("signs in on Spotify's registered legacy callback path", async () => {
+    const state = await begin();
+
+    const response = await handler(
+      new Request(
+        `${origin}/account/stats/callback?code=code-1&state=${state}`,
+        { headers: { cookie: `${oauthCookieName}=${oauthNonce}` } },
+      ),
+    );
+
+    expect(response.status).toBe(302);
+    expect(location(response)).toBe("/");
+    expect(accounts()).toHaveLength(1);
+    // The exchange must send back the URI Spotify redirected to; the provider
+    // rejects a code redeemed against a different one.
+    expect(recorded.exchange?.redirectUri).toBe(
+      `${origin}/account/stats/callback`,
+    );
   });
 
   it("signs an existing identity into its own account", async () => {
@@ -708,7 +762,7 @@ describe("signin callback", () => {
     expect(accounts()).toHaveLength(1);
     expect(recorded.exchange?.code).toBe("code-1");
     expect(recorded.exchange?.redirectUri).toBe(
-      `${origin}/api/auth/spotify/callback`,
+      `${origin}/account/stats/callback`,
     );
   });
 });

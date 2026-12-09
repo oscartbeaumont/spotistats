@@ -13,6 +13,7 @@ import {
   signInPath,
 } from "../lib/routes";
 import { isNotFoundPath } from "../lib/seo";
+import { parseAuthPath } from "./auth/routes";
 import {
   isAssetRequest,
   maintenanceAllows,
@@ -58,8 +59,6 @@ export interface MiddlewareEvent {
 
 /** The handlers the middleware dispatches to, in route order. */
 export interface MiddlewareRoutes {
-  statsLogin(request: Request): Promise<Response>;
-  statsCallback(request: Request): Promise<Response>;
   /**
    * The job WebSocket upgrade, which has to reach a Durable Object before the
    * `HttpApi` sees it. Returns null for every other path.
@@ -385,8 +384,11 @@ function announcementResponse(value: string | undefined): Response {
  * - the maintenance switch, when it is on
  * - `/announcement.json` — the rebuild banner's text.
  * - A cross-site mutating `/api/*` request — a plain 403 before anything runs.
- * - `/account/stats/login` and `/account/stats/callback` — the stats OAuth flow.
- * - `/api/auth/*` — the generic OAuth start and callback routes.
+ * - `/account/stats/login` — a 301 to `/signin`, for the old flow's bookmarks.
+ * - `/api/auth/*` and `/account/stats/callback` — the generic OAuth start and
+ *   callback routes. The latter is Spotify's registered redirect URI, kept at
+ *   its pre-rebuild path so existing users' sign-in does not need a dashboard
+ *   change.
  * - `/api/apple/*` and the Apple Music token route — MusicKit's bridge (T15).
  * - `/api/*` — the Effect `HttpApi`.
  * - `/ph_ed90f8/*` — the PostHog proxy.
@@ -490,26 +492,49 @@ export function createMiddleware(
       );
     }
 
+    // The pre-rebuild stats flow owned this address; it is retired with
+    // `oauth.ts`, so an old link lands on the only sign-in screen there is.
     if (pathname === "/account/stats/login") {
       return request.method === "GET"
-        ? withSecurityHeaders(await routes.statsLogin(request))
-        : withSecurityHeaders(new Response("Method Not Allowed", { status: 405 }));
-    }
-
-    if (pathname === "/account/stats/callback") {
-      if (request.method !== "GET") {
-        return withSecurityHeaders(new Response("Method Not Allowed", { status: 405 }));
-      }
-
-      const response = await routes.statsCallback(request);
-
-      return withSecurityHeaders(response);
+        ? withSecurityHeaders(
+            new Response(null, {
+              status: 301,
+              headers: {
+                location: "/signin",
+                "cache-control": "public, max-age=3600",
+              },
+            }),
+          )
+        : withSecurityHeaders(
+            new Response("Method Not Allowed", { status: 405 }),
+          );
     }
 
     // The generic OAuth routes answer with redirects and `Set-Cookie`, so
     // they sit before the JSON API. The CSRF check above already exempts the
     // cross-site form post Apple sends to a callback.
-    if (pathname.startsWith("/api/auth/")) {
+    //
+    // Spotify's registered redirect URI is the pre-rebuild
+    // `/account/stats/callback`, so the dispatch parses the path instead of
+    // matching only the `/api/auth/` prefix. Without that the callback would
+    // fall through to the account page's 301 and the handshake would never
+    // finish.
+    const authRoute = parseAuthPath(pathname);
+    const legacyCallback =
+      authRoute !== null && !pathname.startsWith("/api/auth/");
+
+    if (pathname.startsWith("/api/auth/") || legacyCallback) {
+      // Only Apple posts a cross-site form; the legacy Spotify path is always
+      // the provider's GET redirect, so another method is a mistake.
+      if (legacyCallback && request.method !== "GET") {
+        return withSecurityHeaders(
+          new Response("Method Not Allowed", {
+            status: 405,
+            headers: { allow: "GET" },
+          }),
+        );
+      }
+
       const response = await routes.authHandler(request);
       setHeader(response, "Cache-Control", "no-store");
 

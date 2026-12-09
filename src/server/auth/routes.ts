@@ -87,8 +87,30 @@ export interface AuthRoute {
 
 const authPath = /^\/api\/auth\/([^/]+)\/(start|callback)\/?$/;
 
-/** Parses `/api/auth/:service/start|callback`, rejecting unknown services. */
+/**
+ * Spotify's registered redirect URI is the one the pre-rebuild app used, so
+ * existing users can sign in on cutover day without a change in Spotify's
+ * dashboard. Every other provider is registered against the generic path.
+ */
+const spotifyLegacyCallbackPath = "/account/stats/callback";
+
+/** Where a provider sends the browser back to; the redirect URI's path. */
+export const callbackPath = (service: ServiceId): string =>
+  service === "spotify"
+    ? spotifyLegacyCallbackPath
+    : `/api/auth/${service}/callback`;
+
+/**
+ * Parses a start or callback path, rejecting unknown services.
+ *
+ * Spotify's registered redirect URI keeps its own path, so it maps to the
+ * Spotify callback too.
+ */
 export const parseAuthPath = (pathname: string): AuthRoute | null => {
+  if (pathname.replace(/\/$/, "") === spotifyLegacyCallbackPath) {
+    return { service: "spotify", action: "callback" };
+  }
+
   const match = authPath.exec(pathname);
   const service = match?.[1];
   const action = match?.[2];
@@ -560,7 +582,7 @@ const start = (
       at,
     );
 
-    const redirectUri = `${origin}/api/auth/${serviceId}/callback`;
+    const redirectUri = `${origin}${callbackPath(serviceId)}`;
     const response = redirect(
       service.auth.authorizeUrl({
         state,
@@ -697,7 +719,7 @@ const callback = (
       return redirect(signinErrorLocation("missing_code"));
     }
 
-    const redirectUri = `${originFor(request, context.publicOrigin)}/api/auth/${serviceId}/callback`;
+    const redirectUri = `${originFor(request, context.publicOrigin)}${callbackPath(serviceId)}`;
     const tokens = yield* service.auth.exchangeCode({
       code,
       redirectUri,

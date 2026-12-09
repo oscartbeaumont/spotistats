@@ -3,10 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { appPaths, legacyRedirects } from "../lib/routes";
 import { createMiddleware, type PublicProfilePage } from "./middleware-core";
 
-const statsLogin = vi.fn(async () => new Response(null, { status: 302 }));
-
-const statsCallback = vi.fn(async () => new Response(null, { status: 302 }));
-
 const authHandler = vi.fn(async () => new Response(null, { status: 302 }));
 
 const appleHandler = vi.fn(async () => new Response("{}", { status: 200 }));
@@ -44,8 +40,6 @@ const makeMiddleware = (
   } = {},
 ) =>
   createMiddleware({
-    statsLogin,
-    statsCallback,
     handleJobLive,
     authHandler,
     adminHandler,
@@ -81,8 +75,6 @@ beforeEach(() => vi.clearAllMocks());
 const withMaintenance = (mode: string) =>
   createMiddleware(
     {
-      statsLogin,
-      statsCallback,
       handleJobLive,
       authHandler,
       adminHandler,
@@ -101,8 +93,6 @@ const withMaintenance = (mode: string) =>
 const withAnnouncement = (announcement: string | undefined) =>
   createMiddleware(
     {
-      statsLogin,
-      statsCallback,
       handleJobLive,
       authHandler,
       adminHandler,
@@ -556,6 +546,33 @@ describe("method guards", () => {
     const { response } = await call("/account/stats/callback", { method: "POST" });
     expect(response.status).toBe(405);
     expect(response.headers.get("X-Frame-Options")).toBe("DENY");
+    expect(authHandler).not.toHaveBeenCalled();
+  });
+});
+
+describe("retired stats OAuth routes", () => {
+  // Spotify's dashboard still has the pre-rebuild redirect URI registered, so
+  // the cutover has to answer it with the generic callback. The login route is
+  // only ever a bookmark now, and /signin is the one sign-in screen.
+  it("301s the old login to sign-in", async () => {
+    const { response, next } = await call("/account/stats/login?reason=old");
+
+    expect(response.status).toBe(301);
+    expect(response.headers.get("location")).toBe("/signin");
+    expect(next).not.toHaveBeenCalled();
+    expect(authHandler).not.toHaveBeenCalled();
+  });
+
+  it("dispatches Spotify's registered callback to the auth handler", async () => {
+    const { response, next } = await call(
+      "/account/stats/callback?code=code-1&state=state-1",
+    );
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(authHandler).toHaveBeenCalledOnce();
+    expect(next).not.toHaveBeenCalled();
+    expectSecurityHeaders(response.headers);
   });
 });
 
@@ -584,8 +601,6 @@ describe("maintenance mode", () => {
       expect(response.status, path).toBe(503);
     }
 
-    expect(statsLogin).not.toHaveBeenCalled();
-    expect(statsCallback).not.toHaveBeenCalled();
     expect(authHandler).not.toHaveBeenCalled();
   });
 

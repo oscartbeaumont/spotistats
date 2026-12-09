@@ -16,7 +16,6 @@ import {
   handleJobLive,
   handleNowPlaying,
   sessionView,
-  statsOAuthConfig,
 } from "./handler";
 import { DatabaseLive } from "./db";
 import { Accounts } from "./db/accounts";
@@ -26,7 +25,6 @@ import { Usernames } from "./db/usernames";
 import { CloudflareEnvLive } from "./env";
 import { Flags } from "./flags";
 import { createMiddleware, type PublicProfilePage } from "./middleware-core";
-import { statsCallback, statsLogin } from "./oauth";
 import { createOgHandler } from "./og/handler";
 import { isPostHogPath, proxyPostHog } from "./posthog";
 import { createSitemapHandler, sitemapProfileLimit } from "./sitemap";
@@ -204,14 +202,6 @@ const isDevelopment = env.FLAGS_OVERRIDE !== undefined;
 
 export default createMiddleware(
   {
-    statsLogin: (request) => statsLogin(request, statsOAuthConfig),
-    statsCallback: (request) =>
-      Effect.runPromise(
-        statsCallback(request, statsOAuthConfig).pipe(
-          Effect.provide(ServicesLive),
-          Effect.orDie,
-        ),
-      ),
     handleJobLive,
     handleBackupRoute: async (request) =>
       (await backupRoutes.upload(request)) ?? (await backupRoutes.download(request)),
