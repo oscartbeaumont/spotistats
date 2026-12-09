@@ -210,17 +210,15 @@ const make = (
 
     const get: IdentityTokensService["get"] = (identity) =>
       Effect.gen(function* () {
-        if (identity.accessTokenEnc === null) {
-          return yield* markReauth(
-            identity,
-            "No access token is stored for this connection.",
-          );
-        }
-
+        // A connection with only a refresh token (every account migrated from
+        // the pre-rebuild app, which never stored access tokens) is treated
+        // as expired and refreshed; only a missing refresh token as well
+        // needs a new sign-in.
         const startedWith = identity.accessTokenEnc;
         const expiring =
-          identity.accessExpiresAt !== null &&
-          identity.accessExpiresAt - now() <= refreshWindowMs;
+          startedWith === null ||
+          (identity.accessExpiresAt !== null &&
+            identity.accessExpiresAt - now() <= refreshWindowMs);
 
         if (!expiring) {
           const accessToken = yield* open(identity, startedWith, "access token");
@@ -261,19 +259,14 @@ const make = (
 
         if (adopted !== null) return adopted;
 
-        if (row.accessTokenEnc === null) {
-          return yield* markReauth(
-            row,
-            "No access token is stored for this connection.",
-          );
-        }
-
         const firstRefreshEnc = row.refreshTokenEnc;
 
         if (firstRefreshEnc === null) {
           return yield* markReauth(
             row,
-            "The access token expired and there is no refresh token.",
+            row.accessTokenEnc === null
+              ? "No access token is stored for this connection."
+              : "The access token expired and there is no refresh token.",
           );
         }
 

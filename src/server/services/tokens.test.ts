@@ -156,6 +156,36 @@ describe("a healthy token", () => {
 });
 
 describe("refreshing", () => {
+  it("refreshes a migrated connection that only stores a refresh token", async () => {
+    // The pre-rebuild app kept refresh tokens only, so every migrated
+    // identity starts like this; marking it for re-auth stopped every sync.
+    const refreshTokenEnc = await seal("refresh-legacy");
+    const refresh = vi.fn(() =>
+      Effect.succeed({
+        accessToken: "access-new",
+        refreshToken: "refresh-legacy",
+        expiresInMs: 3_600_000,
+        scopes: ["read"],
+      }),
+    );
+    const service = fakeService("spotify", { auth: fakeAuth({ refresh }) });
+    const s = spies();
+
+    const result = await run(service, s, (tokens) =>
+      tokens.get(
+        identity({ accessTokenEnc: null, accessExpiresAt: null, refreshTokenEnc }),
+      ),
+    );
+
+    expect(refresh).toHaveBeenCalledWith({
+      refreshToken: "refresh-legacy",
+      externalUserId: "external-1",
+    });
+    expect(result).toEqual({ accessToken: "access-new", expiresAtMs: now + 3_600_000 });
+    expect(s.setStatus).not.toHaveBeenCalled();
+    expect(s.updateTokens).toHaveBeenCalledOnce();
+  });
+
   it("refreshes a token that expires within a minute and persists the result", async () => {
     const accessTokenEnc = await seal("access-old");
     const refreshTokenEnc = await seal("refresh-old");

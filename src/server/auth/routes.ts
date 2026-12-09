@@ -70,11 +70,13 @@ const resumedParam = "resumed";
 
 /**
  * The per-browser nonce that ties a state row to the browser that started the
- * flow. It is scoped to the auth routes so no other request carries it.
+ * flow. It is scoped to the service's callback path so no other request
+ * carries it. That path differs per service (Spotify's is its pre-rebuild
+ * redirect URI, outside `/api/auth`), so the cookie path follows
+ * `callbackPath`: a fixed `/api/auth` path never reached Spotify's callback,
+ * and every Spotify sign-in failed as expired.
  */
 export const oauthCookieName = "ss_oauth";
-
-const oauthCookiePath = "/api/auth";
 
 const oauthCookieMaxAgeSeconds = stateLifetimeMs / 1000;
 
@@ -275,10 +277,14 @@ const redirectWithSession = (
  * `SameSite=Lax` is enough because a cross-site form post is replayed as a
  * same-origin GET before the callback is processed (see `replayFormPost`).
  */
-const oauthCookie = (nonce: string, secure: boolean): string =>
+export const oauthCookie = (
+  service: ServiceId,
+  nonce: string,
+  secure: boolean,
+): string =>
   [
     `${oauthCookieName}=${nonce}`,
-    `Path=${oauthCookiePath}`,
+    `Path=${callbackPath(service)}`,
     `Max-Age=${oauthCookieMaxAgeSeconds}`,
     "HttpOnly",
     "SameSite=Lax",
@@ -286,10 +292,10 @@ const oauthCookie = (nonce: string, secure: boolean): string =>
   ].join("; ");
 
 /** Removes the nonce once its state has been redeemed, successfully or not. */
-const clearOAuthCookie = (secure: boolean): string =>
+export const clearOAuthCookie = (service: ServiceId, secure: boolean): string =>
   [
     `${oauthCookieName}=`,
-    `Path=${oauthCookiePath}`,
+    `Path=${callbackPath(service)}`,
     "Max-Age=0",
     "HttpOnly",
     "SameSite=Lax",
@@ -597,7 +603,7 @@ const start = (
 
     response.headers.append(
       "set-cookie",
-      oauthCookie(nonce, cookieSecure(request)),
+      oauthCookie(serviceId, nonce, cookieSecure(request)),
     );
 
     return response;
@@ -987,7 +993,7 @@ const handle = (
               // The nonce is single use with its state, whatever the outcome.
               callbackResponse.headers.append(
                 "set-cookie",
-                clearOAuthCookie(cookieSecure(request)),
+                clearOAuthCookie(route.service, cookieSecure(request)),
               );
 
               return callbackResponse;

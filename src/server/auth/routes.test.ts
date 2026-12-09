@@ -17,7 +17,9 @@ import { createRateLimiter } from "../rateLimit";
 import { verifyMergeOffer } from "./mergeOffer";
 import {
   callbackPath,
+  clearOAuthCookie,
   createAuthHandler,
+  oauthCookie,
   oauthCookieName,
   parseAuthPath,
 } from "./routes";
@@ -424,7 +426,8 @@ describe("start", () => {
     const cookie = response.headers.get("set-cookie") ?? "";
 
     expect(cookie).toMatch(new RegExp(`^${oauthCookieName}=[A-Za-z0-9_-]{43}`));
-    expect(cookie).toMatch(/Path=\/api\/auth/);
+    // Scoped to Spotify's callback path, the only request that reads it.
+    expect(cookie).toMatch(/Path=\/account\/stats\/callback/);
     expect(cookie).toMatch(/Max-Age=600/);
     expect(cookie).toMatch(/HttpOnly/);
     expect(cookie).toMatch(/SameSite=Lax/);
@@ -568,7 +571,9 @@ describe("signin callback", () => {
     expect(response.headers.get("set-cookie")).toMatch(/Max-Age=2592000/);
     // The nonce is consumed with its state.
     expect(response.headers.get("set-cookie")).toMatch(/ss_oauth=;/);
-    expect(response.headers.get("set-cookie")).toMatch(/Path=\/api\/auth/);
+    expect(response.headers.get("set-cookie")).toMatch(
+      /ss_oauth=; Path=\/account\/stats\/callback/,
+    );
 
     const created = accounts();
 
@@ -1142,5 +1147,15 @@ describe("callback failures", () => {
     );
 
     expect(startPost.status).toBe(405);
+  });
+});
+
+describe("oauth nonce cookie", () => {
+  it("is scoped to each service's callback path, so the callback receives it", () => {
+    // Spotify's redirect URI is its pre-rebuild path outside /api/auth; a
+    // cookie fixed to /api/auth never reached it and every sign-in expired.
+    expect(oauthCookie("spotify", "n", true)).toContain("Path=/account/stats/callback");
+    expect(oauthCookie("lastfm", "n", true)).toContain("Path=/api/auth/lastfm/callback");
+    expect(clearOAuthCookie("spotify", true)).toContain("Path=/account/stats/callback");
   });
 });
