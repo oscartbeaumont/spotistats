@@ -12,7 +12,9 @@ import {
   decodeSyncMessage,
   SyncScheduler,
   type SyncMessage,
+  syncDelaySeconds,
   syncQueueBatchSize,
+  syncSpreadSeconds,
 } from "./scheduler";
 
 /**
@@ -152,6 +154,21 @@ describe("sync scheduler", () => {
 
     expect(sent).toHaveLength(1);
     expect(decodeSyncMessage(sent?.[0]?.body)).toEqual(expect.any(String));
+    // The cron staggers delivery so a run's syncs don't burst the limiter.
+    const identityId = decodeSyncMessage(sent?.[0]?.body) ?? "";
+    expect(sent?.[0]).toMatchObject({ delaySeconds: syncDelaySeconds(identityId) });
+  });
+
+  it("spreads delays stably across the window", () => {
+    const delays = Array.from({ length: 300 }, (_, i) => syncDelaySeconds(`identity-${i}`));
+
+    expect(syncDelaySeconds("identity-1")).toBe(syncDelaySeconds("identity-1"));
+    expect(Math.min(...delays)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...delays)).toBeLessThan(syncSpreadSeconds);
+    // Roughly even: no single minute of the window holds most of the syncs.
+    const perMinute = new Map<number, number>();
+    for (const delay of delays) perMinute.set(Math.floor(delay / 60), (perMinute.get(Math.floor(delay / 60)) ?? 0) + 1);
+    expect(Math.max(...perMinute.values())).toBeLessThan(80);
   });
 
   it("skips a connection whose history sync is off, paused or unhealthy", async () => {

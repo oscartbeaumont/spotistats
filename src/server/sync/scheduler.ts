@@ -44,9 +44,35 @@ export const duePerRun = 500;
 /** Cloudflare Queues accepts at most 100 messages per `sendBatch`. */
 export const syncQueueBatchSize = 100;
 
+/**
+ * How far the fan-out spreads one run's syncs, in seconds. Every connection on
+ * the same 15-minute interval comes due in the same cron run, and sending them
+ * all at once bursts past the upstream limiter (after the cutover, 199 of 315
+ * Spotify syncs were rate limited in one run). Ten minutes keeps each sync
+ * inside its own interval.
+ */
+export const syncSpreadSeconds = 600;
+
+/**
+ * A stable delay for one identity, so its syncs land at the same point in the
+ * window every run and connections stay evenly spread (FNV-1a of the id).
+ */
+export const syncDelaySeconds = (identityId: string): number => {
+  let hash = 0x811c9dc5;
+
+  for (let index = 0; index < identityId.length; index += 1) {
+    hash ^= identityId.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+
+  return hash % syncSpreadSeconds;
+};
+
 /** The shape of the queue binding the fan-out needs; the Worker passes the rest. */
 export interface SyncQueueBinding {
-  sendBatch(messages: { body: SyncMessage }[]): Promise<void>;
+  sendBatch(
+    messages: { body: SyncMessage; delaySeconds?: number }[],
+  ): Promise<void>;
 }
 
 /**
@@ -61,9 +87,14 @@ export const queueBinding = (queue: Queue<SyncMessage>): SyncQueueBinding => ({
 });
 
 export interface SyncQueueShape {
-  /** Enqueues every id, in batches the platform accepts; returns how many. */
+  /**
+   * Enqueues every id, in batches the platform accepts; returns how many.
+   * `spread` staggers delivery across the window (the cron's fan-out); a
+   * manual refresh leaves it off so it runs straight away.
+   */
   readonly enqueue: (
     identityIds: readonly string[],
+    options?: { readonly spread?: boolean },
   ) => Effect.Effect<number, UpstreamError>;
 }
 
@@ -84,6 +115,7 @@ export class SyncQueue extends Context.Service<SyncQueue, SyncQueueShape>()(
 const enqueueInBatches = (
   binding: SyncQueueBinding,
   identityIds: readonly string[],
+  spread: boolean,
 ): Effect.Effect<number, UpstreamError> =>
   Effect.gen(function* () {
     let accepted = 0;
@@ -95,7 +127,11 @@ const enqueueInBatches = (
     ) {
       const batch = identityIds
         .slice(offset, offset + syncQueueBatchSize)
-        .map((identityId) => ({ body: { identityId } }));
+        .map((identityId) =>
+          spread
+            ? { body: { identityId }, delaySeconds: syncDelaySeconds(identityId) }
+            : { body: { identityId } },
+        );
 
       if (batch.length === 0) continue;
 
@@ -114,7 +150,8 @@ export const SyncQueueLive = (
   binding: SyncQueueBinding,
 ): Layer.Layer<SyncQueue> =>
   Layer.succeed(SyncQueue, {
-    enqueue: (identityIds) => enqueueInBatches(binding, identityIds),
+    enqueue: (identityIds, options) =>
+      enqueueInBatches(binding, identityIds, options?.spread === true),
   });
 
 export interface SyncSchedulerShape {
@@ -169,7 +206,10 @@ const make = (
 
       if (due.length === 0) return 0;
 
-      return yield* queue.enqueue(due.map((identity) => identity.id));
+      return yield* queue.enqueue(
+        due.map((identity) => identity.id),
+        { spread: true },
+      );
     });
 
     return { enqueueDue } satisfies SyncSchedulerShape;
