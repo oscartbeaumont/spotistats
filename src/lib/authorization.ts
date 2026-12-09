@@ -32,25 +32,39 @@ export function authorizationNeedsReconnect(
 }
 
 /**
- * The OAuth error code Spotify puts in a token-endpoint body. The body is the
- * RFC 6749 error object, so the code is stable enough to branch on.
+ * The OAuth error code in a token-endpoint body. The body is the RFC 6749
+ * error object, so the code is stable enough to branch on; every provider
+ * follows the same shape even though the wording around it differs.
  */
-export function spotifyErrorCode(body: string): string | null {
+export function oauthErrorCode(body: string): string | null {
   return /"error"\s*:\s*"([^"]+)"/.exec(body)?.[1] ?? null;
 }
 
 /**
- * Spotify reporting the app's own credentials as invalid. That is a server
- * misconfiguration rather than a lapsed user authorization, so it must not
- * disable the account and demand a reconnect that cannot fix it.
+ * A provider rejecting the app's own credentials (`invalid_client`) or the
+ * client's authorization to use them (`unauthorized_client`). That is a server
+ * misconfiguration rather than a lapsed user grant, so it must not disable the
+ * account and demand a reconnect that cannot fix it.
  */
 export function isClientCredentialFailure(body: string): boolean {
-  return spotifyErrorCode(body) === "invalid_client";
+  const code = oauthErrorCode(body);
+
+  return code === "invalid_client" || code === "unauthorized_client";
+}
+
+/**
+ * A provider rejecting the user's grant itself (`invalid_grant`, or OpenID's
+ * `invalid_token`). Only these failures mean the person has to sign in again.
+ */
+export function isAuthorizationRejection(body: string): boolean {
+  const code = oauthErrorCode(body);
+
+  return code === "invalid_grant" || code === "invalid_token";
 }
 
 /** The account-page explanation for an authorization Spotify will not accept. */
 export function reauthMessage(body = ""): string {
-  switch (spotifyErrorCode(body)) {
+  switch (oauthErrorCode(body)) {
     case "invalid_grant":
       return "Spotify expired this account's saved authorization: refresh tokens last six months. Reconnect Spotify stats to resume syncing.";
     case "invalid_client":

@@ -179,7 +179,11 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
+          # Without an explicit mode the config is evaluated as "development",
+          # which would wire the flag override and the dev sign-in secret into
+          # a preview that talks to the production database.
           output="$(pnpm exec cf previews deploy \
+            --mode production \
             --preview-name "pr-$PR_NUMBER")"
           printf '%s\n' "$output"
           url="$(printf '%s' "$output" | jq -er '.preview_urls[0]')"

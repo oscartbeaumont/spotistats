@@ -1,376 +1,265 @@
 @import "@ui-sdk/core/layer.css";
 @import "tailwindcss";
+@import "./styles/tokens.css";
+@import "./styles/motion.css";
 @import "@ui-sdk/core/web.css" layer(components);
 
 
 :root {
   color-scheme: light;
 
-  --paper: #f0ede8;
-  --paper-raised: #f8f5ef;
-  --paper-sunk: #ddd7cd;
-  --ink: #0a0a0a;
-  --ink-muted: #5c5c5c;
-  --ink-soft: #333333;
-  --green: #1db954;
-  --warn: #fff7c2;
-  --warn-ink: #3b3200;
-  --danger: #991b1b;
-
-  /* ui-sdk's default look, in the app's palette. */
-  --ui-background: var(--paper);
-  --ui-foreground: var(--ink);
-  --ui-muted: #e4dfd6;
-  --ui-muted-foreground: var(--ink-muted);
-  --ui-border: var(--ink);
-  --ui-input: var(--ink);
-  --ui-primary: var(--ink);
-  --ui-primary-foreground: var(--paper);
-  --ui-destructive: var(--danger);
-  --ui-ring: var(--ink);
-  --ui-ring-border: var(--ink);
-  --ui-overlay: rgb(10 10 10 / 0.45);
-  --ui-shadow: 6px 6px 0 var(--ink);
-  --ui-radius: 0;
+  /* ui-sdk's default look, in the design system's tokens. */
+  --ui-background: var(--color-paper);
+  --ui-foreground: var(--color-ink);
+  --ui-muted: var(--color-prev);
+  --ui-muted-foreground: var(--color-mute);
+  --ui-border: var(--color-line);
+  --ui-input: var(--color-line);
+  --ui-primary: var(--color-cobalt);
+  --ui-primary-foreground: #ffffff;
+  --ui-destructive: var(--color-down);
+  --ui-ring: var(--color-cobalt);
+  --ui-ring-border: var(--color-cobalt);
+  --ui-overlay: rgb(18 18 18 / 0.45);
+  --ui-shadow: 0 18px 40px rgb(18 18 18 / 0.18);
+  --ui-radius: var(--radius-control);
   --ui-spacing: 0.25rem;
-  --ui-font-size: 0.8125rem;
-  --ui-line-height: 1.5;
-  --ui-font-sans: ui-monospace, "Courier New", Courier, monospace;
-  --ui-font-mono: ui-monospace, "Courier New", Courier, monospace;
+  --ui-font-size: var(--text-body);
+  --ui-line-height: 1.45;
+  --ui-font-sans: var(--font-sans);
+  --ui-font-mono: var(--font-mono);
 }
 
 @layer components {
-  .page {
-    flex: 1;
-    padding: 2rem;
-  }
-
-  @media (min-width: 768px) {
-    .page {
-      padding: 3rem;
-    }
-  }
-
-  .card {
-    border: 4px solid var(--ink);
-    background: var(--paper);
-    padding: 1.25rem;
-  }
-
-  .card-sm {
-    border: 3px solid var(--ink);
-    background: var(--paper);
-    padding: 1rem;
-  }
-
-  .card-muted {
-    background: var(--paper-raised);
-  }
-
-  .card-accent {
-    background: var(--green);
-    color: var(--ink);
-  }
-
-  .card-warn {
-    background: var(--warn);
-    color: var(--warn-ink);
-  }
-
-  .card-ink {
-    background: var(--ink);
-    color: var(--paper);
-  }
-
-  .card-danger {
-    border-color: var(--danger);
-  }
-
-  .shadow-hard {
-    box-shadow: 8px 8px 0 var(--ink);
-  }
-
-  .rule {
-    border-bottom: 4px solid var(--ink);
-  }
-
-  .eyebrow {
-    font-size: 0.65rem;
-    font-weight: 900;
-    line-height: 1.6;
-    letter-spacing: 0.2em;
-    text-transform: uppercase;
-    color: var(--ink-muted);
-  }
-
-  .meta {
-    font-size: 0.65rem;
-    font-weight: 700;
-    line-height: 1.6;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--ink-muted);
-  }
-
-  .prose {
-    font-size: 0.875rem;
-    line-height: 1.75;
-    color: var(--ink-soft);
-  }
-
-  .btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    height: auto;
-    min-height: 2.5rem;
-    padding: 0.5rem 0.9rem;
-    border: 3px solid var(--ink);
-    border-radius: 0;
-    background: transparent;
-    color: var(--ink);
-    font: inherit;
-    font-size: 0.7rem;
-    font-weight: 900;
-    line-height: 1.2;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    text-decoration: none;
+  /* A tile reserves its value's finished width with a generated pseudo-element:
+     it lays out like text but never becomes a second copy in the DOM, which
+     would show up in find-in-page and in tests that read the page's text. */
+  [data-value-target]::before {
+    content: attr(data-value-target);
+    grid-area: 1 / 1;
+    visibility: hidden;
     white-space: nowrap;
-    cursor: pointer;
-    transition:
-      background-color 120ms ease,
-      color 120ms ease,
-      opacity 120ms ease;
-  }
-
-  .btn:hover:not([data-disabled]):not(:disabled) {
-    background: var(--ink);
-    color: var(--paper);
-  }
-
-  .btn[data-disabled],
-  .btn:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-  }
-
-  .btn-solid {
-    background: var(--ink);
-    color: var(--paper);
-  }
-
-  .btn-solid:hover:not([data-disabled]):not(:disabled) {
-    background: var(--green);
-    color: var(--ink);
-  }
-
-  .btn-primary {
-    background: var(--green);
-    color: var(--ink);
-  }
-
-  .btn-primary:hover:not([data-disabled]):not(:disabled) {
-    background: var(--ink);
-    color: var(--green);
-  }
-
-  .btn-ghost {
-    border-color: transparent;
-    padding-inline: 0.5rem;
-  }
-
-  .btn-danger {
-    border-color: var(--danger);
-    color: var(--danger);
-  }
-
-  .btn-danger:hover:not([data-disabled]):not(:disabled) {
-    background: var(--danger);
-    color: var(--paper);
-  }
-
-  .btn-sm {
-    min-height: 2rem;
-    padding: 0.3rem 0.6rem;
-    font-size: 0.6rem;
-  }
-
-  .btn-icon {
-    width: 2.5rem;
-    min-width: 2.5rem;
-    padding: 0;
-  }
-
-  .nav-link {
-    display: inline-flex;
-    align-items: center;
-    flex-shrink: 0;
-    white-space: nowrap;
-    border: 3px solid var(--ink);
-    padding: 0.4rem 0.9rem;
-    color: inherit;
-    font-size: 0.7rem;
-    font-weight: 900;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    text-decoration: none;
-    transition:
-      background-color 120ms ease,
-      color 120ms ease;
-  }
-
-  .nav-link:hover,
-  .nav-link[aria-current="page"],
-  .btn[aria-current="page"] {
-    background: var(--ink);
-    color: var(--paper);
-  }
-
-  .row-link {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-    border-bottom: 3px solid var(--ink);
-    padding-block: 0.75rem;
-    color: inherit;
-    text-decoration: none;
-    transition:
-      background-color 120ms ease,
-      color 120ms ease;
-  }
-
-  .row-link:last-child {
-    border-bottom: 0;
-  }
-
-  .row-link:hover {
-    background: var(--ink);
-    color: var(--paper);
-  }
-
-  .row-link:hover :is(.meta, .prose, .eyebrow) {
-    color: var(--paper);
-  }
-
-  .alert {
-    display: grid;
-    gap: 0.5rem;
-    border: 4px solid var(--ink);
-    padding: 1rem;
-    font-size: 0.8125rem;
-    line-height: 1.75;
-  }
-
-  .alert-title {
-    font-size: 0.7rem;
-    font-weight: 900;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-  }
-
-  .alert-info {
-    background: var(--paper-raised);
-  }
-
-  .alert-warn {
-    background: var(--warn);
-    color: var(--warn-ink);
-    border-color: var(--warn-ink);
-  }
-
-  .alert-danger {
-    border-color: var(--danger);
-    color: var(--danger);
-  }
-
-  .alert-success {
-    background: var(--green);
-    color: var(--ink);
   }
 
   [data-slot="input"],
   [data-slot="textarea"],
   [data-slot="select-trigger"] {
-    border-width: 3px;
-    border-color: var(--ink);
-    font-weight: 700;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-weight: 400;
   }
 
+  /* `min-height` rather than `height`: at 200% text the line box is taller
+     than 44px, and a fixed height would clip the value. */
   [data-slot="input"] {
-    height: 2.75rem;
+    min-height: 44px;
+    padding-block: 0;
+    padding-inline: 14px;
+    font-size: var(--text-body);
+  }
+
+  [data-slot="textarea"] {
+    padding: 12px 14px;
+    font-size: var(--text-body);
+  }
+
+  :is([data-slot="input"], [data-slot="textarea"])::placeholder {
+    color: var(--color-mute);
   }
 
   [data-slot="select-trigger"] {
-    height: 2.75rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    font-size: 0.7rem;
-    font-weight: 900;
+    min-height: 44px;
+    padding-inline: 14px;
+    font-size: var(--text-body);
   }
 
   [data-slot="segmented-control"] {
-    border: 3px solid var(--ink);
-    background: transparent;
-    padding: 0;
+    position: relative;
+    display: inline-flex;
+    max-width: 100%;
+    isolation: isolate;
+    gap: 2px;
+    overflow-x: auto;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+    padding: 3px;
+    scrollbar-width: none;
+  }
+
+  [data-slot="segmented-control"]::-webkit-scrollbar {
+    display: none;
   }
 
   [data-slot="segmented-control-item"] {
-    height: 2rem;
-    padding-inline: 0.7rem;
-    font-size: 0.6rem;
-    font-weight: 900;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-  }
-
-  [data-slot="segmented-control-indicator"] {
+    min-height: 32px;
+    padding-block: 4px;
+    padding-inline: 14px;
     border: 0;
-    background: var(--ink);
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--color-mute);
+    font: inherit;
+    font-size: var(--text-body);
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color var(--dur-hover) var(--ease-out);
   }
 
-  [data-slot="segmented-control-item"][data-checked] {
-    color: var(--paper);
+  [data-slot="segmented-control-item"]:hover {
+    color: var(--color-ink);
+  }
+
+  /* The pill is placed by the control (top, left, width and height are plain
+     properties), so the movement between items is a transform played by the
+     control itself (motion.ts -> flipFrom). Nothing here animates layout. The
+     origin is the left edge because the flip translates the old left edge onto
+     the new one. */
+  [data-slot="segmented-control-indicator"] {
+    position: absolute;
+    z-index: -1;
+    top: var(--segmented-control-indicator-top);
+    left: var(--segmented-control-indicator-left);
+    width: var(--segmented-control-indicator-width);
+    height: var(--segmented-control-indicator-height);
+    border: 0;
+    /* Nests inside the container's 3px padding instead of matching its curve. */
+    border-radius: calc(var(--radius-control) - 3px);
+    background: var(--color-ink);
+    transform-origin: left center;
+  }
+
+  [data-slot="segmented-control-indicator"]:not([data-visible]) {
+    opacity: 0;
+  }
+
+  [data-slot="segmented-control-item"][data-checked],
+  [data-slot="segmented-control-item"][data-checked]:hover {
+    color: #ffffff;
+  }
+
+  [data-slot="segmented-control-item"][data-disabled] {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  /* A phone item is a 40px target, so it stays reachable; the control keeps
+     its own horizontal scroll. The fade below only appears once the row is
+     actually wider than the control. */
+  [data-slot="segmented-control"][data-overflow] {
+    -webkit-mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      #000 14px,
+      #000 calc(100% - 14px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      #000 14px,
+      #000 calc(100% - 14px),
+      transparent 100%
+    );
+  }
+
+  @media (width < 48rem) {
+    [data-slot="segmented-control-item"] {
+      min-height: 40px;
+      padding-inline: 12px;
+      font-size: var(--text-small);
+    }
   }
 
   [data-slot="switch"] {
-    width: 3.25rem;
-    height: 1.75rem;
-    padding: 3px;
-    border: 3px solid var(--ink);
-    border-radius: 0;
-    background: var(--paper);
+    position: relative;
+    display: inline-block;
+    flex-shrink: 0;
+    width: 44px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--color-prev);
+    cursor: pointer;
+    transition: background-color var(--dur-hover) var(--ease-out);
   }
 
   [data-slot="switch"][data-checked] {
-    border-color: var(--ink);
-    background: var(--ink);
+    background: var(--color-cobalt);
+  }
+
+  /* A disabled switch reads off rather than "on but faded": the track keeps
+     the previous-period colour and the thumb steps back to a hairline. */
+  [data-slot="switch"][data-disabled] {
+    cursor: not-allowed;
+    background: var(--color-prev);
+  }
+
+  [data-slot="switch"][data-disabled] [data-slot="switch-thumb"] {
+    background: var(--color-line);
   }
 
   [data-slot="switch-thumb"] {
-    width: 1rem;
-    height: 1rem;
-    border-radius: 0;
-    background: var(--ink);
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    border-radius: 50%;
+    background: var(--color-surface);
+    box-shadow: 0 1px 2px rgb(18 18 18 / 0.25);
+    transition: transform var(--dur-hover) var(--ease-out);
   }
 
   [data-slot="switch-thumb"][data-checked] {
-    background: var(--green);
+    margin-inline-start: 0;
+    transform: translateX(18px);
   }
 
   [data-slot="checkbox"] {
-    width: 1.5rem;
-    height: 1.5rem;
-    border-width: 3px;
-    border-color: var(--ink);
+    width: 20px;
+    height: 20px;
+    border: 1px solid var(--color-line);
+    border-radius: 5px;
+    background: var(--color-surface);
   }
 
   [data-slot="checkbox"][data-checked],
   [data-slot="checkbox"][data-indeterminate] {
-    background: var(--green);
-    border-color: var(--ink);
-    color: var(--ink);
+    border-color: var(--color-cobalt);
+    background: var(--color-cobalt);
+    color: #ffffff;
+  }
+
+  [data-slot="radio"] {
+    border: 1px solid var(--color-line);
+  }
+
+  [data-slot="radio"][data-checked] {
+    border-color: var(--color-cobalt);
+  }
+
+  [data-slot="label"],
+  [data-slot="field-label"] {
+    font-size: var(--text-small);
+    font-weight: 500;
+    color: var(--color-ink);
+  }
+
+  [data-slot="field-description"] {
+    font-size: var(--text-small);
+    color: var(--color-mute);
+  }
+
+  [data-slot="field-error"] {
+    font-size: var(--text-small);
+    color: var(--color-down);
   }
 
   [data-slot="progress"] {
@@ -378,70 +267,109 @@
   }
 
   [data-slot="progress-track"] {
-    height: 0.75rem;
-    border: 2px solid currentColor;
-    border-radius: 0;
-    background: transparent;
+    height: 8px;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--color-prev);
     overflow: hidden;
   }
 
+  /* The SDK writes the fill as a width; the animation to the next value is a
+     scaleX from the old fraction (motion.ts -> scaleXFrom), so a progress bar
+     never triggers layout while it moves. */
   [data-slot="progress-indicator"] {
-    background: var(--ink);
+    border-radius: var(--radius-pill);
+    background: var(--color-ink);
+    transform-origin: left center;
+    transition: none;
   }
 
-  .progress-error [data-slot="progress-indicator"] {
-    background: var(--danger);
+  @keyframes progress-sweep {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(340%);
+    }
+  }
+
+  [data-slot="progress"][data-indeterminate] [data-slot="progress-indicator"] {
+    width: 30%;
+    animation: progress-sweep 1.4s var(--ease-in-out) infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-slot="progress"][data-indeterminate] [data-slot="progress-indicator"] {
+      width: 30%;
+      animation: none;
+      transform: none;
+    }
   }
 
   [data-slot="alert-dialog-content"],
   [data-slot="dialog-content"] {
     width: min(32rem, calc(100vw - 2rem));
     max-width: none;
-    border: 4px solid var(--ink);
-    border-radius: 0;
-    background: var(--paper);
-    color: var(--ink);
-    padding: 1.5rem;
-    box-shadow: 8px 8px 0 var(--ink);
+    border: 0;
+    border-radius: var(--radius-tile);
+    background: var(--color-surface);
+    color: var(--color-ink);
+    padding: var(--space-pad);
+    box-shadow: 0 24px 60px rgb(18 18 18 / 0.22);
+  }
+
+  [data-slot="drawer-content"] {
+    border: 0;
+    border-radius: var(--radius-tile) var(--radius-tile) 0 0;
+    background: var(--color-surface);
+    color: var(--color-ink);
+    padding: var(--space-pad);
+    box-shadow: 0 -18px 50px rgb(18 18 18 / 0.18);
+  }
+
+  [data-slot="drawer-grip"],
+  [data-slot="grip"] {
+    width: 36px;
+    height: 4px;
+    margin: 0 auto 16px;
+    border-radius: var(--radius-pill);
+    background: var(--color-line);
   }
 
   :is([data-slot="alert-dialog-close"], [data-slot="dialog-close"]) {
-    height: auto;
-    min-height: 2.5rem;
-    padding: 0.5rem 0.9rem;
-    border: 3px solid var(--ink);
-    border-radius: 0;
-    background: transparent;
-    color: var(--ink);
-    font-size: 0.7rem;
-    font-weight: 900;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
+    height: 40px;
+    padding-inline: 16px;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    font-weight: 600;
   }
 
   :is([data-slot="alert-dialog-close"], [data-slot="dialog-close"]):hover {
-    background: var(--ink);
-    color: var(--paper);
+    background: var(--color-prev);
   }
 
   :is([data-slot="alert-dialog-close"], [data-slot="dialog-close"])[data-variant="solid"] {
-    background: var(--ink);
-    color: var(--paper);
+    border-color: var(--color-cobalt);
+    background: var(--color-cobalt);
+    color: #ffffff;
   }
 
   [data-slot="alert-dialog-title"],
   [data-slot="dialog-title"] {
     font-size: 1.5rem;
-    font-weight: 900;
-    line-height: 1.05;
+    font-weight: 700;
+    line-height: 1.15;
     letter-spacing: -0.02em;
-    text-transform: uppercase;
   }
 
   [data-slot="alert-dialog-description"],
   [data-slot="dialog-description"] {
-    color: var(--ink-soft);
-    font-size: 0.8125rem;
+    color: var(--color-mute);
+    font-size: var(--text-body);
   }
 
   [data-slot="alert-dialog-backdrop"],
@@ -449,49 +377,110 @@
     background: var(--ui-overlay);
   }
 
-  [data-slot="dialog-content"].story-dialog {
-    inset: 0;
-    width: 100vw;
-    height: 100dvh;
-    max-height: none;
-    margin: 0;
-    padding: 0;
-    overflow: hidden;
-    border: 0;
-    border-radius: 0;
-    background: var(--ink);
-    box-shadow: none;
-    align-items: center;
-    justify-content: center;
+  [data-slot="toast-region"] {
+    margin: 16px;
+    margin-bottom: calc(60px + var(--safe-bottom) + 12px);
+    /* Landscape notches sit on the inline edges; keep the toast clear. */
+    margin-left: max(16px, var(--safe-left));
+    margin-right: max(16px, var(--safe-right));
   }
 
-  [data-slot="dialog-backdrop"].story-backdrop {
-    background: var(--ink);
+  /* The mini player sits above the tab bar, so a toast clears both. The
+     overview batch puts the marker on the strip when it is mounted. */
+  @media (width < 48rem) {
+    body:has([data-mini-player]) [data-slot="toast-region"] {
+      margin-bottom: calc(60px + var(--safe-bottom) + 12px + 64px);
+    }
   }
-}
 
-:root {
-  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-  --week-transition-duration: 240ms;
+  [data-slot="toast"] {
+    border: 1px solid var(--color-line);
+    border-radius: 14px;
+    background: var(--color-surface);
+    box-shadow: 0 18px 40px rgb(18 18 18 / 0.18);
+    font-family: var(--font-sans);
+    font-size: var(--text-small);
+    color: var(--color-ink);
+    transition:
+      opacity var(--dur-enter) var(--ease-out),
+      transform var(--dur-enter) var(--ease-out);
+  }
+
+  [data-slot="toast"][data-starting-style],
+  [data-slot="toast"][data-ending-style] {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  [data-slot="toast"][data-type="error"] {
+    border-color: color-mix(in srgb, var(--color-down) 40%, var(--color-surface));
+  }
+
+  /* Desktop toasts arrive under the 72px top bar, aligned with the page's
+     right margin, and slide down rather than up. */
+  @media (width >= 48rem) {
+    /* The side qualifier matches ui-sdk's own rule's specificity, so this
+       one wins on order rather than losing inset-inline-end: 0. */
+    [data-slot="toast-region"][data-side="bottom"] {
+      top: calc(72px + var(--safe-top) + 12px);
+      bottom: auto;
+      right: var(--space-page);
+      margin: 0;
+    }
+
+    [data-slot="toast"][data-starting-style],
+    [data-slot="toast"][data-ending-style] {
+      transform: translateY(-8px);
+    }
+  }
+
 }
 
 html,
 body {
   min-height: 100%;
-  background: #f0ede8;
-  color: #0a0a0a;
+  background: var(--color-paper);
+  color: var(--color-ink);
 }
 
+/* The document is the scroll container, as it is on any other site:
+   position: sticky works against the viewport and the browser's own
+   scrolling, scroll restoration and find-in-page keep working. The gutter is
+   reserved so a short page and a long one share the same content width. */
 html {
-  overflow: hidden;
+  overflow-y: scroll;
+  overflow-x: clip;
+  scrollbar-gutter: stable;
+}
+
+/* Only the app shell has chrome that can cover a focused control. Keep an
+   anchor, or a control focused by Tab, clear of the sticky top bar and the
+   fixed phone tab bar (WCAG 2.4.11). Public pages and the landing have no
+   sticky chrome, so their anchor jumps stay in place. */
+html:has(.app-chrome-mobile) {
+  scroll-padding-top: calc(3.5rem + var(--safe-top));
+  scroll-padding-bottom: calc(60px + var(--safe-bottom) + 8px);
+}
+
+@media (width >= 48rem) {
+  html:has(.app-chrome-desktop) {
+    scroll-padding-top: calc(72px + var(--safe-top));
+    scroll-padding-bottom: 1rem;
+  }
 }
 
 body {
   margin: 0;
   padding: 0;
-  font-family: ui-monospace, "Courier New", Courier, monospace;
-  height: 100vh;
-  overflow-y: scroll;
+  font-family: var(--font-sans);
+  min-height: 100dvh;
+  overflow-x: clip;
+  /* iOS must not inflate text on its own beyond the reader's setting. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* Match the fallback's x-height to Schibsted Grotesk while it loads, so the
+     swap does not reflow the page (CLS). */
+  font-size-adjust: from-font;
   /* The root clips horizontal overflow, so a word wider than the column must
      break rather than lose letters. `break-word` only breaks a word that
      cannot fit on a line, and leaves intrinsic sizing alone; `anywhere`
@@ -500,98 +489,92 @@ body {
   overflow-wrap: break-word;
 }
 
-/* Display headings grow with the viewport up to the size they take on desktop.
-   A fixed rem size doubles with 200% text and becomes wider than a 320px
-   column, so the viewport term lets words like "PRIVACY" and "SECURITY" stay
-   whole while the ceiling keeps the desktop sizes as they were. */
-@utility text-display {
-  font-size: clamp(1.5rem, 9vw, 3rem);
+/* The KPI grid: two columns on a phone and a tablet, four from the desktop
+   breakpoint (DESIGN.md -> Grid).
+   The minimum is half the row, so auto-fit can never fit a third column; it
+   is also at least 9rem and capped by the container, so it grows with the
+   reader's text size. At 200% text two 9rem tiles no longer fit a phone and
+   the grid drops to one column instead of squeezing a value into ~108px. */
+.tile-grid {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(9rem, calc((100% - var(--space-gap)) / 2))), 1fr)
+  );
+  gap: var(--space-gap);
 }
 
-@utility text-display-sm {
-  font-size: clamp(1.25rem, 9vw, 2.25rem);
+@media (width >= 75rem) {
+  .tile-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
-@utility text-display-lg {
-  font-size: clamp(1.5rem, 15vw, 4.5rem);
-}
-
-/* A heading column that shares a row with artwork keeps a readable minimum.
-   The floor is in rem, so at 200% text it outgrows the row and the flex
-   container wraps the artwork above the heading instead of squeezing the
-   heading into a one-letter column. Never wider than the container. */
-@utility text-column {
-  min-width: min(10rem, 100%);
-}
-
-/* The header nav's horizontal scroller keeps scrolling on narrow desktop
-   widths, but the global scrollbar styling would otherwise draw a 14px bar
-   inside it. */
-.no-scrollbar {
+/* Unlayered, so it beats the global scrollbar rules below: a segmented control
+   scrolls sideways without drawing a bar inside its pill. */
+[data-slot="segmented-control"] {
   scrollbar-width: none;
 }
 
-.no-scrollbar::-webkit-scrollbar {
+[data-slot="segmented-control"]::-webkit-scrollbar {
   display: none;
-}
-
-.app-main {
-  padding-top: 6.5rem;
 }
 
 /* The dashboard pages run long, so the scrollbar gets a themed track and thumb
    instead of the browser default on the warm background. */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #0a0a0a #ddd7cd;
+  scrollbar-color: var(--color-mute) transparent;
 }
 
 ::-webkit-scrollbar {
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #ddd7cd;
-  border-left: 2px solid #0a0a0a;
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #0a0a0a;
-  border: 3px solid #ddd7cd;
+  background: var(--color-line);
+  border: 3px solid var(--color-paper);
+  border-radius: var(--radius-pill);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #1db954;
+  background: var(--color-mute);
 }
 
 ::-webkit-scrollbar-corner {
-  background: #ddd7cd;
+  background: transparent;
 }
 
-/* The header sits in flow below `sm`, so it does not cover the page. */
-@media (max-width: 639px) {
-  .app-main {
-    padding-top: 0;
-  }
+/* Headings are short enough to balance; body copy only needs orphan
+   control. Neither is applied to `*`, which would cost layout on every box. */
+h1,
+h2,
+h3 {
+  text-wrap: balance;
 }
 
-/* At 200% text on a 320px phone, rem-based page padding would eat most of the
-   screen. Keep the side gutter in pixels so the content column stays usable
-   instead of stacking one letter per line. */
-@media (max-width: 360px) {
-  .app-main {
-    padding-left: 16px;
-    padding-right: 16px;
-  }
+p,
+li,
+figcaption,
+blockquote,
+dd {
+  text-wrap: pretty;
+}
 
-  /* With 200% text there is no room for the artwork beside the text. Stack
-     them so the track and profile names keep a readable column. */
-  .now-playing-card,
-  .profile-header-row {
-    flex-direction: column;
-    align-items: flex-start;
-  }
+/* A tap on a control is a tap, not a double-tap zoom gesture. Pinch zoom
+   stays available because `manipulation` only removes the double-tap. */
+button,
+a,
+label,
+summary,
+[role="button"],
+[role="tab"] {
+  touch-action: manipulation;
 }
 
 button,
@@ -599,155 +582,60 @@ a {
   cursor: pointer;
 }
 
+/* The first tab stop on every shell: off-screen until focused, then a real
+   control above the chrome. */
+.skip-link {
+  position: fixed;
+  inset-block-start: calc(0.5rem + var(--safe-top));
+  inset-inline-start: calc(0.5rem + var(--safe-left));
+  z-index: 60;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: var(--text-small);
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: 0 18px 40px rgb(18 18 18 / 0.18);
+  transform: translateY(calc(-100% - 1rem));
+  transition: transform var(--dur-hover) var(--ease-out);
+}
+
+.skip-link:focus-visible {
+  transform: none;
+}
+
+/* The skip target is a container, not a control, so it must not draw the
+   focus ring once focus lands there. */
+#main-content:focus {
+  outline: none;
+}
+
+/* WCAG 2.5.5: a fingertip needs 44px even where the drawn icon is smaller. */
+@media (pointer: coarse) {
+  .touch-target {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* DESIGN.md → focus: 2px cobalt ring with a 2px offset, never removed. */
 :focus-visible {
-  outline: 3px solid #0a0a0a;
+  outline: 2px solid var(--color-cobalt);
   outline-offset: 2px;
 }
 
-/* Listening-insights motion. The global reduced-motion rule below disables it. */
-@keyframes insight-rise {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+/* The story viewer (T35). One card, 390px wide and 9:16 on desktop,
+   full-bleed on a phone, centred on ink. `container-type: size` lets the
+   slides size their type against the card rather than the viewport, so the
+   same numbers hold at 390 and at 1440. */
+/* The story owns the viewport; the site's always-on scrollbar would
+   otherwise draw a paper strip beside the card on a phone. */
+html:has(.story-root) {
+  overflow: hidden;
 }
 
-@keyframes insight-grow {
-  from {
-    transform: scaleY(0);
-  }
-  to {
-    transform: scaleY(1);
-  }
-}
-
-@keyframes insight-stretch {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
-}
-
-@keyframes insight-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes content-fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-.content-fade-in {
-  animation: content-fade-in 0.3s ease-out both;
-}
-
-/* Only the week's content moves; the app header stays spatially stable. */
-.weekly-week {
-  view-transition-name: weekly-week;
-}
-
-::view-transition-group(root) {
-  animation: none;
-}
-
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-}
-
-::view-transition-group(weekly-week) {
-  animation-duration: var(--week-transition-duration);
-  animation-timing-function: var(--ease-in-out);
-}
-
-::view-transition-old(weekly-week),
-::view-transition-new(weekly-week) {
-  animation-duration: var(--week-transition-duration);
-  animation-timing-function: var(--ease-in-out);
-  animation-fill-mode: both;
-  mix-blend-mode: normal;
-}
-
-@keyframes week-forward-out {
-  to {
-    opacity: 0;
-    transform: translateX(-24px);
-  }
-}
-
-@keyframes week-forward-in {
-  from {
-    opacity: 0;
-    transform: translateX(32px);
-  }
-}
-
-@keyframes week-backward-out {
-  to {
-    opacity: 0;
-    transform: translateX(24px);
-  }
-}
-
-@keyframes week-backward-in {
-  from {
-    opacity: 0;
-    transform: translateX(-32px);
-  }
-}
-
-html:active-view-transition-type(week-forward)::view-transition-old(weekly-week) {
-  animation-name: week-forward-out;
-}
-
-html:active-view-transition-type(week-forward)::view-transition-new(weekly-week) {
-  animation-name: week-forward-in;
-}
-
-html:active-view-transition-type(week-backward)::view-transition-old(weekly-week) {
-  animation-name: week-backward-out;
-}
-
-html:active-view-transition-type(week-backward)::view-transition-new(weekly-week) {
-  animation-name: week-backward-in;
-}
-
-.insight-rise {
-  animation: insight-rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-.insight-bar {
-  animation: insight-grow 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-.insight-stretch {
-  animation: insight-stretch 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-.insight-vinyl {
-  background-image: repeating-radial-gradient(
-    circle at center,
-    #0a0a0a 0 3px,
-    #1c1c1c 3px 6px
-  );
-  animation: insight-spin 9s linear infinite;
-}
-
-/* The story phone frame. Full-bleed on small screens, then a centred 9:16
-   phone with a visible border and hard shadow on wider screens. It is also the
-   size query container the cards size their type and art against. */
 .story-frame {
   container-type: size;
   container-name: story;
@@ -755,79 +643,119 @@ html:active-view-transition-type(week-backward)::view-transition-new(weekly-week
   height: 100dvh;
 }
 
-@media (min-width: 640px) {
+@media (width >= 48rem) {
   .story-frame {
-    width: min(440px, calc((100dvh - 3rem) * 9 / 16));
-    height: min(calc(100dvh - 3rem), 860px);
-    border: 4px solid #0a0a0a;
-    /* A paper hard shadow stays visible against the black backdrop. */
-    box-shadow: 16px 16px 0 #f0ede8;
-  }
-
-  /* The hours card is ink-on-ink against the black backdrop, so its border
-     swaps to paper to stay visible. */
-  .story-frame--ink {
-    border-color: #f0ede8;
+    width: 390px;
+    height: min(693px, calc(100dvh - 128px));
+    border-radius: var(--radius-tile);
   }
 }
 
-.story-hero {
-  font-size: 15cqw;
-  font-weight: 900;
-  line-height: 0.9;
-  letter-spacing: -0.03em;
-  text-transform: uppercase;
+.story-progress {
+  display: flex;
+  gap: 4px;
+  /* The reference leaves 24px between the segments and the slide's label. */
+  margin-bottom: 24px;
 }
 
-.story-hero-name {
-  font-size: 16cqw;
-  font-weight: 900;
-  line-height: 1.02;
-  letter-spacing: -0.03em;
-  text-transform: uppercase;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+.story-progress-track {
+  position: relative;
+  flex: 1;
+  height: 3px;
   overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, currentColor 26%, transparent);
 }
 
-/* The song title shares the cover art as its hero, so it runs a little
-   smaller than the artist name. */
-.story-hero-name--song {
-  font-size: 12cqw;
+.story-progress-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  border-radius: var(--radius-pill);
+  background: currentColor;
 }
 
-.story-nav-button {
-  appearance: none;
-  background: transparent;
-  border: 0;
-  padding: 0;
-  margin: 0;
-  cursor: pointer;
+/* Labels are mono and quiet; the number is the slide's voice. */
+.story-label {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.72;
 }
 
-/* Stories flow motion. The reduced-motion rules at the end of this file give
-   the story its own reduced behaviour instead of the global kill-switch. */
+.story-value {
+  font-size: 24cqw;
+  font-weight: 700;
+  line-height: 0.92;
+  letter-spacing: -0.045em;
+}
+
+.story-unit {
+  font-size: 9cqw;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.story-unit--quiet {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: 0;
+}
+
+.story-name {
+  font-size: 11.5cqw;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+
+.story-name--song {
+  font-size: 9.5cqw;
+}
+
+.story-wordmark {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  letter-spacing: 0.02em;
+  opacity: 0.5;
+}
+
+/* The hairline between a slide's rows, in whatever the card's ink is. */
+.story-rule {
+  border-top: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+}
+
+.story-bar {
+  transform-origin: bottom;
+  animation: story-bar 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* The cards slide in from the direction of travel; reduced motion swaps both
+   entrances for the short fade DESIGN.md allows. */
 @keyframes story-card-in {
   from {
     opacity: 0;
-    transform: translateX(16px);
+    transform: translateX(20px);
   }
   to {
     opacity: 1;
-    transform: translateX(0);
+    transform: none;
   }
 }
 
 @keyframes story-card-in-back {
   from {
     opacity: 0;
-    transform: translateX(-16px);
+    transform: translateX(-20px);
   }
   to {
     opacity: 1;
-    transform: translateX(0);
+    transform: none;
   }
 }
 
@@ -838,7 +766,7 @@ html:active-view-transition-type(week-backward)::view-transition-new(weekly-week
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
@@ -851,26 +779,6 @@ html:active-view-transition-type(week-backward)::view-transition-new(weekly-week
   }
 }
 
-@keyframes story-progress {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
-}
-
-@keyframes story-progress-width {
-  from {
-    width: 0;
-    transform: none;
-  }
-  to {
-    width: 100%;
-    transform: none;
-  }
-}
-
 @keyframes story-fade {
   from {
     opacity: 0;
@@ -880,92 +788,23 @@ html:active-view-transition-type(week-backward)::view-transition-new(weekly-week
   }
 }
 
-/* The static card graphics settle in once, with the same curve as the cards. */
-@keyframes story-graphic-in {
-  from {
-    opacity: 0;
-    transform: scale(0.94) translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
 .story-card-enter {
-  animation: story-card-in 220ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation: story-card-in 240ms cubic-bezier(0.23, 1, 0.32, 1) both;
 }
 
 .story-card-enter--back {
-  animation: story-card-in-back 220ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation: story-card-in-back 240ms cubic-bezier(0.23, 1, 0.32, 1) both;
 }
 
 .story-reveal {
   animation: story-reveal 320ms ease-out both;
 }
 
-.story-graphic {
-  animation: story-graphic-in 360ms cubic-bezier(0.23, 1, 0.32, 1) both;
-}
-
-.story-bar {
-  transform-origin: bottom;
-  animation: story-bar 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-.story-progress {
-  display: flex;
-  gap: 4px;
-}
-
-.story-progress-segment {
-  position: relative;
-  flex: 1;
-  height: 3px;
-  overflow: hidden;
-}
-
-.story-progress-track {
-  position: absolute;
-  inset: 0;
-  background: currentColor;
-  opacity: 0.25;
-}
-
-.story-progress-fill {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 100%;
-  transform-origin: left center;
-  background: currentColor;
-  transform: scaleX(0);
-}
-
-.story-progress-fill--done {
-  transform: scaleX(1);
-}
-
-.story-progress-fill--active {
-  animation: story-progress 6s linear forwards;
-}
-
-.story-paused .story-progress-fill--active {
-  animation-play-state: paused !important;
-}
-
 /* The top-song list's tail collapses on short frames so the cover and title
-   always fit on a 360×640 viewport. */
+   always fit on a 390x693 card. */
 @container story (max-height: 700px) {
   .story-rank--hide-short {
     display: none;
-  }
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .story-nav-button:hover {
-    background: rgba(10, 10, 10, 0.04);
   }
 }
 
@@ -990,10 +829,14 @@ html:active-view-transition-type(week-backward)::view-transition-new(weekly-week
 @media (prefers-reduced-motion: reduce) {
   .story-card-enter,
   .story-card-enter--back {
-    animation: story-fade 150ms ease-out both !important;
+    animation: story-fade 100ms ease-out both !important;
   }
 
-  .story-progress-fill--active {
-    animation: story-progress-width 6s linear forwards !important;
+  /* The global switch above shortens every animation to a jump. These two are
+     the reduced-motion fades DESIGN.md allows, so they keep their 100ms. */
+  .enter,
+  .fade-in {
+    animation: fade 100ms linear both !important;
+    animation-delay: 0ms !important;
   }
 }

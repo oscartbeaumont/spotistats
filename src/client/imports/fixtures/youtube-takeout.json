@@ -1,0 +1,28 @@
+[
+  {
+    "header": "YouTube Music",
+    "title": "Watched Around the World",
+    "titleUrl": "https://music.youtube.com/watch?v=dQw4w9WgXcQ",
+    "subtitles": [{ "name": "Daft Punk - Topic", "url": "https://www.youtube.com/channel/UC1" }],
+    "time": "2023-05-01T12:00:00.000Z"
+  },
+  {
+    "header": "YouTube",
+    "title": "Watched A Normal Video",
+    "titleUrl": "https://www.youtube.com/watch?v=abc",
+    "subtitles": [{ "name": "Some Channel", "url": "https://www.youtube.com/channel/UC2" }],
+    "time": "2023-05-01T12:10:00.000Z"
+  },
+  {
+    "header": "YouTube Music",
+    "title": "Watched No Artist",
+    "titleUrl": "https://music.youtube.com/watch?v=none",
+    "time": "2023-05-01T12:20:00.000Z"
+  },
+  {
+    "header": "YouTube Music",
+    "title": "Watched a video that has been removed",
+    "subtitles": [{ "name": "Gone - Topic" }],
+    "time": "2023-05-01T12:30:00.000Z"
+  }
+]

@@ -1,0 +1,193 @@
+import type { Capabilities, PublicSummaryPeriod, SessionIdentity } from "~/api";
+import type { UsernameReason } from "./usernames";
+
+/**
+ * The wording and small decisions Settings makes (T33).
+ *
+ * Kept out of the components so the same sentence cannot drift between the
+ * badge, the dialog and the screen reader's label, and so the copy a tester
+ * reads is unit tested rather than eyeballed.
+ */
+
+const numberFormat = new Intl.NumberFormat("en");
+
+export const formatCount = (value: number): string => numberFormat.format(value);
+
+/** "83.9h" for a duration in milliseconds, matching the tiles. */
+export function formatListeningHours(ms: number): string {
+  const hours = ms / 3_600_000;
+
+  return `${hours.toFixed(1)}h`;
+}
+
+const addedFormat = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+
+const shortFormat = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+});
+
+/** "14 Mar 2024", the date a connection was added. */
+export const formatAddedDate = (ms: number): string => addedFormat.format(ms);
+
+/** "3 Dec", for a pause that started on a day. */
+export const formatShortDate = (ms: number): string => shortFormat.format(ms);
+
+/** "just now", "12 minutes ago", "3 hours ago", "5 days ago". */
+export function relativeTime(at: number, now: number): string {
+  const minutes = Math.max(0, Math.round((now - at) / 60_000));
+
+  if (minutes < 1) return "just now";
+  if (minutes === 1) return "1 minute ago";
+  if (minutes < 60) return `${minutes} minutes ago`;
+
+  const hours = Math.round(minutes / 60);
+
+  if (hours === 1) return "1 hour ago";
+  if (hours < 24) return `${hours} hours ago`;
+
+  const days = Math.round(hours / 24);
+
+  return days === 1 ? "1 day ago" : `${days} days ago`;
+}
+
+/** The one-line help under a rejected username (ARCHITECTURE §11). */
+export function usernameReasonMessage(reason: UsernameReason): string {
+  switch (reason) {
+    case "length":
+      return "Use between 3 and 20 characters.";
+    case "characters":
+      return "Use only a–z, 0–9, dots and underscores.";
+    case "pattern":
+      return "Don't start or end with a dot or underscore, or repeat them.";
+    case "reserved":
+      return "That name is reserved. Try another.";
+    case "impersonation":
+      return "That name looks official. Pick something personal instead.";
+    case "profanity":
+      return "That name isn't allowed.";
+  }
+}
+
+export type ConnectionState =
+  | "connected"
+  | "needs-reconnect"
+  | "paused"
+  | "offline";
+
+/**
+ * What the card says, in the order that matters: a disabled service explains
+ * itself before a dead credential does, because that is the one the person
+ * cannot fix from here.
+ */
+export function connectionState(
+  identity: Pick<SessionIdentity, "status" | "historySync">,
+  serviceEnabled: boolean,
+): ConnectionState {
+  if (!serviceEnabled) return "offline";
+
+  if (identity.status === "reauth_required" || identity.status === "revoked") {
+    return "needs-reconnect";
+  }
+
+  return identity.historySync === "paused" ? "paused" : "connected";
+}
+
+export function connectionStatusLabel(state: ConnectionState): string {
+  switch (state) {
+    case "connected":
+      return "Connected";
+    case "needs-reconnect":
+      return "Needs reconnect";
+    case "paused":
+    case "offline":
+      return "Paused";
+  }
+}
+
+/** The line beside the sync switch; every word comes from the identity. */
+export function historySyncCopy(
+  identity: Pick<
+    SessionIdentity,
+    "status" | "historySync" | "lastSyncAt"
+  >,
+  state: ConnectionState,
+  service: string,
+  capability: { readonly canSync: boolean; readonly canWrite: boolean },
+  now: number,
+): string {
+  if (state === "offline") {
+    return `Feature off — ${service} is not being read.`;
+  }
+
+  if (state === "needs-reconnect") {
+    return "History sync paused — reconnect to resume.";
+  }
+
+  if (identity.historySync === "paused") {
+    return identity.lastSyncAt === null
+      ? "History sync paused."
+      : `History sync paused since ${formatShortDate(identity.lastSyncAt)}.`;
+  }
+
+  if (!capability.canSync) {
+    return capability.canWrite
+      ? "History sync off — this service writes playlists only."
+      : "History sync off — this service has no listening history.";
+  }
+
+  if (identity.historySync === "on") {
+    return identity.lastSyncAt === null
+      ? "History sync on · waiting for the first sync"
+      : `History sync on · last sync ${relativeTime(identity.lastSyncAt, now)}`;
+  }
+
+  return "History sync off · new plays are not recorded";
+}
+
+/**
+ * What the card calls the connection's permission.
+ *
+ * A service that cannot write at all is read only; one that could write but
+ * has not been granted the scopes yet reads as read only too, with the
+ * "Allow playlist access" link beside it.
+ */
+export function permissionLabel(
+  capabilities: Capabilities,
+  hasWriteAccess: boolean,
+): string {
+  return capabilities.library.playlists !== "none" && hasWriteAccess
+    ? "Can create playlists"
+    : "Read only";
+}
+
+/**
+ * The delete dialog accepts the username or the word "delete", whether or not
+ * the account has a username. Both are case-insensitive and trimmed.
+ */
+export function accountConfirmMatches(
+  confirm: string,
+  username: string | null,
+): boolean {
+  const typed = confirm.trim().toLowerCase();
+
+  return (
+    typed === "delete" ||
+    (username !== null && typed === username.toLowerCase())
+  );
+}
+
+export const periodLabels: Record<PublicSummaryPeriod, string> = {
+  "30d": "30 days",
+  "6m": "6 months",
+  "1y": "1 year",
+  all: "All time",
+};
+
+/** The path of the public page, so a link and a preview cannot disagree. */
+export const publicProfilePathFor = (username: string): string =>
+  `/@${username}`;

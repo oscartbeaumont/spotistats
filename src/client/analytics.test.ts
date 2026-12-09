@@ -1,4 +1,5 @@
 import type { CaptureResult, Properties } from "posthog-js";
+import { HttpApiError } from "effect/http-api";
 import { describe, expect, it, vi } from "vitest";
 
 import { UpstreamError } from "~/api";
@@ -11,16 +12,10 @@ import {
   isUpstreamOutage,
   shouldDropEvent,
 } from "./analytics";
-import {
-  isUnreachableError,
-  SpotifyApiError,
-  SpotifyRequestError,
-  SpotifyUnauthenticatedError,
-} from "./spotify";
 
 const origin = "https://spotistats.otbeaumont.me";
 
-const loginPage = `${origin}/login`;
+const appPage = `${origin}/signin`;
 
 /** An `UpstreamError` as the worker's 502 decodes into it. */
 const upstream = (service: string, status: number | null) =>
@@ -38,7 +33,7 @@ const exception = (
   uuid: "event",
   event: "$exception",
   properties: {
-    $current_url: loginPage,
+    $current_url: appPage,
     ...properties,
     $exception_list: [{ stacktrace: { frames } }],
   },
@@ -47,64 +42,39 @@ const exception = (
 describe("isInjectedScriptError", () => {
   it("drops frames that name the document, as Chrome iOS reports them", () => {
     expect(
-      isInjectedScriptError(
-        [{ filename: loginPage }, { filename: loginPage }],
-        loginPage,
-      ),
+      isInjectedScriptError([{ filename: appPage }, { filename: appPage }], appPage),
     ).toBe(true);
   });
 
   it("compares by path, so a query string still counts as the document", () => {
     expect(
-      isInjectedScriptError([{ filename: `${loginPage}?start=1` }], loginPage),
+      isInjectedScriptError([{ filename: `${appPage}?start=1` }], appPage),
     ).toBe(true);
   });
 
   it("drops a frame that names another route, as a single-page navigation reports it", () => {
     expect(
       isInjectedScriptError(
-        [
-          { filename: `${origin}/` },
-          { filename: `${origin}/favourites/albums` },
-        ],
-        `${origin}/favourites/tracks`,
+        [{ filename: `${origin}/` }, { filename: `${origin}/library` }],
+        `${origin}/top/tracks`,
       ),
     ).toBe(true);
   });
 
   it("drops same-origin frames that are not built chunks", () => {
     expect(
-      isInjectedScriptError(
-        [{ filename: `${origin}/assets/logo.svg` }],
-        loginPage,
-      ),
+      isInjectedScriptError([{ filename: `${origin}/assets/logo.svg` }], appPage),
     ).toBe(true);
   });
 
   it("drops `<anonymous>` frames, as Chromium reports inline code", () => {
-    expect(
-      isInjectedScriptError(
-        [{ filename: "<anonymous>" }, { filename: "<anonymous>" }],
-        loginPage,
-      ),
-    ).toBe(true);
+    expect(isInjectedScriptError([{ filename: "<anonymous>" }], appPage)).toBe(true);
   });
 
   it("drops frames with no filename, or one on another scheme", () => {
-    expect(isInjectedScriptError([{ filename: undefined }], loginPage)).toBe(
-      true,
-    );
+    expect(isInjectedScriptError([{}], appPage)).toBe(true);
     expect(
-      isInjectedScriptError(
-        [{ filename: "webkit-masked-url://hidden/" }],
-        loginPage,
-      ),
-    ).toBe(true);
-    expect(
-      isInjectedScriptError(
-        [{ filename: "https://cdn.example.com/app.js" }],
-        loginPage,
-      ),
+      isInjectedScriptError([{ filename: "chrome-extension://abc/inject.js" }], appPage),
     ).toBe(true);
   });
 
@@ -112,29 +82,30 @@ describe("isInjectedScriptError", () => {
     expect(
       isInjectedScriptError(
         [
-          { filename: `${origin}/assets/spotify-C-3ocQmo.js` },
-          { filename: loginPage },
+          { filename: appPage },
+          { filename: `${origin}/assets/app-abc123.js` },
         ],
-        loginPage,
+        appPage,
       ),
     ).toBe(false);
   });
 
   it("keeps an exception with no frames", () => {
-    expect(isInjectedScriptError([], loginPage)).toBe(false);
+    expect(isInjectedScriptError([], appPage)).toBe(false);
   });
 
   it("reads the normalised `source` name as well as `filename`", () => {
-    expect(isInjectedScriptError([{ source: "/login" }], loginPage)).toBe(true);
     expect(
-      isInjectedScriptError([{ source: "/assets/spotify-C-3ocQmo.js" }], loginPage),
+      isInjectedScriptError(
+        [{ source: `${origin}/assets/app-abc123.js` }],
+        appPage,
+      ),
     ).toBe(false);
   });
 });
 
 describe("isUnparseableScriptError", () => {
   it("drops Safari's identifier-after-number parse error", () => {
-    // https://github.com/oscartbeaumont/spotistats/issues/67
     expect(
       isUnparseableScriptError([
         {
@@ -174,17 +145,16 @@ describe("isUnparseableScriptError", () => {
 });
 
 describe("isUpstreamOutage", () => {
-  it("treats Spotify's 5xx as an outage", () => {
-    // https://github.com/oscartbeaumont/spotistats/issues/70
+  it("treats a service's 5xx as an outage", () => {
     expect(isUpstreamOutage(upstream("spotify", 503))).toBe(true);
     expect(isUpstreamOutage(upstream("spotify", 500))).toBe(true);
   });
 
-  it("treats Spotify rate limiting as an outage", () => {
+  it("treats rate limiting as an outage", () => {
     expect(isUpstreamOutage(upstream("spotify", 429))).toBe(true);
   });
 
-  it("keeps a request Spotify rejected as an app issue", () => {
+  it("keeps a request the service rejected as an app issue", () => {
     expect(isUpstreamOutage(upstream("spotify", 400))).toBe(false);
   });
 
@@ -193,30 +163,25 @@ describe("isUpstreamOutage", () => {
     expect(isUpstreamOutage(upstream("spotify", null))).toBe(false);
   });
 
-  it("leaves database failures alone", () => {
-    expect(isUpstreamOutage(upstream("database", 503))).toBe(false);
+  it("leaves a failure with no service alone", () => {
+    expect(isUpstreamOutage({ _tag: "UpstreamError" })).toBe(false);
   });
 });
 
 describe("isChunkLoadError", () => {
   it("recognises the browsers' dynamic-import failures", () => {
-    // https://github.com/oscartbeaumont/spotistats/issues/73
-    expect(
-      isChunkLoadError(
-        new TypeError("Importing a module script failed."),
-      ),
-    ).toBe(true);
+    expect(isChunkLoadError(new TypeError("Importing a module script failed."))).toBe(true);
     expect(
       isChunkLoadError(
         new TypeError(
-          "Failed to fetch dynamically imported module: https://spotistats.otbeaumont.me/assets/Export-abc.js",
+          "Failed to fetch dynamically imported module: https://spotistats.otbeaumont.me/assets/Top-abc.js",
         ),
       ),
     ).toBe(true);
     expect(
       isChunkLoadError(
         new TypeError(
-          "error loading dynamically imported module: https://spotistats.otbeaumont.me/assets/Export-abc.js",
+          "error loading dynamically imported module: https://spotistats.otbeaumont.me/assets/Top-abc.js",
         ),
       ),
     ).toBe(true);
@@ -226,9 +191,7 @@ describe("isChunkLoadError", () => {
   });
 
   it("keeps other failures as app issues", () => {
-    expect(
-      isChunkLoadError(new TypeError("undefined is not an object")),
-    ).toBe(false);
+    expect(isChunkLoadError(new TypeError("undefined is not an object"))).toBe(false);
     expect(isChunkLoadError(new Error("boom"))).toBe(false);
     expect(isChunkLoadError(undefined)).toBe(false);
   });
@@ -237,80 +200,32 @@ describe("isChunkLoadError", () => {
 describe("isHandledError", () => {
   it("treats an expired session as handled", () => {
     // A 401 signs the user out; it is not a crash to file.
-    expect(isHandledError(new SpotifyUnauthenticatedError())).toBe(true);
+    expect(isHandledError(new HttpApiError.Unauthorized({}))).toBe(true);
   });
 
-  it("treats a Spotify outage as handled", () => {
-    expect(
-      isHandledError(
-        new UpstreamError({
-          service: "spotify",
-          message: "Spotify API failed: 503",
-          status: 503,
-        }),
-      ),
-    ).toBe(true);
+  it("treats an upstream outage as handled", () => {
+    expect(isHandledError(upstream("spotify", 503))).toBe(true);
   });
 
   it("treats a failed chunk load as handled", () => {
-    expect(
-      isHandledError(new TypeError("Importing a module script failed.")),
-    ).toBe(true);
+    expect(isHandledError(new TypeError("Importing a module script failed."))).toBe(true);
   });
 
-  it("still reports real Spotify failures", () => {
-    expect(isHandledError(new SpotifyApiError(500, null))).toBe(false);
+  it("still reports real failures", () => {
     expect(isHandledError(new Error("boom"))).toBe(false);
     expect(isHandledError(undefined)).toBe(false);
-  });
-
-  it("lets an unreachable Spotify reach the event that records it", () => {
-    // captureError checks this before isHandledError; a new handled case that
-    // matched first would silently stop the event.
-    expect(
-      isHandledError(
-        new SpotifyRequestError("/v1/me", new TypeError("Failed to fetch")),
-      ),
-    ).toBe(false);
-  });
-});
-
-describe("isUnreachableError", () => {
-  it("recognizes a request the browser could not make", () => {
-    // Fetched into an event instead of an issue: no status came back, so the
-    // connection is the culprit.
-    expect(
-      isUnreachableError(
-        new SpotifyRequestError("/v1/me", new TypeError("Failed to fetch")),
-      ),
-    ).toBe(true);
-  });
-
-  it("leaves a request Spotify answered alone", () => {
-    expect(isUnreachableError(new SpotifyApiError(503, null))).toBe(false);
-    expect(isUnreachableError(new Error("boom"))).toBe(false);
-  });
-
-  it("keeps a request the app built badly an app issue", () => {
-    // A TypeError thrown while building the request names an app bug, not a
-    // connection, even though it arrives through the same error class.
-    expect(
-      isUnreachableError(
-        new SpotifyRequestError("/v1/me", new TypeError("Invalid value")),
-      ),
-    ).toBe(false);
   });
 });
 
 describe("analytics exception filter", () => {
   it("drops injected-script exceptions before they reach PostHog", () => {
-    const injected = exception([{ filename: loginPage }]);
+    const injected = exception([{ filename: appPage }]);
     expect(shouldDropEvent(injected)).toBe(true);
 
     // No `$current_url` on the event: fall back to the live page URL.
-    vi.stubGlobal("window", { location: { href: loginPage } });
+    vi.stubGlobal("window", { location: { href: appPage } });
 
-    const withoutUrl = exception([{ filename: loginPage }], {
+    const withoutUrl = exception([{ filename: appPage }], {
       $current_url: undefined,
     });
 
@@ -326,7 +241,7 @@ describe("analytics exception filter", () => {
       uuid: "parse",
       event: "$exception",
       properties: {
-        $current_url: loginPage,
+        $current_url: appPage,
         $exception_list: [
           {
             type: "SyntaxError",
@@ -343,7 +258,7 @@ describe("analytics exception filter", () => {
       uuid: "chunk",
       event: "$exception",
       properties: {
-        $current_url: loginPage,
+        $current_url: appPage,
         $exception_list: [
           {
             type: "TypeError",

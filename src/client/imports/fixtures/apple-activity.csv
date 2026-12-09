@@ -1,0 +1,5 @@
+Event Start Timestamp,Event Type,Song Name,Container Artist Name,Album Name,Play Duration Milliseconds
+2023-05-01T12:00:00Z,PLAY_END,"Song, With Comma",The Commas,Album One,180000
+2023-05-01T12:00:00Z,PLAY_START,"Song, With Comma",The Commas,Album One,
+2023-05-01T12:05:00Z,PLAY_END,,The Commas,Album One,100000
+not-a-time,PLAY_END,Broken Time,The Commas,Album One,100000

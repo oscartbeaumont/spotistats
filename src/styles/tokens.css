@@ -1,0 +1,168 @@
+/*
+ * The design tokens from DESIGN.md, in Tailwind 4's theme namespaces so a
+ * component styles itself with utilities like `bg-coral` or `rounded-tile`.
+ *
+ * Fonts are self-hosted in `public/fonts` so the preload links in
+ * `src/Document.tsx` can name stable URLs; fontsource's hashed asset names
+ * would change between builds.
+ */
+
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url("/fonts/schibsted-grotesk-latin-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url("/fonts/schibsted-grotesk-latin-500.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url("/fonts/schibsted-grotesk-latin-600.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url("/fonts/schibsted-grotesk-latin-700.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/jetbrains-mono-latin-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/jetbrains-mono-latin-700.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* Safe-area insets, resolved once. Every edge-anchored bar consumes these,
+     so they keep working when iOS reports a zero inset (no notch, landscape,
+     or the standalone regression in WebKit 301994). */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+
+  /* Page rhythm is in `rem` so it grows with the reader's text size. */
+  --space-gap: 1rem;
+  --space-pad: 1.25rem;
+  --space-page: 2rem;
+}
+
+@media (width < 48rem) {
+  :root {
+    --space-page: 1rem;
+  }
+}
+
+@theme {
+  --color-paper: #f4f1ea;
+  --color-surface: #ffffff;
+  --color-ink: #121212;
+  --color-mute: #6f6a61;
+  --color-line: #e4dfd5;
+  --color-prev: #ece7dd;
+  --color-cobalt: #2f4bff;
+  --color-coral: #ff6b4a;
+  --color-lilac: #cbb8ff;
+  --color-butter: #ffe27a;
+  --color-up: #17784a;
+  --color-up-bg: #e7f3ec;
+  --color-down: #b83a1e;
+  --color-down-bg: #fbe9e4;
+
+  --font-sans: "Schibsted Grotesk", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --radius-tile: 18px;
+  --radius-control: 8px;
+  --radius-pill: 999px;
+
+  /* DESIGN.md's desktop grid starts at 1200px, not Tailwind's default 1280px.
+     Every `xl:` page grid then lands on the design's breakpoint without each
+     page carrying a custom media query. */
+  --breakpoint-xl: 75rem;
+
+  --spacing-gap: var(--space-gap);
+  --spacing-pad: var(--space-pad);
+  --spacing-page: var(--space-page);
+
+  /* Body sizes. `rem` rather than `px`: the browser's text-size setting and
+     the `text-scale` meta in Document.tsx move the root, and every size here
+     follows. The display sizes need a mobile/desktop switch, so they are
+     utilities below rather than plain theme values. */
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.45;
+  --text-small: 0.8125rem;
+  --text-small--line-height: 1.45;
+  --text-mono-data: 0.75rem;
+  --text-mono-data--line-height: 1.4;
+  --text-card-title: 0.9375rem;
+  --text-card-title--line-height: 1.3;
+
+  /* Motion tokens, shared with src/lib/motion.ts. */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.6, 0, 0.2, 1);
+  --dur-press: 100ms;
+  --dur-hover: 160ms;
+  --dur-enter: 280ms;
+  --dur-page: 320ms;
+  --dur-chart: 600ms;
+  --stagger: 40ms;
+}
+
+/* Display type: DESIGN.md gives a desktop and a mobile size for each, so the
+   min is the mobile size and the max the desktop one. */
+@utility text-display {
+  font-size: clamp(2.75rem, 7vw, 5.25rem);
+  font-weight: 700;
+  line-height: 0.95;
+  letter-spacing: -0.035em;
+}
+
+@utility text-headline {
+  font-size: clamp(2.125rem, 4.9vw, 3.625rem);
+  font-weight: 700;
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+}
+
+@utility text-h2 {
+  font-size: clamp(2rem, 4.4vw, 3.25rem);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+}
+
+/* The viewport term keeps a tile value inside its column at 200% text: a
+   pure rem size would double and clip the number against a 171px tile. */
+@utility text-tile-value {
+  font-size: clamp(1.25rem, 5vw + 0.75rem, 2.25rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  /* The count-up rewrites the number every frame; fixed-width figures stop the
+     digits shuffling sideways while it runs. */
+  font-variant-numeric: tabular-nums;
+}

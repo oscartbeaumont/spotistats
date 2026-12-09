@@ -1,0 +1,25 @@
+# Every secret the `spotistats` Worker expects, with empty values.
+#
+# Copy to `.dev.vars` and fill in throwaway local values; the real ones live in
+# the Cloudflare dashboard (P0.4 and issues #118 to #122). `.dev.vars` is
+# gitignored and must never be committed.
+
+TOKEN_ENCRYPTION_KEY=
+ADMIN_TOKEN=
+SPOTIFY_CLIENT_SECRET=
+APPLE_TEAM_ID=
+APPLE_KEY_ID=
+APPLE_PRIVATE_KEY=
+APPLE_CLIENT_ID=
+APPLE_CLIENT_SECRET=
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+LASTFM_API_KEY=
+LASTFM_SHARED_SECRET=
+SOUNDCLOUD_CLIENT_ID=
+SOUNDCLOUD_CLIENT_SECRET=
+
+# Development only. `on` enables POST /__dev/session, which the QA scenarios
+# (and only they) use to sign in without a provider's consent screen. Any other
+# value, or omitting the line, leaves the route absent.
+DEV_SESSION=

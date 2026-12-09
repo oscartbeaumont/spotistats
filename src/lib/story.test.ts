@@ -3,10 +3,19 @@ import { describe, expect, it } from "vitest";
 import type { ListeningInsights } from "~/api";
 
 import {
+  activeDaysLabel,
+  averageDailyListening,
   buildStoryCards,
-  formatDaysLabel,
+  daysOfMusic,
+  storyMonthName,
   listeningTimeHeadline,
+  statsRangeFromParam,
+  storyRangeDays,
+  storyRangeFromStats,
   storyRangeLabel,
+  storyShareLabel,
+  storyShareUrl,
+  storySummaryLabel,
   type StoryCard,
 } from "./story";
 
@@ -18,6 +27,7 @@ const makeInsights = (): ListeningInsights => ({
     artists: 10,
     listeningMs: 3_600_000 * 5,
     activeDays: 5,
+    newTracks: 4,
     firstPlayedAtMs: 0,
     lastPlayedAtMs: 0,
   },
@@ -86,16 +96,33 @@ describe("listeningTimeHeadline", () => {
   });
 });
 
-describe("formatDaysLabel", () => {
+describe("daysOfMusic", () => {
   it("is null under a whole day", () => {
-    expect(formatDaysLabel(0)).toBeNull();
-    expect(formatDaysLabel(86_399_999)).toBeNull();
+    expect(daysOfMusic(0)).toBeNull();
+    expect(daysOfMusic(86_399_999)).toBeNull();
   });
 
   it("reports whole and fractional days", () => {
-    expect(formatDaysLabel(86_400_000)).toBe("1 day of non-stop music");
-    expect(formatDaysLabel(2 * 86_400_000)).toBe("2 days of non-stop music");
-    expect(formatDaysLabel(1.5 * 86_400_000)).toBe("1.5 days of non-stop music");
+    expect(daysOfMusic(86_400_000)).toBe("1 day");
+    expect(daysOfMusic(2 * 86_400_000)).toBe("2 days");
+    expect(daysOfMusic(1.5 * 86_400_000)).toBe("1.5 days");
+  });
+});
+
+describe("averageDailyListening", () => {
+  it("divides the listening across the range's length", () => {
+    expect(averageDailyListening(30 * 60_000, 1, 1)).toBe("30m");
+    expect(averageDailyListening(3 * 3_600_000, 1, 1)).toBe("3h");
+    expect(averageDailyListening(83.9 * 3_600_000, 30, 28)).toBe("2h 48m");
+  });
+
+  it("falls back to the days with music when the range is open-ended", () => {
+    expect(averageDailyListening(2 * 3_600_000, null, 2)).toBe("1h");
+  });
+
+  it("is null when there is no day to divide by", () => {
+    expect(averageDailyListening(3_600_000, null, 0)).toBeNull();
+    expect(averageDailyListening(0, 0, 0)).toBeNull();
   });
 });
 
@@ -146,6 +173,28 @@ describe("buildStoryCards", () => {
     expect(topTrack.ranks[0]?.name).toBe("Song Two");
   });
 
+  it("has no story at all when the range has no plays", () => {
+    const empty = patch({
+      totals: {
+        ...makeInsights().totals,
+        listens: 0,
+        listeningMs: 0,
+        tracks: 0,
+        artists: 0,
+        activeDays: 0,
+      },
+      topArtists: [],
+      topTracks: [],
+      hours: Array.from({ length: 24 }, () => 0),
+      streak: { current: 0, longest: 0, longestEndedOn: null },
+      busiestDay: null,
+      onePlayTracks: 0,
+      lateNightListens: 0,
+    });
+
+    expect(buildStoryCards(empty, "month")).toEqual([]);
+  });
+
   it("skips every card whose data is empty", () => {
     const empty = patch({
       totals: { ...makeInsights().totals, listeningMs: 0 },
@@ -181,5 +230,134 @@ describe("buildStoryCards", () => {
 
     expect(hours.peakHour).toBe(21);
     expect(hours.lateNightText).toBe("12 plays after midnight — night owl");
+  });
+});
+
+
+describe("story ranges", () => {
+  it("maps every overview range onto the story's labels", () => {
+    expect(storyRangeFromStats("7d")).toBe("week");
+    expect(storyRangeFromStats("30d")).toBe("month");
+    expect(storyRangeFromStats("6m")).toBe("sixMonths");
+    expect(storyRangeFromStats("1y")).toBe("year");
+    expect(storyRangeFromStats("all")).toBe("all");
+    expect(storyRangeFromStats("custom")).toBe("custom");
+  });
+
+  it("labels the year range the legacy insights enum does not have", () => {
+    expect(storyRangeLabel("year")).toBe("LAST YEAR");
+    expect(storySummaryLabel("month")).toBe("YOUR 30 DAYS");
+    expect(storySummaryLabel("year")).toBe("YOUR YEAR");
+    expect(storySummaryLabel("all")).toBe("YOUR ALL TIME");
+  });
+
+  it("knows how long each fixed range is", () => {
+    expect(storyRangeDays("week")).toBe(7);
+    expect(storyRangeDays("month")).toBe(30);
+    expect(storyRangeDays("sixMonths")).toBe(183);
+    expect(storyRangeDays("year")).toBe(365);
+    expect(storyRangeDays("all")).toBeNull();
+    expect(storyRangeDays("custom")).toBeNull();
+  });
+
+  it("validates the range query value and falls back to a month", () => {
+    expect(statsRangeFromParam("1y")).toBe("1y");
+    expect(statsRangeFromParam("7d")).toBe("7d");
+    expect(statsRangeFromParam("nonsense")).toBe("30d");
+    expect(statsRangeFromParam(undefined)).toBe("30d");
+  });
+
+  it("counts active days against a fixed range, or alone when open-ended", () => {
+    expect(activeDaysLabel(28, 30)).toBe("Active on 28 of 30 days");
+    expect(activeDaysLabel(1128, null)).toBe("Active on 1,128 days");
+  });
+});
+
+describe("the cards' derived numbers", () => {
+  it("gives the time card its days of music and average day", () => {
+    const time = buildStoryCards(makeInsights(), "month").find(
+      (card) => card.kind === "time",
+    ) as Extract<StoryCard, { kind: "time" }>;
+
+    expect(time.daysOfMusic).toBeNull();
+    expect(time.activeDays).toBe(5);
+    expect(time.totalDays).toBe(30);
+    expect(time.averagePerDay).toBe("10m");
+  });
+
+  it("carries the intro's hours and active-day count", () => {
+    const intro = buildStoryCards(makeInsights(), "month")[0] as Extract<
+      StoryCard,
+      { kind: "intro" }
+    >;
+
+    expect(intro.hours).toBe(5);
+    expect(intro.activeDays).toBe(5);
+    expect(intro.totalDays).toBe(30);
+  });
+
+  it("gives the top artist its share of every play", () => {
+    const artist = buildStoryCards(makeInsights(), "month").find(
+      (card) => card.kind === "topArtist",
+    ) as Extract<StoryCard, { kind: "topArtist" }>;
+
+    expect(artist.share).toBe(40);
+  });
+
+  it("reports the late-night share of all plays", () => {
+    const hours = buildStoryCards(makeInsights(), "month").find(
+      (card) => card.kind === "hours",
+    ) as Extract<StoryCard, { kind: "hours" }>;
+
+    expect(hours.lateNightShare).toBe(12);
+  });
+
+  it("keeps the day the longest streak ended for the streak card", () => {
+    const streak = buildStoryCards(makeInsights(), "month").find(
+      (card) => card.kind === "streak",
+    ) as Extract<StoryCard, { kind: "streak" }>;
+
+    expect(streak.longestEndedOn).toBe("2026-01-01");
+  });
+});
+
+describe("storyMonthName", () => {
+  it("spells the month of a day out, regardless of locale", () => {
+    expect(storyMonthName("2026-03-31")).toBe("March");
+    expect(storyMonthName("2026-11-21")).toBe("November");
+    expect(storyMonthName("nonsense")).toBe("nonsense");
+  });
+});
+
+describe("storyShareLabel", () => {
+  it("names the period the person is sharing", () => {
+    expect(storyShareLabel("week")).toBe("Share your week");
+    expect(storyShareLabel("month")).toBe("Share your month");
+    expect(storyShareLabel("sixMonths")).toBe("Share your 6 months");
+    expect(storyShareLabel("year")).toBe("Share your year");
+    expect(storyShareLabel("custom")).toBe("Share your story");
+    expect(storyShareLabel("all")).toBe("Share your story");
+  });
+});
+
+describe("storyShareUrl", () => {
+  it("publishes the plain range", () => {
+    expect(storyShareUrl("https://spotistats.test", "30d", undefined, undefined)).toBe(
+      "https://spotistats.test/story?range=30d",
+    );
+  });
+
+  it("keeps a custom range's dates so the link opens the same story", () => {
+    expect(
+      storyShareUrl("https://spotistats.test", "custom", "2026-11-09", "2026-12-08"),
+    ).toBe(
+      "https://spotistats.test/story?range=custom&from=2026-11-09&to=2026-12-08",
+    );
+  });
+
+  it("omits a partial custom window", () => {
+    expect(
+      storyShareUrl("https://spotistats.test", "custom", "2026-11-09", undefined),
+    ).toBe("https://spotistats.test/story?range=custom");
   });
 });

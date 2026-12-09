@@ -1,0 +1,391 @@
+/*
+ * Motion primitives from DESIGN.md → Motion.
+ *
+ * Everything here animates `transform` and `opacity` only, and every rule has
+ * a reduced-motion counterpart at the end of the file.
+ */
+
+/* Page load: sections arrive in order. Set `--i` on each sibling that
+   carries `.enter`; tiles get 0, charts 1, lists 2. */
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.enter {
+  animation: enter var(--dur-enter) var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * var(--stagger));
+}
+
+/*
+ * Page load: a routed page's top-level sections arrive in order, tiles first
+ * then charts then lists, each 40ms after the one above it.
+ *
+ * The marker is on <html> and lives only for the first document load, set by
+ * the layout for as long as the entrance runs. A client navigation already
+ * animates the whole page with a view transition, and snapshotting a page
+ * whose sections are still at opacity 0 would fade in a blank frame.
+ */
+html[data-page-enter] .page-enter > :nth-child(1) {
+  animation-delay: 0ms;
+}
+
+html[data-page-enter] .page-enter > :nth-child(2) {
+  animation-delay: calc(1 * var(--stagger));
+}
+
+html[data-page-enter] .page-enter > :nth-child(3) {
+  animation-delay: calc(2 * var(--stagger));
+}
+
+html[data-page-enter] .page-enter > :nth-child(4) {
+  animation-delay: calc(3 * var(--stagger));
+}
+
+html[data-page-enter] .page-enter > :nth-child(n + 5) {
+  animation-delay: calc(4 * var(--stagger));
+}
+
+html[data-page-enter] .page-enter > * {
+  animation-name: enter;
+  animation-duration: var(--dur-enter);
+  animation-timing-function: var(--ease-out);
+  animation-fill-mode: backwards;
+}
+
+/* Charts: bars grow from the baseline, left to right. The height itself is
+   never animated, so a new range only changes the target height. */
+@keyframes bar-grow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.bar {
+  transform-origin: bottom;
+  animation: bar-grow var(--dur-chart) var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 12ms);
+}
+
+.spark-bar {
+  transform-origin: bottom;
+  animation: bar-grow calc(var(--dur-chart) * 0.66) var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 8ms);
+}
+
+/* The busiest bar pulses once when it becomes the highlighted one. It is a
+   Web Animations opacity pulse (motion.ts → pulseOnce), because the bar it
+   belongs to is re-targeted from the same data change. */
+
+@keyframes shimmer {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+.skeleton {
+  background-image: linear-gradient(
+    90deg,
+    var(--color-prev) 0%,
+    color-mix(in srgb, var(--color-prev) 55%, var(--color-surface)) 50%,
+    var(--color-prev) 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.2s linear infinite;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* A resolved review row leaves before it is removed: the row itself is not
+   deleted mid-animation. The rows below it slide up into the gap with the
+   transform flip in motion.ts -> flipRows. */
+@keyframes collapse-out {
+  to {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+.collapse-out {
+  animation: collapse-out 180ms var(--ease-out) both;
+  pointer-events: none;
+}
+
+.fade-in {
+  animation: fade var(--dur-hover) var(--ease-out) both;
+}
+
+/* Hover is for devices with a pointer: tiles and cards lift 2px, rows tint.
+   The hover writes `translate` and the press writes `scale` rather than both
+   writing `transform`: a tile is both, and sharing one `transform` transition
+   would take the later rule's duration and drop the shadow's fade. */
+@media (hover: hover) and (pointer: fine) {
+  .lift {
+    transition:
+      translate var(--dur-hover) var(--ease-out),
+      box-shadow var(--dur-hover) var(--ease-out);
+  }
+
+  .lift:hover {
+    translate: 0 -2px;
+    box-shadow: 0 14px 28px rgb(18 18 18 / 0.1);
+  }
+}
+
+/* Hover (pointer devices only): the underline slides out from under a link
+   with a transform. A background-size animation would repaint the text on
+   every frame, and an underline that appears at once would jump. */
+@media (hover: hover) and (pointer: fine) {
+  .link-slide {
+    position: relative;
+    text-decoration: none;
+  }
+
+  .link-slide::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    bottom: -2px;
+    height: 1px;
+    background: currentColor;
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform var(--dur-hover) var(--ease-out);
+  }
+
+  .link-slide:hover::after,
+  .link-slide:focus-visible::after {
+    transform: scaleX(1);
+  }
+}
+
+/* Press: buttons and tiles shrink for 100ms, on their own property so a
+   lifted tile keeps its hover transition. Only the scale's timing lives here;
+   a control that also fades its colours adds them in its own rule, because a
+   transition shorthand here is unlayered and would replace Tailwind's list. */
+.press {
+  transition-property: scale;
+  transition-duration: var(--dur-press);
+  transition-timing-function: var(--ease-out);
+}
+
+.press:active {
+  scale: 0.97;
+}
+
+/* A button changes colour on hover and scales on press. The full list is in
+   one unlayered rule so both survive: the scale from `.press` and the colours
+   from Tailwind's utilities would otherwise replace each other. */
+.ui-button {
+  transition:
+    background-color var(--dur-hover) var(--ease-out),
+    border-color var(--dur-hover) var(--ease-out),
+    color var(--dur-hover) var(--ease-out),
+    opacity var(--dur-hover) var(--ease-out),
+    scale var(--dur-press) var(--ease-out);
+}
+
+/* A tile is both: it needs all three transitions, since the last single-class
+   rule would otherwise replace the list and drop the lift's shadow fade. */
+.lift.press {
+  transition:
+    translate var(--dur-hover) var(--ease-out),
+    box-shadow var(--dur-hover) var(--ease-out),
+    scale var(--dur-press) var(--ease-out);
+}
+
+/* The now-playing equaliser, paused when nothing is playing. */
+@keyframes equalise {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.equaliser-bar {
+  transform-origin: bottom;
+  animation: equalise 900ms var(--ease-in-out) infinite;
+}
+
+.equaliser-bar:nth-child(2) {
+  animation-delay: 150ms;
+}
+
+.equaliser-bar:nth-child(3) {
+  animation-delay: 300ms;
+}
+
+.equaliser-bar:nth-child(4) {
+  animation-delay: 450ms;
+}
+
+/* Page changes.
+   The routed page is the one named element that animates; everything else is
+   left in the root snapshot, whose animation is off, so the bars stay exactly
+   where they are. Naming a bar instead would nest the nav pill inside it, and
+   a nested name is ignored: the pill could not slide. */
+.page-content {
+  view-transition-name: page;
+}
+
+@media (width >= 48rem) {
+  .nav-pill-desktop {
+    view-transition-name: nav-pill;
+  }
+}
+
+@media (width < 48rem) {
+  .nav-pill-mobile {
+    view-transition-name: nav-pill;
+  }
+}
+@keyframes page-out {
+  to {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* The root holds the chrome, so it must not move. */
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+
+::view-transition-group(page) {
+  animation: none;
+}
+
+html[data-vt="page-forward"]::view-transition-old(page) {
+  animation: page-out var(--dur-page) var(--ease-out) both;
+}
+
+html[data-vt="page-forward"]::view-transition-new(page) {
+  animation: page-in var(--dur-page) var(--ease-out) both;
+}
+
+/* The shared element that slides between tabs and segments. It matches the
+   segmented control's FLIP, so a tab and a range pill move at the same pace. */
+::view-transition-group(nav-pill) {
+  animation-duration: var(--dur-enter);
+  animation-timing-function: var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .enter,
+  .fade-in,
+  .collapse-out {
+    animation: fade 100ms linear both;
+    animation-delay: 0ms;
+  }
+
+  .bar,
+  .spark-bar,
+  .skeleton,
+  .equaliser-bar {
+    animation: none;
+  }
+
+  .lift,
+  .lift:hover,
+  .lift.press,
+  .press,
+  .press:active {
+    translate: none;
+    scale: none;
+    transition: none;
+  }
+
+  /* A document load still marks its sections, but reduced motion swaps the
+     8px entrance for the short opacity fade DESIGN.md allows. */
+  html[data-page-enter] .page-enter > * {
+    animation: fade 100ms linear both !important;
+    animation-delay: 0ms !important;
+  }
+
+  /* Without movement the line would simply appear under the pointer, so
+     reduced motion keeps the link's resting look: no line. */
+  .link-slide::after {
+    display: none;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* Landing bento: cards fade up as they enter the viewport. Content is visible
+   without support, so a reader with CSS but no view timeline loses nothing. */
+@keyframes reveal-up {
+  from {
+    opacity: 0.001;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .reveal {
+      animation: reveal-up linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 45%;
+    }
+  }
+
+  @supports not (animation-timeline: view()) {
+    .reveal[data-reveal] {
+      opacity: 0;
+      transform: translateY(14px);
+      transition:
+        opacity 480ms var(--ease-out),
+        transform 480ms var(--ease-out);
+    }
+
+    .reveal[data-reveal][data-revealed] {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    animation: none;
+  }
+}

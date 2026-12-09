@@ -1,16 +1,35 @@
-import { Show } from "solid-js";
+import { buttonStyles } from "~/ui/Button";
 
-import { Alert } from "~/ui/Alert";
-
-/** The line shown when a manual stats refresh fails. */
-export function RefreshFailure(props: { message: string | null }) {
+/**
+ * A failed range change while earlier numbers are still on screen. The page
+ * keeps what it had and offers the retry, instead of replacing a usable page
+ * with an error just because one request lost.
+ */
+export function RefreshFailure(props: {
+  message: string;
+  onRetry: () => void;
+  /** The retry is in flight: the button stays put but cannot be pressed again. */
+  retrying?: boolean;
+  class?: string;
+}) {
   return (
-    <Show when={props.message}>
-      {(message) => (
-        <Alert tone="danger" class="mt-3 text-[0.7rem]">
-          Refresh failed: {message()}. Try again.
-        </Alert>
-      )}
-    </Show>
+    <div
+      role="status"
+      class={`flex flex-wrap items-center justify-between gap-3 rounded-control border border-line bg-butter px-3 py-2 text-small text-ink ${props.class ?? ""}`}
+    >
+      <p>
+        <span class="font-semibold">Couldn't refresh.</span> {props.message} Showing
+        the last numbers.
+      </p>
+      <button
+        type="button"
+        onClick={props.onRetry}
+        disabled={props.retrying === true}
+        aria-busy={props.retrying === true ? "true" : undefined}
+        class={`${buttonStyles("secondary", "sm")} disabled:opacity-60`}
+      >
+        {props.retrying === true ? "Retrying…" : "Retry"}
+      </button>
+    </div>
   );
 }

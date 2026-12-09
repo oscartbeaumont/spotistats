@@ -1,14 +1,9 @@
-import { createSignal, onCleanup, onSettled } from "solid-js";
+import { createSignal, onCleanup, onSettled, Show } from "solid-js";
 
-import {
-  captureError,
-  isSessionExpiredError,
-  isUpstreamOutage,
-} from "~/client/analytics";
-import { isUnreachableError } from "~/client/spotify";
-import { errorMessage } from "~/lib/errors";
+import { captureError, isUpstreamOutage } from "~/client/analytics";
+import { errorMessage, stackWithoutPaths } from "~/lib/errors";
 import { Alert } from "~/ui/Alert";
-import { Button, buttonClass } from "~/ui/Button";
+import { Button, buttonStyles } from "~/ui/Button";
 
 function ErrorPage(props: {
   eyebrow: string;
@@ -17,16 +12,20 @@ function ErrorPage(props: {
   link?: { label: string; href: string };
 }) {
   return (
-    <main class="page app-main max-w-3xl">
-      <div class="eyebrow mb-3">{props.eyebrow}</div>
-      <p class="prose mb-6">{props.message}</p>
+    <main class="mx-auto w-full max-w-[1440px] px-page py-12">
+      <p class="text-small font-semibold uppercase tracking-[0.18em] text-mute">
+        {props.eyebrow}
+      </p>
+      <p class="mt-3 max-w-[58ch] text-body text-mute">{props.message}</p>
       {props.link && (
-        <a href={props.link.href} class={buttonClass("outline")}>
+        <a href={props.link.href} class={`${buttonStyles("secondary")} mt-6`}>
           {props.link.label}
         </a>
       )}
       {props.action && (
-        <Button onClick={props.action.onClick}>{props.action.label}</Button>
+        <Button class="mt-6" onClick={props.action.onClick}>
+          {props.action.label}
+        </Button>
       )}
     </main>
   );
@@ -34,22 +33,25 @@ function ErrorPage(props: {
 
 /** The crash page, with the copyable error and the recovery actions. */
 function SystemErrorPage(props: {
-  errorText: string;
+  message: string;
+  details: string | null;
   copied: boolean;
   onRetry: () => void;
   onCopy: () => void;
 }) {
   return (
-    <main class="page app-main max-w-3xl">
-      <div class="eyebrow mb-3">System error</div>
-      <p class="prose mb-6">
+    <main class="mx-auto w-full max-w-[1440px] px-page py-12">
+      <p class="text-small font-semibold uppercase tracking-[0.18em] text-mute">
+        System error
+      </p>
+      <p class="mt-3 max-w-[58ch] text-body text-mute">
         Try{" "}
-        <a class="font-bold underline" href="/login">
-          logging in again
+        <a class="font-semibold underline" href="/signin">
+          signing in again
         </a>{" "}
         or{" "}
         <a
-          class="font-bold underline"
+          class="font-semibold underline"
           target="_blank"
           rel="noopener"
           href="https://github.com/oscartbeaumont/spotistats/issues/new"
@@ -58,12 +60,24 @@ function SystemErrorPage(props: {
         </a>
         . Include the details below.
       </p>
-      <Alert tone="info" class="mb-4">
-        <pre class="overflow-auto whitespace-pre-wrap break-words text-xs">
-          {props.errorText}
-        </pre>
+      {/* The sentence is enough for most people; the stack is for a report
+          and stays one click away. */}
+      <Alert tone="info" class="mt-4 max-w-3xl">
+        <p class="break-words text-small">{props.message}</p>
+        <Show when={props.details}>
+          {(details) => (
+            <details class="mt-3">
+              <summary class="cursor-pointer text-small font-semibold">
+                Show details
+              </summary>
+              <pre class="mt-2 overflow-auto whitespace-pre-wrap break-words text-xs">
+                {details()}
+              </pre>
+            </details>
+          )}
+        </Show>
       </Alert>
-      <div class="flex flex-wrap gap-3">
+      <div class="mt-4 flex flex-wrap gap-3">
         <Button onClick={props.onRetry}>Retry</Button>
         <Button onClick={props.onCopy}>
           {props.copied ? "Copied" : "Copy error"}
@@ -73,27 +87,29 @@ function SystemErrorPage(props: {
   );
 }
 
+/** The route error boundary: the page failed, not the whole app. */
 export function AppError(props: { error?: unknown; reset?: () => void }) {
   const [copied, setCopied] = createSignal(false);
   let copiedTimer: number | undefined;
+
   onCleanup(() => {
     if (copiedTimer !== undefined) window.clearTimeout(copiedTimer);
   });
+
   onSettled(() => {
     if (props.error !== undefined) captureError(props.error);
   });
 
-  const sessionExpired = () => isSessionExpiredError(props.error);
-  const upstreamOutage = () => isUpstreamOutage(props.error);
-  const unreachable = () => isUnreachableError(props.error);
   const retry = () => (props.reset ? props.reset() : window.location.reload());
 
-  const errorText = () => {
-    if (props.error instanceof Error) {
-      return `${props.error.message}\n\n${props.error.stack ?? ""}`;
-    }
+  const message = () => errorMessage(props.error);
+  const details = () => stackWithoutPaths(props.error);
 
-    return errorMessage(props.error);
+  /** What the copy button puts on the clipboard: message and clean stack. */
+  const errorText = () => {
+    const stack = details();
+
+    return stack === null ? message() : `${message()}\n\n${stack}`;
   };
 
   const copyError = async () => {
@@ -106,31 +122,11 @@ export function AppError(props: { error?: unknown; reset?: () => void }) {
     }
   };
 
-  if (sessionExpired()) {
-    return (
-      <ErrorPage
-        eyebrow="Session expired"
-        message="Your Spotify session ended. Log in again to pick up where you left off."
-        link={{ label: "Log in", href: "/login" }}
-      />
-    );
-  }
-
-  if (upstreamOutage()) {
+  if (isUpstreamOutage(props.error)) {
     return (
       <ErrorPage
         eyebrow="Temporarily unavailable"
-        message="Spotify is not answering right now. This is on Spotify's side, so try again in a moment."
-        action={{ label: "Try again", onClick: retry }}
-      />
-    );
-  }
-
-  if (unreachable()) {
-    return (
-      <ErrorPage
-        eyebrow="Could not reach Spotify"
-        message="Check your connection, then try again."
+        message="A music service is not answering right now. This is on their side, so try again in a moment."
         action={{ label: "Try again", onClick: retry }}
       />
     );
@@ -138,7 +134,8 @@ export function AppError(props: { error?: unknown; reset?: () => void }) {
 
   return (
     <SystemErrorPage
-      errorText={errorText()}
+      message={message()}
+      details={details()}
       copied={copied()}
       onRetry={retry}
       onCopy={() => void copyError()}

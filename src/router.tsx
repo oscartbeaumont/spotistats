@@ -2,61 +2,81 @@ import { createRouter } from "@solidjs/router";
 import { lazy } from "solid-js";
 import type { Component } from "solid-js";
 
-import { appPaths, type AppPath } from "./lib/routes";
-import LoginPage from "./pages/Login";
+import { appPaths, devPaths, type AppPath } from "./lib/routes";
+import HomePage from "./pages/Home";
+import PrivacyPage from "./pages/Privacy";
+import SecurityPage from "./pages/Security";
+import SignInPage from "./pages/SignIn";
 
 /**
  * Routes are loaded on demand. Only the route for the current URL enters the
- * server render and the first client chunk, so heavy pages (export, analytics)
- * stay out of the initial graph. The login page is eager because the layout
- * renders it for every signed-out request.
+ * server render and the first client chunk, so heavy pages stay out of the
+ * initial graph. The home page and sign-in are eager because every request
+ * lands on one of them.
  */
 
-const ProfilePage = lazy(() => import("./pages/Profile"));
+const TopPage = lazy(() => import("./pages/Top"));
+
+const LibraryPage = lazy(() => import("./pages/Library"));
+
+const TransferNewPage = lazy(() => import("./pages/TransferNew"));
+
+const JobPage = lazy(() => import("./pages/Job"));
+
+const SettingsPage = lazy(() => import("./pages/Settings"));
+
+const MergeAccountsPage = lazy(() => import("./pages/MergeAccounts"));
 
 const StoryPage = lazy(() => import("./pages/Story"));
 
-const FavouritesTracks = lazy(() =>
-  import("./pages/Favourites").then((module) => ({
-    default: () => <module.FavouritesPage kind="tracks" />,
-  })),
-);
+const TermsPage = lazy(() => import("./pages/Terms"));
 
-const FavouritesAlbums = lazy(() =>
-  import("./pages/Favourites").then((module) => ({
-    default: () => <module.FavouritesPage kind="albums" />,
-  })),
-);
-
-const ExportPage = lazy(() => import("./pages/Export"));
-
-const DiscoverPage = lazy(() => import("./pages/Discover"));
-
-const AccountPage = lazy(() => import("./pages/Account"));
-
-const PrivacyPage = lazy(() => import("./pages/Privacy"));
-
-const SecurityPage = lazy(() => import("./pages/Security"));
+const PublicProfilePage = lazy(() => import("./pages/PublicProfile"));
 
 const NotFoundPage = lazy(() => import("./pages/NotFound"));
 
-/** Every app path must name a page, and every page must be reachable. */
+/**
+ * The design system gallery. The import only exists in a development build:
+ * the DEV flag folds to false in production, so the chunk is never emitted and
+ * the route is never matched.
+ */
+const devRoutes = import.meta.env.DEV
+  ? devPaths.map((path) => ({
+      path,
+      component: lazy(() => import("./pages/Ui")),
+    }))
+  : [];
+
+/** Every static app path must name a page, and every page must be reachable. */
 const pages: Record<AppPath, Component> = {
-  "/": ProfilePage,
+  "/": HomePage,
+  "/signin": SignInPage,
+  "/top/tracks": TopPage,
+  "/top/artists": TopPage,
+  "/top/albums": TopPage,
+  "/library": LibraryPage,
+  "/library/transfer": TransferNewPage,
+  "/settings": SettingsPage,
+  "/settings/profile": SettingsPage,
+  "/settings/connections": SettingsPage,
+  "/settings/connections/merge": MergeAccountsPage,
+  "/settings/data": SettingsPage,
   "/story": StoryPage,
-  "/favourites/tracks": FavouritesTracks,
-  "/favourites/albums": FavouritesAlbums,
-  "/export": ExportPage,
-  "/discover": DiscoverPage,
-  "/account": AccountPage,
+  "/terms": TermsPage,
   "/privacy": PrivacyPage,
   "/security": SecurityPage,
-  "/login": LoginPage,
 };
 
 export const Router = createRouter({
   routes: [
     ...appPaths.map((path) => ({ path, component: pages[path] })),
+    { path: "/library/jobs/:id", component: JobPage },
+    // Solid Router only treats a whole segment as a parameter, so `/@:name`
+    // would be a literal path. The page reads the `@` prefix itself and
+    // answers any other single segment with the 404 page. Static routes score
+    // higher than this one, so `/signin` and `/terms` never reach it.
+    { path: "/:handle", component: PublicProfilePage },
+    ...devRoutes,
     { path: "*404", component: NotFoundPage },
   ],
 });

@@ -21,7 +21,9 @@
     "db:migrate:remote": "cf d1 migrations apply 7529dabd-7b6d-42f6-ac94-ddc3db1332ab"
   },
   "dependencies": {
+    "@cf-wasm/og": "^0.5.0",
     "@effect/sql-d1": "^4.2.0",
+    "@noble/hashes": "^2.5.0",
     "@solidjs/meta": "2.0.0",
     "@solidjs/router": "2.0.1",
     "@solidjs/web": "2.0.4",
@@ -29,6 +31,8 @@
     "@ui-sdk/solid": "0.1.0-beta.24",
     "effect": "^4.2.0",
     "jszip": "^3.10.2",
+    "motion": "^15.0.1",
+    "obscenity": "^0.4.6",
     "posthog-js": "^1.457.11",
     "solid-js": "2.0.4"
   },

@@ -64,6 +64,33 @@ export function hasNativeActivation(event: {
   return !control.hasAttribute("data-shortcut-row");
 }
 
+/** Containers that own the keyboard while focus is inside them. */
+const SHORTCUT_SCOPE_SELECTOR = [
+  '[role="dialog"]',
+  '[role="alertdialog"]',
+  '[role="listbox"]',
+  '[role="menu"]',
+].join(", ");
+
+/**
+ * Whether a window-level shortcut must stand down for this key.
+ *
+ * A closer handler may already have claimed the key, and a dialog, listbox or
+ * menu owns the keyboard while focus is inside it: "2" picks an option there,
+ * it does not change the page's range. The "?" listener uses the same check,
+ * so the help cannot open on top of a menu.
+ */
+export function shortcutBlocked(event: {
+  readonly defaultPrevented?: boolean;
+  readonly target: ShortcutTarget | null;
+}): boolean {
+  if (event.defaultPrevented === true) return true;
+
+  const scope = event.target?.closest?.(SHORTCUT_SCOPE_SELECTOR);
+
+  return scope !== undefined && scope !== null;
+}
+
 const matches = (keys: ReadonlyArray<string>, event: KeyboardEvent) => {
   let alt = false;
   let control = false;
@@ -112,11 +139,21 @@ const matches = (keys: ReadonlyArray<string>, event: KeyboardEvent) => {
 export function createShortcut(
   keys: ReadonlyArray<string>,
   handler: (event: KeyboardEvent) => void,
-  options?: { preventDefault?: boolean; allowEditable?: boolean },
+  options?: {
+    preventDefault?: boolean;
+    allowEditable?: boolean;
+    /** Lets the page switch its shortcuts off while a dialog is open. */
+    enabled?: () => boolean;
+  },
 ) {
   const listener = (event: KeyboardEvent) => {
     // Ignore OS auto-repeat; the shortcut fires once per press.
     if (event.repeat) return;
+
+    if (options?.enabled?.() === false) return;
+
+    // A dialog, menu or a handler closer to the focus has the key first.
+    if (shortcutBlocked(event)) return;
 
     // Check the target before calling preventDefault, or a keystroke in an
     // input would be swallowed before the handler can bail out.

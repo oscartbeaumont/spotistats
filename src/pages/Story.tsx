@@ -1,1061 +1,994 @@
-import type { JSX } from "@solidjs/web";
 import { useNavigate, useSearchParams } from "@solidjs/router";
-import {
-  Dialog,
-  DialogBackdrop,
-  DialogContent,
-  DialogTitle,
-} from "@ui-sdk/solid/dialog";
 import {
   createEffect,
   createMemo,
   createSignal,
   For,
+  Match,
+  onCleanup,
   onSettled,
   Show,
+  Switch,
   untrack,
 } from "solid-js";
+import type { JSX } from "@solidjs/web";
 
-import type { InsightsRange, ListeningInsights } from "~/api";
-import { accountApi, apiFailureMessage } from "~/client/api";
-import { SpotifyUnauthenticatedError } from "~/client/spotify";
-import { AnimatedNumber } from "~/components/AnimatedNumber";
+import type { ListeningInsights } from "~/api";
+import { captureError } from "~/client/analytics";
+import { api, apiFailureMessage } from "~/client/api";
 import { CoverImage } from "~/components/CoverImage";
-import { browserTimezoneOffset, formatHour } from "~/lib/insights";
-import { createPreviewInsights } from "~/lib/previewInsights";
+import { formatHour } from "~/lib/insights";
+import { prefersReducedMotion } from "~/lib/motion";
 import {
   buildStoryCards,
-  storyInk,
-  storyPalette,
-  storyPaper,
-  storyRangeLabel,
+  statsRangeFromParam,
+  storyMonthName,
+  storyRangeFromStats,
+  storyShareUrl,
+  type BusiestCard,
+  type HoursCard,
+  type IntroCard,
   type StoryCard,
+  type StreakCard,
+  type SummaryCard,
+  type TimeCard,
+  type TopArtistCard,
+  type TopTrackCard,
 } from "~/lib/story";
-import { initialStoryNav, storyNavReducer } from "~/lib/storyNav";
-import { Button, buttonClass } from "~/ui/Button";
+import {
+  initialStoryNav,
+  storyNavReducer,
+  type StoryNavAction,
+} from "~/lib/storyNav";
+import { toast } from "~/ui/Toast";
 
-/** The ranges the story supports; `custom` is a dashboard-only choice. */
-const parseRange = (value: string | null): InsightsRange => {
-  switch (value) {
-    case "week":
-    case "month":
-    case "sixMonths":
-    case "all":
-      return value;
-    default:
-      return "month";
-  }
-};
+/** How long a card holds before the story moves on, in milliseconds. */
+const slideDurationMs = 7_000;
 
-/** The 60ms stagger step for a card's label → number → context → extras. */
-const reveal = (step: number) => `animation-delay:${step * 60}ms`;
+type StoryState =
+  | { readonly status: "loading" }
+  | { readonly status: "ready"; readonly insights: ListeningInsights }
+  | { readonly status: "error"; readonly message: string };
 
-/** How long a card lingers before the story advances on its own. */
-const CARD_DURATION_MS = 6000;
+const number = (value: number) => value.toLocaleString("en");
 
-/** The headline stat, announced once per card and shown as final text. */
-function HeroNumber(props: { value: number; format?: (value: number) => string }) {
-  const finalValue = () =>
-    props.format
-      ? props.format(props.value)
-      : props.value.toLocaleString();
+/** An ISO day from the query string, or undefined when it is not one. */
+const dateParam = (value: unknown): string | undefined =>
+  typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ? value
+    : undefined;
 
+/** A real button or link inside the card owns its own pointer events. */
+const isInteractive = (target: EventTarget | null): boolean =>
+  target instanceof Element && target.closest("a, button") !== null;
+
+/* -------------------------------------------------------------------------- */
+/* Card pieces                                                                */
+
+function StatRow(props: { label: string; value: JSX.Element }) {
   return (
-    <div aria-live="polite">
-      <span class="story-hero" aria-hidden="true">
-        <AnimatedNumber value={props.value} format={props.format} />
-      </span>
-      <span class="sr-only">{finalValue()}</span>
+    <div class="story-rule flex items-baseline justify-between gap-4 py-3 text-[0.8125rem]">
+      <dt class="opacity-70">{props.label}</dt>
+      <dd class="text-right font-semibold">{props.value}</dd>
     </div>
   );
 }
 
-/** One decorative, static graphic that sits behind a card's content. */
-function Deco(props: { class?: string; children: JSX.Element }) {
-  return (
-    <div
-      aria-hidden="true"
-      class={`story-graphic pointer-events-none absolute -z-10 ${props.class ?? ""}`}
-    >
-      {props.children}
-    </div>
-  );
+function Wordmark() {
+  return <p class="story-wordmark">spotistats.app</p>;
 }
 
-/** Concentric vinyl grooves for the intro card's top-right corner. */
-function VinylRings() {
+function Progress(props: {
+  count: number;
+  index: number;
+  progress: number;
+}) {
   return (
-    <svg viewBox="0 0 200 200" class="h-full w-full opacity-25">
-      <g fill="none" stroke="currentColor" stroke-width="5">
-        <circle cx="100" cy="100" r="96" />
-        <circle cx="100" cy="100" r="78" />
-        <circle cx="100" cy="100" r="60" />
-        <circle cx="100" cy="100" r="42" />
-      </g>
-      <circle cx="100" cy="100" r="10" fill="currentColor" />
-    </svg>
-  );
-}
-
-/** A sixteen-ray sunburst for the time card. */
-function Sunburst() {
-  return (
-    <svg viewBox="0 0 200 200" class="h-full w-full opacity-20">
-      <g stroke="currentColor" stroke-width="6">
-        {Array.from({ length: 16 }, (_, i) => {
-          const angle = (i * Math.PI) / 8;
-
-          return (
-            <line
-              x1={100 + 32 * Math.cos(angle)}
-              y1={100 + 32 * Math.sin(angle)}
-              x2={100 + 97 * Math.cos(angle)}
-              y2={100 + 97 * Math.sin(angle)}
+    <div class="story-progress" aria-hidden="true">
+      <For each={Array.from({ length: props.count }, (_, index) => index)}>
+        {(position) => (
+          <span class="story-progress-track">
+            <span
+              class="story-progress-fill"
+              style={{
+                transform: `scaleX(${
+                  position < props.index
+                    ? 1
+                    : position === props.index
+                      ? props.progress
+                      : 0
+                })`,
+              }}
             />
-          );
-        })}
-      </g>
-    </svg>
-  );
-}
-
-/** A calendar grid's cells; the single filled cell is the busiest day. */
-const calendarCells = Array.from({ length: 28 }, (_, i) => i === 11);
-
-/** A receipt-style zigzag edge for the recap card. */
-function ReceiptZigzag() {
-  const teeth = 25;
-  const step = 200 / teeth;
-
-  let d = "M0 14";
-
-  for (let k = 0; k < teeth; k++) {
-    d += ` L${k * step + step / 2} 0 L${(k + 1) * step} 14`;
-  }
-
-  d += " Z";
-
-  return (
-    <svg viewBox="0 0 200 14" preserveAspectRatio="none" class="h-full w-full opacity-90">
-      <path d={d} fill="currentColor" />
-    </svg>
-  );
-}
-
-function IntroCardView(props: { card: StoryCard & { kind: "intro" } }) {
-  return (
-    <div class="relative isolate flex h-full flex-col justify-center p-7 md:p-10">
-      <Deco class="-right-[20cqw] -top-[20cqw] h-[66cqw] w-[66cqw]">
-        <VinylRings />
-      </Deco>
-      <div class="story-reveal text-[0.7rem] font-black uppercase tracking-[0.25em] opacity-80" style={reveal(0)}>
-        YOUR {props.card.rangeLabel}
-      </div>
-      <div class="story-reveal mt-2" style={reveal(1)}>
-        <HeroNumber value={props.card.listens} />
-        <span class="mt-1 block text-[0.7rem] font-black uppercase tracking-[0.25em] opacity-80">
-          plays
-        </span>
-      </div>
-      <p class="story-reveal mt-5 max-w-[24ch] text-sm font-bold uppercase leading-6 tracking-wide opacity-80 text-balance" style={reveal(2)}>
-        across {props.card.tracks.toLocaleString()} tracks and{" "}
-        {props.card.artists.toLocaleString()} artists
-      </p>
-    </div>
-  );
-}
-
-function TimeCardView(props: { card: StoryCard & { kind: "time" } }) {
-  return (
-    <div class="relative isolate flex h-full flex-col justify-center p-7 md:p-10">
-      <Deco class="-right-[16cqw] top-[6cqw] h-[62cqw] w-[62cqw]">
-        <Sunburst />
-      </Deco>
-      <div class="story-reveal text-[0.7rem] font-black uppercase tracking-[0.25em] opacity-80" style={reveal(0)}>
-        TIME WITH MUSIC
-      </div>
-      <div class="story-reveal mt-2" style={reveal(1)}>
-        <HeroNumber
-          value={Number.parseFloat(props.card.headline)}
-          format={
-            props.card.unit === "HOURS"
-              ? (value) => value.toFixed(1)
-              : undefined
-          }
-        />
-        <span class="mt-1 block text-[0.7rem] font-black uppercase tracking-[0.25em] opacity-80">
-          {props.card.unit}
-        </span>
-      </div>
-      <Show when={props.card.daysText}>
-        {(text) => (
-          <p class="story-reveal mt-5 text-sm font-bold uppercase leading-6 tracking-wide opacity-80 text-balance" style={reveal(2)}>
-            that's {text()}
-          </p>
+          </span>
         )}
-      </Show>
-      <p class="story-reveal mt-2 text-sm font-bold uppercase leading-6 tracking-wide opacity-80 text-balance" style={reveal(3)}>
-        on {props.card.activeDays.toLocaleString()} different days
-      </p>
+      </For>
     </div>
   );
 }
 
-function TopArtistCardView(props: { card: StoryCard & { kind: "topArtist" } }) {
+function IntroSlide(props: { card: IntroCard }) {
   return (
-    <div class="relative isolate flex h-full flex-col justify-center p-7 md:p-10">
-      <Deco class="-right-[14cqw] -top-[14cqw] h-[42cqw] w-[42cqw]">
-        <svg viewBox="0 0 100 100" class="h-full w-full opacity-20">
-          <text
-            x="100"
-            y="78"
-            text-anchor="end"
-            font-family="inherit"
-            font-size="70"
-            font-weight="900"
-            fill="currentColor"
-          >
-            #1
-          </text>
-        </svg>
-      </Deco>
-      <div class="story-reveal text-[0.7rem] font-black uppercase tracking-[0.25em] opacity-80" style={reveal(0)}>
-        YOUR TOP ARTIST
+    <>
+      <p class="story-label">{props.card.rangeLabel}</p>
+      <div class="story-reveal mt-5">
+        <p class="story-value">{number(props.card.listens)}</p>
+        <p class="story-unit mt-1">plays</p>
+        <p class="mt-5 text-[0.9375rem] opacity-80">
+          {number(props.card.tracks)} tracks · {number(props.card.artists)} artists ·{" "}
+          {props.card.hours} hours
+        </p>
       </div>
-      <h3 class="story-reveal story-hero-name mt-3" style={reveal(1)}>
-        {props.card.name}
-      </h3>
-      <p class="story-reveal mt-3 text-sm font-bold uppercase tracking-widest opacity-80" style={reveal(2)}>
-        {props.card.listens.toLocaleString()} plays
-      </p>
-      <ol class="story-reveal mt-7 space-y-2" style={reveal(3)}>
-        <For each={props.card.ranks}>
-          {(artist) => (
-            <li class="flex items-baseline justify-between gap-4 border-t-2 border-current/25 pt-2 text-sm font-bold uppercase tracking-wide">
-              <span class="min-w-0 truncate">
-                <span class="mr-2 opacity-60">{artist.rank}</span>
-                {artist.name}
-              </span>
-              <span class="shrink-0 opacity-60">
-                {artist.listens.toLocaleString()} plays
-              </span>
-            </li>
-          )}
-        </For>
-      </ol>
-    </div>
-  );
-}
-
-function TopTrackCardView(props: { card: StoryCard & { kind: "topTrack" } }) {
-  return (
-    <div class="flex h-full flex-col justify-center p-7 md:p-10">
-      <div class="story-reveal text-[0.7rem] font-black uppercase tracking-[0.25em] opacity-80" style={reveal(0)}>
-        YOUR TOP SONG
-      </div>
-      <div class="story-reveal mt-5 flex justify-center" style={reveal(1)}>
-        <CoverImage
-          src={props.card.imageUrl}
-          alt=""
-          class="h-auto w-auto max-h-[22cqh] max-w-[58%] border-4 border-[var(--ink)] shadow-[8px_8px_0_rgba(10,10,10,0.35)]"
-        />
-      </div>
-      <h3 class="story-reveal story-hero-name story-hero-name--song mt-6 text-center" style={reveal(2)}>
-        {props.card.name}
-      </h3>
-      <p class="story-reveal mt-2 text-center text-sm font-bold uppercase tracking-widest opacity-80" style={reveal(2)}>
-        {props.card.artistNames}
-      </p>
-      <p class="story-reveal mt-3 text-center text-sm font-bold uppercase tracking-widest opacity-80" style={reveal(3)}>
-        {props.card.listens.toLocaleString()} plays
-      </p>
-      <ol class="story-reveal mt-6 space-y-1.5" style={reveal(3)}>
-        <For each={props.card.ranks}>
-          {(track) => (
-            <li
-              class={`flex items-center gap-3 border-t-2 border-current/25 pt-1.5 text-xs font-bold uppercase tracking-wide ${
-                track.rank >= 4 ? "story-rank--hide-short" : ""
-              }`}
-            >
-              <span class="w-4 shrink-0 opacity-60">{track.rank}</span>
-              <span class="min-w-0 flex-1 truncate">{track.name}</span>
-              <span class="shrink-0 truncate opacity-60">{track.artistNames}</span>
-            </li>
-          )}
-        </For>
-      </ol>
-    </div>
-  );
-}
-
-function HoursCardView(props: { card: StoryCard & { kind: "hours" } }) {
-  const max = () => Math.max(1, ...props.card.hours);
-
-  return (
-    <div class="flex h-full flex-col justify-center p-7 md:p-10">
-      <div class="story-reveal text-[0.7rem] font-black uppercase tracking-[0.25em]" style={reveal(0)}>
-        WHEN YOU LISTEN
-      </div>
-      <div class="story-reveal mt-7 flex h-56 items-end gap-[3px]" style={reveal(1)}>
-        <For each={props.card.hours}>
-          {(count, index) => (
-            <div
-              class="flex-1"
-              style={`height:${Math.max(2, (count / max()) * 100)}%`}
-              title={`${formatHour(index())}: ${count.toLocaleString()}`}
-              aria-hidden="true"
-            >
-              <div
-                class="story-bar h-full w-full"
-                style={`animation-delay:${index() * 20}ms;background:${
-                  index() === props.card.peakHour ? storyPalette.green : "currentColor"
-                }`}
-              />
-            </div>
-          )}
-        </For>
-      </div>
-      <div class="story-reveal mt-4 flex items-baseline gap-3" style={reveal(2)}>
-        <span class="text-[0.7rem] font-black uppercase tracking-[0.25em] opacity-80">
-          Peak
-        </span>
-        <span class="text-4xl font-black uppercase leading-none tracking-tighter">
-          {formatHour(props.card.peakHour)}
-        </span>
-      </div>
-      <Show when={props.card.lateNightText}>
-        {(text) => (
-          <p class="story-reveal mt-3 text-sm font-bold uppercase leading-6 tracking-wide opacity-80 text-balance" style={reveal(3)}>
-            {text()}
-          </p>
-        )}
-      </Show>
-    </div>
-  );
-}
-
-function StreakCardView(props: { card: StoryCard & { kind: "streak" } }) {
-  const isRecord = () => props.card.current >= props.card.longest;
-  const blocks = () => Array.from({ length: Math.min(props.card.current, 42) });
-
-  return (
-    <div class="relative isolate flex h-full flex-col justify-center p-7 md:p-10">
-      <Deco class="inset-x-7 bottom-[6cqw] md:inset-x-10">
-        <div class="grid grid-cols-7 gap-[1.5cqw] opacity-90">
-          <For each={blocks()}>
-            {() => <div class="aspect-square bg-current" />}
-          </For>
+      <div class="mt-auto">
+        <dl>
+          <StatRow label="Tracks" value={number(props.card.tracks)} />
+          <StatRow label="Artists" value={number(props.card.artists)} />
+          <StatRow
+            label="Active days"
+            value={
+              props.card.totalDays === null
+                ? number(props.card.activeDays)
+                : `${number(props.card.activeDays)} of ${props.card.totalDays}`
+            }
+          />
+        </dl>
+        <div class="mt-4">
+          <Wordmark />
         </div>
-      </Deco>
-      <div class="story-reveal text-[0.7rem] font-black uppercase tracking-[0.25em] opacity-80" style={reveal(0)}>
-        LISTENING STREAK
       </div>
-      <div class="story-reveal mt-2 flex items-baseline gap-3" style={reveal(1)}>
-        <HeroNumber value={props.card.current} />
-        <span class="text-lg font-black uppercase tracking-[0.2em] opacity-80">
-          {props.card.current === 1 ? "day" : "days"}
-        </span>
-      </div>
-      <p class="story-reveal mt-5 text-sm font-bold uppercase leading-6 tracking-wide opacity-80 text-balance" style={reveal(2)}>
-        {isRecord()
-          ? "you're on your longest streak yet"
-          : `your record is ${props.card.longest.toLocaleString()} days`}
-      </p>
-    </div>
+    </>
   );
 }
 
-function BusiestCardView(props: { card: StoryCard & { kind: "busiest" } }) {
+function TimeSlide(props: { card: TimeCard }) {
   return (
-    <div class="relative isolate flex h-full flex-col justify-center p-7 md:p-10">
-      <Deco class="inset-x-7 bottom-[7cqw] md:inset-x-10">
-        <div class="grid grid-cols-7 gap-[1.5cqw] opacity-90">
-          <For each={calendarCells}>
-            {(filled) => (
-              <div
-                class={`aspect-square ${
-                  filled ? "bg-current" : "border-2 border-current"
-                }`}
-              />
+    <>
+      <p class="story-label">Time well spent</p>
+      <div class="story-reveal mt-5">
+        <p class="story-value">{props.card.headline}</p>
+        <p class="story-unit mt-1">{props.card.unit}</p>
+      </div>
+      <div class="mt-auto">
+        <dl>
+          <StatRow
+            label="Days of music"
+            value={props.card.daysOfMusic ?? "Under a day"}
+          />
+          <StatRow
+            label="Active days"
+            value={
+              props.card.totalDays === null
+                ? number(props.card.activeDays)
+                : `${number(props.card.activeDays)} of ${number(props.card.totalDays)}`
+            }
+          />
+          <Show when={props.card.averagePerDay}>
+            {(average) => (
+              <StatRow label="Average per day" value={average()} />
             )}
-          </For>
+          </Show>
+        </dl>
+        <div class="mt-4">
+          <Wordmark />
         </div>
-      </Deco>
-      <div class="story-reveal text-[0.7rem] font-black uppercase tracking-[0.25em] opacity-80" style={reveal(0)}>
-        BUSIEST DAY
       </div>
-      <div class="story-reveal mt-3 text-2xl font-black uppercase leading-tight tracking-tighter md:text-3xl" style={reveal(1)}>
-        {props.card.date}
+    </>
+  );
+}
+
+function TopArtistSlide(props: { card: TopArtistCard }) {
+  return (
+    <>
+      <p class="story-label">Top artist</p>
+      <div class="story-reveal mt-4">
+        <h2 class="story-name line-clamp-2">{props.card.name}</h2>
+        <p class="mt-2 text-[0.9375rem] opacity-85">
+          {number(props.card.listens)} plays · {props.card.share}% of your plays
+        </p>
       </div>
-      <div class="story-reveal mt-2 flex items-baseline gap-3" style={reveal(2)}>
-        <HeroNumber value={props.card.plays} />
-        <span class="text-lg font-black uppercase tracking-[0.2em] opacity-80">
-          plays
-        </span>
+      <ol class="mt-8">
+        <For each={props.card.ranks}>
+          {(rank) => (
+            <li class="story-rule flex items-baseline gap-3 py-3 text-[0.9375rem]">
+              <span class="w-4 shrink-0 font-mono text-[0.75rem] opacity-60">
+                {rank.rank}
+              </span>
+              <span class="min-w-0 flex-1 truncate" title={rank.name}>
+                {rank.name}
+              </span>
+              <span class="shrink-0 font-mono text-[0.75rem]">
+                {number(rank.listens)}
+              </span>
+            </li>
+          )}
+        </For>
+      </ol>
+      <div class="mt-auto pt-6">
+        <Wordmark />
+      </div>
+    </>
+  );
+}
+
+function TopTrackSlide(props: { card: TopTrackCard }) {
+  return (
+    <>
+      <p class="story-label">Top track</p>
+      <CoverImage
+        src={props.card.imageUrl}
+        alt=""
+        class="story-reveal mt-5 size-[92px] shrink-0 rounded-[10px] object-cover"
+      />
+      <h2 class="story-name story-name--song mt-4 line-clamp-2">
+        {props.card.name}
+      </h2>
+      <p class="mt-1 text-[0.9375rem] opacity-85">
+        {props.card.artistNames} · {number(props.card.listens)} plays
+      </p>
+      <ol class="mt-4">
+        <For each={props.card.ranks}>
+          {(rank) => (
+            <li class="story-rule flex items-baseline gap-3 py-3 text-[0.9375rem]">
+              <span class="w-4 shrink-0 font-mono text-[0.75rem] opacity-60">
+                {rank.rank}
+              </span>
+              <span class="min-w-0 flex-1 truncate" title={rank.name}>
+                {rank.name}
+              </span>
+              <span class="shrink-0 font-mono text-[0.75rem]">
+                {number(rank.listens)}
+              </span>
+            </li>
+          )}
+        </For>
+      </ol>
+      <div class="mt-auto pt-6">
+        <Wordmark />
+      </div>
+    </>
+  );
+}
+
+function HoursSlide(props: { card: HoursCard }) {
+  const peak = () => Math.max(1, ...props.card.hours);
+  const height = (value: number) => `${Math.max(4, Math.round((value / peak()) * 100))}%`;
+
+  return (
+    <>
+      <p class="story-label">When you listen</p>
+      <div class="story-reveal mt-4">
+        <p class="story-value">{formatHour(props.card.peakHour)}</p>
+        <p class="story-unit--quiet mt-1">is your loudest hour</p>
+      </div>
+      <div class="mt-8 flex h-16 items-end gap-[3px]" aria-hidden="true">
+        <For each={props.card.hours}>
+          {(value, index) => (
+            <span
+              class="story-bar flex-1 rounded-t-[2px]"
+              style={{
+                height: height(value),
+                "background-color":
+                  index() === props.card.peakHour
+                    ? "var(--color-coral)"
+                    : "currentColor",
+                opacity: index() === props.card.peakHour ? 1 : 0.4,
+                "animation-delay": `${index() * 12}ms`,
+              }}
+            />
+          )}
+        </For>
+      </div>
+      <div class="mt-2 flex justify-between font-mono text-[0.625rem] opacity-55">
+        <span>12am</span>
+        <span>4am</span>
+        <span>8am</span>
+        <span>12pm</span>
+        <span>4pm</span>
+        <span>8pm</span>
+        <span>11pm</span>
+      </div>
+      <Show when={props.card.lateNightShare}>
+        {(share) => (
+          <p class="mt-5 text-[0.9375rem]">
+            {share()}% of your plays happen after 10pm
+          </p>
+        )}
+      </Show>
+      <div class="mt-auto pt-6">
+        <Wordmark />
+      </div>
+    </>
+  );
+}
+
+function StreakSlide(props: { card: StreakCard }) {
+  const filled = () => Math.min(35, Math.max(0, props.card.current));
+  const month = () =>
+    props.card.longestEndedOn === null
+      ? null
+      : storyMonthName(props.card.longestEndedOn);
+
+  return (
+    <>
+      <p class="story-label">Streak</p>
+      <div class="story-reveal mt-5">
+        <p class="story-value">{number(props.card.current)}</p>
+        <p class="story-unit mt-1">days in a row</p>
+      </div>
+      <Show when={month()}>
+        {(value) => (
+          <p class="mt-4 text-[0.9375rem] opacity-80">
+            Longest: {props.card.longest} days, in {value()}
+          </p>
+        )}
+      </Show>
+      <div class="mt-8 grid grid-cols-7 gap-2" aria-hidden="true">
+        <For each={Array.from({ length: 35 }, (_, index) => index)}>
+          {(index) => (
+            <span
+              class="aspect-square rounded-[4px]"
+              style={{
+                "background-color": "currentColor",
+                opacity: index >= 35 - filled() ? 0.9 : 0.12,
+              }}
+            />
+          )}
+        </For>
+      </div>
+      <div class="mt-auto pt-6">
+        <Wordmark />
+      </div>
+    </>
+  );
+}
+
+function BusiestSlide(props: { card: BusiestCard }) {
+  return (
+    <>
+      <p class="story-label">Biggest day</p>
+      <div class="story-reveal mt-4">
+        <p class="story-value">
+          <time datetime={props.card.dateIso}>{props.card.date}</time>
+        </p>
+        <p class="story-unit--quiet mt-1">
+          {number(props.card.plays)} plays in one day
+        </p>
       </div>
       <Show when={props.card.onePlayText}>
         {(text) => (
-          <p class="story-reveal mt-6 border-t-2 border-current/25 pt-4 text-sm font-bold uppercase leading-6 tracking-wide opacity-80 text-balance" style={reveal(3)}>
-            {text()}
-          </p>
+          <div class="mt-8 rounded-[10px] bg-surface p-4 text-ink">
+            <p class="text-small font-semibold">That day</p>
+            <p class="mt-1 text-small text-mute">{text()}</p>
+          </div>
         )}
       </Show>
-    </div>
+      <div class="mt-auto pt-6">
+        <Wordmark />
+      </div>
+    </>
   );
 }
 
-function SummaryCardView(props: {
-  card: StoryCard & { kind: "summary" };
-  onReplay: () => void;
-  onShare: () => void;
-  copied: boolean;
-}) {
-  const rows = () => [
-    ["TOP ARTIST", props.card.topArtist ?? "—"],
-    ["TOP SONG", props.card.topSong ?? "—"],
-    ["PLAYS", props.card.plays.toLocaleString()],
-    ["HOURS", `${props.card.hours.toFixed(1)}h`],
-    ["STREAK", `${props.card.streak.toLocaleString()} days`],
-  ] as const;
-
+function SummarySlide(props: { card: SummaryCard; onShare: () => void }) {
   return (
-    <div class="relative isolate flex h-full flex-col justify-center p-7 md:p-10">
-      <Deco class="inset-x-0 bottom-0 h-[3cqh]">
-        <ReceiptZigzag />
-      </Deco>
-      <div class="story-reveal text-[0.7rem] font-black uppercase tracking-[0.25em] opacity-80" style={reveal(0)}>
-        YOUR LISTENING RECAP
-      </div>
-      <dl class="story-reveal mt-6 space-y-2" style={reveal(1)}>
-        <For each={rows()}>
-          {([label, value]) => (
-            <div class="flex items-baseline justify-between gap-4 border-b-2 border-current/25 pb-1.5 text-sm font-bold uppercase tracking-wide">
-              <dt class="opacity-60">{label}</dt>
-              <dd class="max-w-[60%] truncate text-right">{value}</dd>
-            </div>
-          )}
-        </For>
+    <>
+      <p class="story-label">{props.card.rangeLabel}</p>
+      <h2 class="story-name story-name--song story-reveal mt-4">
+        That was a lot of music.
+      </h2>
+      <dl class="mt-6">
+        <Show when={props.card.topArtist}>
+          {(artist) => <StatRow label="Top artist" value={artist()} />}
+        </Show>
+        <Show when={props.card.topSong}>
+          {(song) => <StatRow label="Top song" value={song()} />}
+        </Show>
+        <StatRow label="Plays" value={number(props.card.plays)} />
+        <StatRow label="Hours" value={props.card.hours} />
+        <StatRow label="Longest streak" value={`${props.card.streak} days`} />
       </dl>
-      <div class="story-reveal mt-7 flex flex-col gap-3" style={reveal(2)}>
-        <Button class="pointer-events-auto min-h-11" onClick={props.onReplay}>
-          Replay
-        </Button>
-        <Button
-          variant="solid"
-          class="pointer-events-auto min-h-11"
-          onClick={props.onShare}
+      <button
+        type="button"
+        class="story-reveal mt-6 inline-flex h-9 w-fit items-center gap-2 rounded-control border border-surface/60 px-3 text-small font-semibold text-surface transition-colors duration-[var(--dur-hover)] hover:bg-surface/10"
+        onClick={props.onShare}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="size-4"
+          aria-hidden="true"
         >
-          {props.copied ? "Copied" : "Share"}
-        </Button>
-        <a href="/" class={buttonClass("outline", "pointer-events-auto min-h-11")}>
-          Full breakdown →
-        </a>
+          <path d="M12 16V4" />
+          <path d="m7 9 5-5 5 5" />
+          <path d="M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5" />
+        </svg>
+        {props.card.shareLabel}
+      </button>
+      <div class="mt-auto pt-6">
+        <Wordmark />
       </div>
-    </div>
+    </>
   );
 }
 
-function StoryCardView(props: {
-  card: StoryCard;
-  index: number;
-  count: number;
-  snap: boolean;
-  direction: 1 | -1;
-  onReplay: () => void;
-  onShare: () => void;
-  copied: boolean;
-}) {
-  const enterClass = () =>
-    props.snap
-      ? ""
-      : props.direction === 1
-        ? "story-card-enter"
-        : "story-card-enter--back";
-
-  const content = () => {
-    switch (props.card.kind) {
-      case "intro":
-        return <IntroCardView card={props.card} />;
-      case "time":
-        return <TimeCardView card={props.card} />;
-      case "topArtist":
-        return <TopArtistCardView card={props.card} />;
-      case "topTrack":
-        return <TopTrackCardView card={props.card} />;
-      case "hours":
-        return <HoursCardView card={props.card} />;
-      case "streak":
-        return <StreakCardView card={props.card} />;
-      case "busiest":
-        return <BusiestCardView card={props.card} />;
-      case "summary":
-        return (
-          <SummaryCardView
-            card={props.card}
-            onReplay={props.onReplay}
-            onShare={props.onShare}
-            copied={props.copied}
-          />
-        );
-    }
-  };
+function CardBody(props: { card: StoryCard; onShare: () => void }) {
+  const card = () => props.card;
 
   return (
-    <section
-      class={`h-full ${enterClass()}`}
-      aria-roledescription="slide"
-      aria-label={`Card ${props.index + 1} of ${props.count}`}
-    >
-      {content()}
-    </section>
+    <Switch>
+      <Match when={card().kind === "intro"}>
+        <IntroSlide card={card() as IntroCard} />
+      </Match>
+      <Match when={card().kind === "time"}>
+        <TimeSlide card={card() as TimeCard} />
+      </Match>
+      <Match when={card().kind === "topArtist"}>
+        <TopArtistSlide card={card() as TopArtistCard} />
+      </Match>
+      <Match when={card().kind === "topTrack"}>
+        <TopTrackSlide card={card() as TopTrackCard} />
+      </Match>
+      <Match when={card().kind === "hours"}>
+        <HoursSlide card={card() as HoursCard} />
+      </Match>
+      <Match when={card().kind === "streak"}>
+        <StreakSlide card={card() as StreakCard} />
+      </Match>
+      <Match when={card().kind === "busiest"}>
+        <BusiestSlide card={card() as BusiestCard} />
+      </Match>
+      <Match when={card().kind === "summary"}>
+        <SummarySlide card={card() as SummaryCard} onShare={props.onShare} />
+      </Match>
+    </Switch>
   );
 }
 
-/** The phone frame, shared by every story state. */
-function StoryFrame(props: {
-  background: string;
-  text: string;
-  paused: boolean;
-  children: JSX.Element;
-}) {
-  const ink = () => props.background === storyInk;
+/* -------------------------------------------------------------------------- */
+/* The page                                                                   */
 
-  return (
-    <div
-      class={`story-frame relative flex flex-col overflow-hidden ${
-        ink() ? "story-frame--ink" : ""
-      } ${props.paused ? "story-paused" : ""}`}
-      style={`background:${props.background};color:${props.text};padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)`}
-    >
-      {props.children}
-    </div>
-  );
+interface SlideView {
+  readonly card: StoryCard;
+  readonly index: number;
+  readonly revision: number;
+  readonly direction: 1 | -1;
 }
 
-function StoryLoading() {
-  return (
-    <div class="flex h-full flex-col items-center justify-center gap-5 p-8">
-      <div class="insight-vinyl h-24 w-24 rounded-full border-4 border-[var(--ink)] bg-[var(--ink)]">
-        <div class="flex h-full w-full items-center justify-center">
-          <div class="h-8 w-8 rounded-full border-[3px] border-[var(--ink)] bg-[var(--green)]" />
-        </div>
-      </div>
-      <p class="text-xs font-black uppercase tracking-[0.25em] opacity-70">
-        Loading your story_
-      </p>
-    </div>
-  );
-}
-
-function StoryProblem(props: { message: string | null; onRetry: () => void }) {
-  return (
-    <div class="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
-      <p class="text-3xl font-black uppercase leading-none tracking-tighter">
-        No story to tell
-      </p>
-      <p class="max-w-[26ch] text-sm font-bold uppercase leading-6 tracking-wide opacity-80">
-        {props.message ?? "We could not load your listening insights yet."}
-      </p>
-      <div class="mt-2 flex flex-col gap-3">
-        <Button
-          variant="solid"
-          class="pointer-events-auto min-h-11"
-          onClick={props.onRetry}
-        >
-          Try again
-        </Button>
-        <a href="/" class={buttonClass("outline", "pointer-events-auto min-h-11")}>
-          Back to dashboard
-        </a>
-      </div>
-    </div>
-  );
-}
-
-/** The empty-but-loaded state: no listens in the chosen range. */
-function StoryEmpty(props: { rangeLabel: string; preview: boolean }) {
-  const href = (range: string) =>
-    `/story?range=${range}${props.preview ? "&preview=1" : ""}`;
-
-  return (
-    <div class="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
-      <p class="text-3xl font-black uppercase leading-none tracking-tighter">
-        No listens in this range yet
-      </p>
-      <p class="max-w-[26ch] text-sm font-bold uppercase leading-6 tracking-wide opacity-80 text-balance">
-        {props.rangeLabel} has no plays. Try a longer range to find a story.
-      </p>
-      <div class="mt-2 flex flex-col gap-3">
-        <div class="flex flex-wrap justify-center gap-2">
-          <a href={href("week")} class={buttonClass("outline", "pointer-events-auto min-h-11")}>
-            Last 7 days
-          </a>
-          <a href={href("month")} class={buttonClass("outline", "pointer-events-auto min-h-11")}>
-            Last 30 days
-          </a>
-          <a href={href("sixMonths")} class={buttonClass("outline", "pointer-events-auto min-h-11")}>
-            Last 6 months
-          </a>
-          <a href={href("all")} class={buttonClass("outline", "pointer-events-auto min-h-11")}>
-            All time
-          </a>
-        </div>
-        <a href="/" class={buttonClass("solid", "pointer-events-auto min-h-11")}>
-          Back to dashboard
-        </a>
-      </div>
-    </div>
-  );
-}
-
+/**
+ * The listening story (T35).
+ *
+ * A full-viewport viewer: one 390x693 card on a desktop, full-bleed on a
+ * phone, eight progress segments and an auto-advance that can be paused. Arrow
+ * keys, the side arrows and a tap on either half of the card navigate; Escape
+ * closes. The cards themselves come from `buildStoryCards`, which keeps the
+ * data rules pure and tested.
+ */
 export default function StoryPage() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams<{ range?: string; preview?: string }>();
+  const [params] = useSearchParams();
 
-  const range = () => parseRange(searchParams.range ?? null);
-  const preview = () => searchParams.preview === "1";
-  const rangeLabel = () => storyRangeLabel(range());
+  /** A custom range only means something with both dates; otherwise a month. */
+  const requestedRange = () =>
+    statsRangeFromParam(
+      typeof params.range === "string" ? params.range : undefined,
+    );
 
-  const [data, setData] = createSignal<ListeningInsights | null>(
-    preview() ? createPreviewInsights() : null,
+  const from = () => dateParam(params.from);
+  const to = () => dateParam(params.to);
+
+  const range = () =>
+    requestedRange() === "custom" && (from() === undefined || to() === undefined)
+      ? "30d"
+      : requestedRange();
+
+  const [state, setState] = createSignal<StoryState>({ status: "loading" });
+  const [nav, setNav] = createSignal(initialStoryNav(1));
+  const [progress, setProgress] = createSignal(0);
+
+  const dispatch = (action: StoryNavAction) =>
+    setNav((current) => storyNavReducer(current, action));
+
+  const cards = createMemo<StoryCard[]>(() =>
+    state().status === "ready"
+      ? buildStoryCards(
+          (state() as { insights: ListeningInsights }).insights,
+          storyRangeFromStats(range()),
+        )
+      : [],
   );
-  const [error, setError] = createSignal<string | null>(null);
-  const [loading, setLoading] = createSignal(!preview());
-  const [copied, setCopied] = createSignal(false);
-  const [snap, setSnap] = createSignal(false);
-  const [holding, setHolding] = createSignal(false);
-  const [documentHidden, setDocumentHidden] = createSignal(false);
 
-  const load = async (nextRange: InsightsRange) => {
-    if (preview()) return;
-    setLoading(true);
-    setError(null);
+  const count = () => cards().length;
+  const index = () => Math.min(nav().index, Math.max(0, count() - 1));
+
+  const slide = createMemo<SlideView | undefined>(
+    () => {
+      const card = cards()[index()];
+
+      if (card === undefined) return undefined;
+
+      return {
+        card,
+        index: index(),
+        revision: nav().revision,
+        direction: nav().direction,
+      };
+    },
+    {
+      /**
+       * Pause, resume and hold change `nav` without moving the story. Keeping
+       * the same view stops the keyed `<Show>` remounting the card and
+       * replaying its entrance. A new card (a range change recomputes the
+       * cards) still updates the view.
+       */
+      equals: (a, b) =>
+        a?.card === b?.card &&
+        a?.index === b?.index &&
+        a?.revision === b?.revision &&
+        a?.direction === b?.direction,
+    },
+  );
+
+  const load = async () => {
+    setState({ status: "loading" });
 
     try {
-      const result = await accountApi.insights({
-        tzOffset: browserTimezoneOffset(),
-        range: nextRange,
-        fromMs: null,
-        toMs: null,
+      const insights = await api.insights({
+        range: range(),
+        from: range() === "custom" ? from() : undefined,
+        to: range() === "custom" ? to() : undefined,
       });
-      setData(result);
-    } catch (cause) {
-      // A 401 clears the session in `runApi` and the layout redirects to
-      // login, so the story must not paint the raw failure first. Leaving
-      // `error` unset lets the redirect happen cleanly.
-      if (cause instanceof SpotifyUnauthenticatedError) return;
 
-      setError(apiFailureMessage(cause));
-      setData(null);
-    } finally {
-      setLoading(false);
+      setState({ status: "ready", insights });
+    } catch (error) {
+      captureError(error);
+      setState({ status: "error", message: apiFailureMessage(error) });
     }
   };
 
-  // Reload whenever the range (or preview flag) changes in the URL, so the
-  // empty state's range links actually fetch the newly chosen range.
+  // The server renders the shell; the browser fetches the numbers after
+  // hydration, exactly like the overview.
   createEffect(
-    () => ({ nextRange: range(), isPreview: preview() }),
-    ({ nextRange, isPreview }) => {
-      if (isPreview) return;
-
-      void load(nextRange);
+    () => range(),
+    () => {
+      untrack(() => void load());
     },
   );
 
-  const cards = createMemo<StoryCard[]>(() => {
-    const insights = data();
-
-    return insights && insights.totals.listens > 0
-      ? buildStoryCards(insights, range())
-      : [];
-  });
-
-  const [nav, setNav] = createSignal(initialStoryNav(cards().length));
-
+  // A shorter story (fewer cards) clamps the position and restarts the run.
   createEffect(
-    () => cards().length,
-    (count) => {
-      setNav(initialStoryNav(count));
+    () => count(),
+    (length) => {
+      if (length > 0) dispatch({ type: "setCount", count: length });
     },
   );
-
-  const activeCard = (): StoryCard | undefined => cards()[nav().index];
-  const cardKey = () => `${nav().index}:${nav().revision}`;
-  const ready = () => cards().length > 0;
-  const isLast = () => nav().index >= cards().length - 1;
-  const paused = () => nav().paused || documentHidden() || holding();
-
-  // Loaded successfully but the range holds no listens: a distinct, friendly
-  // state from a failure, with a path to other ranges or back to the dashboard.
-  const empty = () => data() !== null && error() === null;
-
-  // What the pause button reports. The hold is momentary, so it never changes
-  // the button; only the user's toggle and the document being hidden do.
-  const pausedNow = () => nav().paused || documentHidden();
-
-  const goNext = (nextSnap: boolean) => {
-    setSnap(nextSnap);
-    setNav((state) => storyNavReducer(state, { type: "next" }));
-  };
-
-  const goPrev = (nextSnap: boolean) => {
-    setSnap(nextSnap);
-    setNav((state) => storyNavReducer(state, { type: "prev" }));
-  };
-
-  // Act on the state the button reports, so a click always lands in the
-  // opposite state: pausing a playing story, or resuming one paused by the
-  // toggle or by the document being hidden.
-  const togglePause = () =>
-    setNav((state) =>
-      storyNavReducer(state, { type: pausedNow() ? "resume" : "pause" }),
-    );
 
   const close = () => navigate("/");
 
-  // Auto-advance runs on a JS timer rather than the progress bar's
-  // `animationend`. That event also fires when an animation is interrupted or
-  // forced to finish (a reduced-motion toggle, a hidden tab, a DevTools
-  // animation freeze), and relying on it cascades the story forward: each
-  // spurious end advances a card, whose fresh progress animation ends just as
-  // immediately, running the whole story to its summary in a blink. The CSS
-  // fill below stays purely decorative and shares `paused()`, so the two
-  // clocks cannot drift apart.
-  let advanceTimer: ReturnType<typeof setTimeout> | undefined;
-  let advanceStartedAt = 0;
-  let advanceRemaining = CARD_DURATION_MS;
+  const share = async () => {
+    if (typeof window === "undefined") return;
 
-  const clearAdvanceTimer = () => {
-    if (advanceTimer !== undefined) clearTimeout(advanceTimer);
-    advanceTimer = undefined;
-  };
+    const url = storyShareUrl(
+      window.location.origin,
+      range(),
+      from(),
+      to(),
+    );
 
-  const armAdvance = () => {
-    clearAdvanceTimer();
-    if (untrack(() => paused() || isLast())) return;
+    try {
+      if (typeof navigator.share === "function") {
+        await navigator.share({ title: "My listening story", url });
 
-    advanceStartedAt = performance.now();
-    advanceTimer = setTimeout(() => {
-      advanceTimer = undefined;
-      if (untrack(() => !paused() && !isLast())) goNext(false);
-    }, advanceRemaining);
-  };
-
-  // A fresh card restarts the countdown from zero, as does the story becoming
-  // ready (the loading state parks on a single placeholder card with no timer).
-  createEffect(
-    () => ({ revision: nav().revision, count: cards().length }),
-    () => {
-      advanceRemaining = CARD_DURATION_MS;
-      armAdvance();
-    },
-  );
-
-  // Pausing freezes the countdown; resuming continues from where it stopped.
-  createEffect(
-    () => paused(),
-    (isPaused) => {
-      if (isPaused) {
-        if (advanceTimer !== undefined) {
-          advanceRemaining = Math.max(
-            0,
-            advanceRemaining - (performance.now() - advanceStartedAt),
-          );
-          clearAdvanceTimer();
-        }
-      } else {
-        armAdvance();
+        return;
       }
-    },
-  );
 
-  // Hold-to-pause: a press that outlasts 150ms pauses; releasing resumes and
-  // must not fire the navigation the release would otherwise trigger.
-  let holdTimer: ReturnType<typeof setTimeout> | undefined;
-  let suppressClick = false;
+      await navigator.clipboard.writeText(url);
+      toast("Link copied", { description: url.replace(/^https?:\/\//, "") });
+    } catch (error) {
+      // A dismissed share sheet is not a failure.
+      if (error instanceof DOMException && error.name === "AbortError") return;
 
-  const onCardPointerDown = () => {
-    suppressClick = false;
-    if (holdTimer !== undefined) clearTimeout(holdTimer);
-    holdTimer = setTimeout(() => {
-      setHolding(true);
-      suppressClick = true;
-    }, 150);
+      captureError(error);
+      toast("Couldn't share the link", {
+        description: "Copy it from the address bar instead.",
+      });
+    }
   };
 
-  const navClick = (action: "next" | "prev") => {
-    if (suppressClick) {
-      suppressClick = false;
+  /* Auto-advance. The card owns its own timer so pausing keeps the elapsed
+     time and resuming carries on, rather than restarting the slide. Reduced
+     motion keeps the timer but draws the segment complete instead of growing
+     it. */
+  let lastIndex = -1;
+  let lastRevision = -1;
+  let elapsed = 0;
+  let startedAt = 0;
+  let frame = 0;
+  let timeout: number | undefined;
+
+  const stopTimer = () => {
+    if (frame !== 0) cancelAnimationFrame(frame);
+    frame = 0;
+
+    if (timeout !== undefined) {
+      window.clearTimeout(timeout);
+      timeout = undefined;
+    }
+  };
+
+  const tick = (now: number) => {
+    const total = elapsed + (now - startedAt);
+    const value = Math.min(1, total / slideDurationMs);
+
+    setProgress(value);
+
+    if (value >= 1) {
+      dispatch({ type: "next" });
 
       return;
     }
 
-    if (action === "next") goNext(false);
-    else goPrev(false);
+    frame = requestAnimationFrame(tick);
   };
 
-  const resetHold = () => {
-    if (holdTimer !== undefined) clearTimeout(holdTimer);
-    holdTimer = undefined;
-    setHolding(false);
-  };
-
-  const onVisibility = () => setDocumentHidden(document.hidden);
-
-  onSettled(() => {
-    window.addEventListener("pointerup", resetHold);
-    window.addEventListener("pointercancel", resetHold);
-    document.addEventListener("visibilitychange", onVisibility);
-    setDocumentHidden(document.hidden);
-
-    return () => {
-      clearAdvanceTimer();
-      window.removeEventListener("pointerup", resetHold);
-      window.removeEventListener("pointercancel", resetHold);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  });
-
-  // Preload the next cards' cover art so a top-track card appears instantly.
   createEffect(
-    () => nav().index,
-    (index) => {
-      for (const card of cards().slice(index + 1, index + 3)) {
-        if (card.kind === "topTrack" && card.imageUrl) {
-          new Image().src = card.imageUrl;
-        }
+    () => [index(), nav().revision, nav().paused, count()] as const,
+    ([position, revision, paused, length]) => {
+      if (position !== lastIndex || revision !== lastRevision) {
+        lastIndex = position;
+        lastRevision = revision;
+        elapsed = 0;
+        // The last slide's timer is already being replaced; without this the
+        // elapsed time from it would be added to the new slide's clock and
+        // could skip it at once.
+        startedAt = 0;
+        setProgress(0);
       }
+
+      if (startedAt !== 0) {
+        elapsed += performance.now() - startedAt;
+        startedAt = 0;
+      }
+
+      stopTimer();
+
+      // The summary is the end: there is nothing to advance to, so its
+      // segment reads complete rather than empty.
+      if (length > 0 && position >= length - 1) {
+        setProgress(1);
+
+        return;
+      }
+
+      if (paused || length <= 1) return;
+      if (typeof window === "undefined") return;
+
+      if (prefersReducedMotion()) {
+        setProgress(1);
+        timeout = window.setTimeout(() => {
+          dispatch({ type: "next" });
+        }, Math.max(0, slideDurationMs - elapsed));
+
+        return;
+      }
+
+      startedAt = performance.now();
+      frame = requestAnimationFrame(tick);
     },
   );
 
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.repeat) return;
+  onCleanup(stopTimer);
+
+  /* One gesture handles tap-to-advance, hold-to-pause and swipe-down-to-close.
+     A press on a button or link is left alone. */
+  let gesture = { x: 0, y: 0, startedAt: 0, paused: false, active: false };
+
+  const onPointerDown = (event: PointerEvent & { currentTarget: HTMLElement }) => {
+    if (isInteractive(event.target)) return;
+
+    gesture = {
+      x: event.clientX,
+      y: event.clientY,
+      startedAt: performance.now(),
+      paused: !nav().paused,
+      active: true,
+    };
+
+    if (gesture.paused) dispatch({ type: "pause" });
+
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  };
+
+  const finishGesture = (
+    event: PointerEvent & { currentTarget: HTMLElement },
+  ) => {
+    if (!gesture.active) return;
+
+    gesture.active = false;
+
+    const dx = event.clientX - gesture.x;
+    const dy = event.clientY - gesture.y;
+    const held = performance.now() - gesture.startedAt;
+
+    if (gesture.paused) dispatch({ type: "resume" });
+
+    if (dy > 90 && Math.abs(dy) > Math.abs(dx) * 1.4) {
+      close();
+
+      return;
+    }
+
+    // A hold, or a deliberate horizontal swipe, is not a tap.
+    if (held >= 300) return;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)) return;
+
+    const rect = event.currentTarget.getBoundingClientRect();
+    const left = event.clientX - rect.left < rect.width * 0.3;
+
+    dispatch({ type: left ? "prev" : "next" });
+  };
+
+  const onPointerCancel = () => {
+    if (!gesture.active) return;
+
+    gesture.active = false;
+
+    if (gesture.paused) dispatch({ type: "resume" });
+  };
+
+  const onKey = (event: KeyboardEvent) => {
+    if (event.defaultPrevented) return;
 
     switch (event.key) {
       case "ArrowRight":
         event.preventDefault();
-        goNext(true);
-        break;
+        dispatch({ type: "next" });
+        return;
       case "ArrowLeft":
         event.preventDefault();
-        goPrev(true);
-        break;
-      case "p":
-      case "P":
+        dispatch({ type: "prev" });
+        return;
+      case "Escape":
         event.preventDefault();
-        togglePause();
-        break;
-      case " ": {
-        const target = event.target;
-
-        if (
-          target instanceof HTMLElement &&
-          (target.tagName === "BUTTON" || target.tagName === "A")
-        ) {
-          return;
-        }
-
+        close();
+        return;
+      case " ":
+        // A focused button handles Space itself; the page only toggles the
+        // story's own pause when nothing else claimed the key.
+        if (isInteractive(event.target)) return;
         event.preventDefault();
-        togglePause();
-        break;
-      }
+        dispatch({ type: "togglePause" });
+        return;
+      default:
+        return;
     }
   };
 
-  const share = async () => {
-    const card = activeCard();
+  onSettled(() => {
+    window.addEventListener("keydown", onKey);
 
-    if (!card || card.kind !== "summary") return;
-
-    const text = [
-      "My Spotistats story",
-      `${card.plays.toLocaleString()} plays`,
-      card.topArtist ? `top artist: ${card.topArtist}` : null,
-      card.topSong ? `top song: ${card.topSong}` : null,
-    ]
-      .filter(Boolean)
-      .join(" · ");
-
-    const url = typeof window === "undefined" ? "" : window.location.href;
-
-    if (typeof navigator.share === "function") {
-      try {
-        await navigator.share({ title: "Spotistats", text, url });
-      } catch {
-        // The user dismissed the share sheet; nothing to do.
-      }
-
-      return;
-    }
-
-    try {
-      await navigator.clipboard.writeText(`${text} ${url}`);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // Clipboard unavailable; the button simply does nothing further.
-    }
-  };
-
-  const replay = () =>
-    setNav((state) => storyNavReducer(state, { type: "replay" }));
-
-  const frameBackground = () => activeCard()?.background ?? storyPaper;
-  const frameText = () => activeCard()?.text ?? storyInk;
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) close();
-      }}
-    >
-      <DialogBackdrop class="story-backdrop" />
-      <DialogContent class="story-dialog">
-        <DialogTitle class="sr-only">Your listening story</DialogTitle>
-        <StoryFrame
-          background={frameBackground()}
-          text={frameText()}
-          paused={paused()}
+    <main class="story-root relative flex min-h-dvh flex-col bg-ink" tabindex="-1">
+      <h1 class="sr-only">Your listening story</h1>
+      <p class="sr-only" aria-live="polite">
+        {count() === 0
+          ? ""
+          : `Slide ${index() + 1} of ${count()}${nav().paused ? ", paused" : ""}`}
+      </p>
+
+      <div class="flex flex-1 items-stretch justify-center md:items-center md:gap-16 md:p-8">
+        <Show when={count() > 1}>
+          <button
+            type="button"
+            class="hidden size-11 shrink-0 place-items-center self-center rounded-full border border-white/20 bg-white/10 text-white transition-colors duration-[var(--dur-hover)] hover:bg-white/20 disabled:opacity-30 md:grid"
+            aria-label="Previous slide"
+            disabled={index() === 0}
+            onClick={() => dispatch({ type: "prev" })}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="size-5"
+              aria-hidden="true"
+            >
+              <path d="m15 5-7 7 7 7" />
+            </svg>
+          </button>
+        </Show>
+
+        <Show
+          when={slide()}
+          keyed
+          fallback={
+            <StoryPlaceholder
+              state={state()}
+              empty={count() === 0}
+              onRetry={() => void load()}
+              onClose={close}
+            />
+          }
         >
-          <div class="flex h-full flex-col" onKeyDown={onKeyDown}>
-            <Show when={ready()}>
-              <div class="px-4 pt-4 sm:px-5">
-                <Show when={cardKey()} keyed>
-                  {(_key) => (
-                    <div class="story-progress" aria-hidden="true">
-                      <For each={cards()}>
-                        {(_card, index) => {
-                          const state =
-                            index() < nav().index ||
-                            (index() === nav().index && isLast())
-                              ? "done"
-                              : index() === nav().index
-                                ? "active"
-                                : "empty";
-
-                          return (
-                            <div class="story-progress-segment">
-                              <div class="story-progress-track" />
-                              <div
-                                class={`story-progress-fill ${
-                                  state === "active"
-                                    ? "story-progress-fill--active"
-                                    : state === "done"
-                                      ? "story-progress-fill--done"
-                                      : ""
-                                }`}
-                              />
-                            </div>
-                          );
-                        }}
-                      </For>
-                    </div>
-                  )}
-                </Show>
-              </div>
-
-              <div class="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
-                <span class="text-[0.6rem] font-black uppercase tracking-[0.2em] opacity-80">
-                  {rangeLabel()}
-                </span>
-                <div class="flex flex-row-reverse items-center gap-2">
-                  <button
-                    type="button"
-                    aria-label="Close story"
-                    onClick={close}
-                    class="flex h-11 w-11 items-center justify-center border-[3px] border-current text-sm font-black"
-                  >
-                    ✕
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={pausedNow() ? "true" : "false"}
-                    aria-label={pausedNow() ? "Play" : "Pause"}
-                    onClick={togglePause}
-                    class="flex h-11 w-11 items-center justify-center border-[3px] border-current text-sm font-black"
-                  >
-                    {pausedNow() ? "▶" : "⏸"}
-                  </button>
-                </div>
-              </div>
-            </Show>
-
-            <Show
-              when={ready()}
-              fallback={
-                <div class="relative flex flex-1 flex-col">
-                  <div class="flex justify-end px-4 pt-4 sm:px-5">
-                    <button
-                      type="button"
-                      aria-label="Close story"
-                      onClick={close}
-                      class="flex h-11 w-11 items-center justify-center border-[3px] border-current text-sm font-black"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                  <div class="relative flex flex-1 items-center justify-center">
-                    <Show when={loading()}>
-                      <StoryLoading />
-                    </Show>
-                    <Show when={!loading() && empty()}>
-                      <StoryEmpty rangeLabel={rangeLabel()} preview={preview()} />
-                    </Show>
-                    <Show when={!loading() && !empty()}>
-                      <StoryProblem
-                        message={error()}
-                        onRetry={() => void load(range())}
-                      />
-                    </Show>
-                  </div>
-                </div>
-              }
+          {(view) => (
+            <article
+              class="story-frame relative touch-pan-y select-none overflow-hidden"
+              style={{ background: view.card.background, color: view.card.text }}
+              aria-roledescription="slide"
+              aria-label={`${view.index + 1} of ${count()}`}
+              onPointerDown={onPointerDown}
+              onPointerUp={finishGesture}
+              onPointerCancel={onPointerCancel}
             >
               <div
-                class="relative flex-1 overflow-hidden"
-                onPointerDown={onCardPointerDown}
+                class={`flex h-full flex-col px-6 pb-[max(1.5rem,var(--safe-bottom))] pt-[calc(1.5rem+var(--safe-top))] ${view.direction === 1 ? "story-card-enter" : "story-card-enter--back"}`}
               >
-                <button
-                  type="button"
-                  tabindex="-1"
-                  aria-label="Previous"
-                  onClick={() => navClick("prev")}
-                  class="story-nav-button absolute inset-y-0 left-0 w-[35%]"
+                <Progress
+                  count={count()}
+                  index={view.index}
+                  progress={progress()}
                 />
-                <button
-                  type="button"
-                  tabindex="-1"
-                  aria-label="Next"
-                  onClick={() => navClick("next")}
-                  class="story-nav-button absolute inset-y-0 right-0 w-[65%]"
-                />
-                <div class="pointer-events-none relative z-10 h-full">
-                  <Show when={cardKey()} keyed>
-                    {(_key) => {
-                      const card = activeCard();
-
-                      return card ? (
-                        <StoryCardView
-                          card={card}
-                          index={nav().index}
-                          count={cards().length}
-                          snap={snap()}
-                          direction={nav().direction}
-                          onReplay={replay}
-                          onShare={() => void share()}
-                          copied={copied()}
-                        />
-                      ) : null;
-                    }}
-                  </Show>
-                </div>
+                <CardBody card={view.card} onShare={() => void share()} />
               </div>
+            </article>
+          )}
+        </Show>
+
+        <Show when={count() > 1}>
+          <button
+            type="button"
+            class="hidden size-11 shrink-0 place-items-center self-center rounded-full border border-white/20 bg-white/10 text-white transition-colors duration-[var(--dur-hover)] hover:bg-white/20 disabled:opacity-30 md:grid"
+            aria-label="Next slide"
+            disabled={index() >= count() - 1}
+            onClick={() => dispatch({ type: "next" })}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="size-5"
+              aria-hidden="true"
+            >
+              <path d="m9 5 7 7-7 7" />
+            </svg>
+          </button>
+        </Show>
+      </div>
+
+      <Show when={state().status === "ready" && count() > 0}>
+        <div class="absolute bottom-[calc(1rem+var(--safe-bottom))] right-[calc(1rem+var(--safe-right))] z-20 flex gap-2 md:bottom-[max(1.5rem,var(--safe-bottom))] md:right-[max(1.5rem,var(--safe-right))]">
+          <button
+            type="button"
+            class="grid size-10 place-items-center rounded-full bg-paper text-ink shadow-sm transition-opacity duration-[var(--dur-hover)] hover:opacity-85"
+            aria-label={nav().paused ? "Resume story" : "Pause story"}
+            aria-pressed={nav().paused ? "true" : "false"}
+            onClick={() => dispatch({ type: "togglePause" })}
+          >
+            <Show
+              when={nav().paused}
+              fallback={
+                <svg viewBox="0 0 24 24" fill="currentColor" class="size-4" aria-hidden="true">
+                  <rect x="7" y="5" width="3.5" height="14" rx="1" />
+                  <rect x="13.5" y="5" width="3.5" height="14" rx="1" />
+                </svg>
+              }
+            >
+              <svg viewBox="0 0 24 24" fill="currentColor" class="size-4" aria-hidden="true">
+                <path d="M8 5.5v13l11-6.5-11-6.5Z" />
+              </svg>
             </Show>
+          </button>
+          <button
+            type="button"
+            class="grid size-10 place-items-center rounded-full bg-paper text-ink shadow-sm transition-opacity duration-[var(--dur-hover)] hover:opacity-85"
+            aria-label="Close story"
+            onClick={close}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              class="size-4"
+              aria-hidden="true"
+            >
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+      </Show>
+    </main>
+  );
+}
+
+/**
+ * The loading, empty and error card. An empty range is not a failed read: it
+ * says there is nothing to tell and points at the setting that starts history.
+ */
+function StoryPlaceholder(props: {
+  state: StoryState;
+  empty: boolean;
+  onRetry: () => void;
+  onClose: () => void;
+}) {
+  const filled = () => props.state.status === "ready" && props.empty;
+
+  return (
+    <div
+      class="story-frame flex flex-col items-center justify-center gap-4 overflow-hidden bg-white/5 p-6 text-center text-paper"
+    >
+      <Show
+        when={filled()}
+        fallback={
+          <Show
+            when={props.state.status === "error"}
+            fallback={
+              <p class="story-label" role="status">
+                Loading your story…
+              </p>
+            }
+          >
+            <div class="w-full rounded-tile bg-surface p-6 text-ink">
+              <h2 class="text-card-title font-semibold">The story didn't load</h2>
+              <p class="mt-2 text-small text-mute">
+                {props.state.status === "error" ? props.state.message : ""}
+              </p>
+              <div class="mt-5 flex flex-col gap-2">
+                <button
+                  type="button"
+                  class="h-10 rounded-control bg-cobalt px-4 text-small font-semibold text-white"
+                  onClick={props.onRetry}
+                >
+                  Try again
+                </button>
+                <button
+                  type="button"
+                  class="h-10 rounded-control border border-line px-4 text-small font-semibold text-ink"
+                  onClick={props.onClose}
+                >
+                  Back to Spotistats
+                </button>
+              </div>
+            </div>
+          </Show>
+        }
+      >
+        <div class="w-full rounded-tile bg-surface p-6 text-ink">
+          <h2 class="text-card-title font-semibold">Nothing to tell yet</h2>
+          <p class="mt-2 text-small text-mute">
+            Turn on history for a service, and your next listens become a
+            story.
+          </p>
+          <div class="mt-5 flex flex-col gap-2">
+            <button
+              type="button"
+              class="h-10 rounded-control bg-cobalt px-4 text-small font-semibold text-white"
+              onClick={props.onClose}
+            >
+              Back to Spotistats
+            </button>
+            <a
+              href="/settings/connections"
+              class="inline-flex h-10 items-center justify-center rounded-control border border-line px-4 text-small font-semibold text-ink no-underline"
+            >
+              Open Connections
+            </a>
           </div>
-        </StoryFrame>
-      </DialogContent>
-    </Dialog>
+        </div>
+      </Show>
+    </div>
   );
 }

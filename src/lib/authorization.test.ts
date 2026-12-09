@@ -3,11 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   authorizationExpiry,
   authorizationNeedsReconnect,
+  isAuthorizationRejection,
   isClientCredentialFailure,
+  oauthErrorCode,
   reauthMessage,
   reconnectWarningMs,
   refreshTokenLifetimeMs,
-  spotifyErrorCode,
 } from "./authorization";
 
 /** 2026-04-22, roughly when the listening-stats sync first shipped. */
@@ -47,27 +48,42 @@ describe("authorizationNeedsReconnect", () => {
   });
 });
 
-describe("spotifyErrorCode", () => {
+describe("oauthErrorCode", () => {
   it("reads the RFC 6749 error code out of the body", () => {
     expect(
-      spotifyErrorCode(
+      oauthErrorCode(
         '{"error":"invalid_grant","error_description":"Refresh token expired"}',
       ),
     ).toBe("invalid_grant");
   });
 
   it("is null when the body carries no code", () => {
-    expect(spotifyErrorCode("Bad Request")).toBeNull();
+    expect(oauthErrorCode("Bad Request")).toBeNull();
   });
 });
 
 describe("isClientCredentialFailure", () => {
-  it("recognises invalid_client", () => {
+  it("recognises the codes for the app's own credentials", () => {
     expect(isClientCredentialFailure('{"error":"invalid_client"}')).toBe(true);
+    expect(isClientCredentialFailure('{"error":"unauthorized_client"}')).toBe(
+      true,
+    );
   });
 
   it("does not mistake a lapsed user authorization for it", () => {
     expect(isClientCredentialFailure('{"error":"invalid_grant"}')).toBe(false);
+  });
+});
+
+describe("isAuthorizationRejection", () => {
+  it("recognises the codes for a dead user grant", () => {
+    expect(isAuthorizationRejection('{"error":"invalid_grant"}')).toBe(true);
+    expect(isAuthorizationRejection('{"error":"invalid_token"}')).toBe(true);
+  });
+
+  it("does not blame the user for the app's credentials", () => {
+    expect(isAuthorizationRejection('{"error":"invalid_client"}')).toBe(false);
+    expect(isAuthorizationRejection('{"error":"server_error"}')).toBe(false);
   });
 });
 
