@@ -208,4 +208,12 @@ describe("migrationJobId", () => {
       migrationJobId("run", "user-a"),
     );
   });
+
+  it("makes Spotify ids with other characters valid instance ids", () => {
+    const id = migrationJobId("run", "carmen.l.j");
+
+    expect(id).toMatch(/^[A-Za-z0-9_][A-Za-z0-9_-]*$/);
+    expect(id).not.toBe(migrationJobId("run", "carmen_l_j"));
+    expect(migrationJobId("run", "carmen.l.j")).toBe(id);
+  });
 });

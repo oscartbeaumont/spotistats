@@ -135,8 +135,34 @@ export const applyStartFailures = (
   return { ...state, active, results };
 };
 
-/** Workflow instance and job ids are derived, so a retried start is the same start. */
+/**
+ * A short, stable FNV-1a digest, so two user ids that sanitise to the same
+ * text still get different instance ids.
+ */
+const digest = (value: string): string => {
+  let hash = 0x811c9dc5;
+
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+
+  return hash.toString(36);
+};
+
+/**
+ * Workflow instance and job ids are derived, so a retried start is the same
+ * start. Workflows only accept letters, digits, `-` and `_` in an instance
+ * id, but Spotify user ids can hold other characters (`carmen.l.j`), so those
+ * are replaced and a digest of the original keeps the id unique.
+ */
 export const migrationJobId = (
   runId: string,
   spotifyUserId: string,
-): string => `migrate-${runId}-${spotifyUserId}`;
+): string => {
+  const safe = spotifyUserId.replaceAll(/[^A-Za-z0-9_-]/g, "_");
+
+  return safe === spotifyUserId
+    ? `migrate-${runId}-${spotifyUserId}`
+    : `migrate-${runId}-${safe}-${digest(spotifyUserId)}`;
+};
