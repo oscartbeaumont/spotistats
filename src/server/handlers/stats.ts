@@ -12,6 +12,7 @@ import {
   type TopPage,
 } from "~/api";
 import { csvCell } from "~/lib/download";
+import { externalHref } from "~/lib/url";
 
 import type { RankingUnavailable } from "../rankings";
 import type { TopRange } from "../services/MusicService";
@@ -49,6 +50,29 @@ export interface RankingRequest {
 export type RankingsResolver = (
   request: RankingRequest,
 ) => Effect.Effect<TopPage, RankingUnavailable | UpstreamError>;
+
+/**
+ * Lazy artist portraits, resolved outside this layer like the rankings.
+ *
+ * The resolver owns the store read and the optional catalog lookup, and it
+ * must never fail: an unavailable portrait is a missing image, not a failed
+ * Top page. The API still declares the stats errors because resolving the
+ * session can fail before the resolver is reached.
+ */
+export interface ArtistImageRequest {
+  readonly accountId: string;
+  readonly names: readonly string[];
+}
+
+export type ArtistImageResolver = (
+  request: ArtistImageRequest,
+) => Effect.Effect<
+  ReadonlyArray<{ readonly name: string; readonly imageUrl: string }>,
+  never
+>;
+
+/** The safe default: no portraits rather than no list. */
+const noArtistImages: ArtistImageResolver = () => Effect.succeed([]);
 
 /**
  * The ranges every native ranking has (services/MusicService.ts). A year is
@@ -379,6 +403,7 @@ export const createHistoryExportRoutes = (
 export const StatsGroupLive = <R = never>(
   resolveAccount: StatsAccountResolver<R>,
   rankings?: RankingsResolver,
+  artistImageResolver?: ArtistImageResolver,
 ) =>
   HttpApiBuilder.group(Api, "stats", (handlers) =>
     handlers
@@ -479,6 +504,54 @@ export const StatsGroupLive = <R = never>(
             () => store.recent(bounded(query.limit, 20, 1, 100)),
             "Failed to read recent plays",
           );
+        }),
+      )
+      .handle("artistImages", ({ request, payload }) =>
+        Effect.gen(function* () {
+          const accountId = yield* resolveAccount(request);
+          // Trim and de-duplicate before the resolver sees them, so one row
+          // shown twice cannot spend the lookup twice.
+          const names = [
+            ...new Set(
+              payload.names
+                .map((name) => name.trim())
+                .filter((name) => name !== "" && name.length <= 200),
+            ),
+          ].slice(0, 50);
+
+          if (names.length === 0) return { images: [] };
+
+          // The resolver is declared total, but a defect must still leave the
+          // page with its list rather than a 500.
+          const resolved = yield* (artistImageResolver ?? noArtistImages)({
+            accountId,
+            names,
+          }).pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("Artist image resolution failed", cause).pipe(
+                Effect.as(
+                  [] as ReadonlyArray<{
+                    readonly name: string;
+                    readonly imageUrl: string;
+                  }>,
+                ),
+              ),
+            ),
+          );
+          const seen = new Set<string>();
+          const images: Array<{ name: string; imageUrl: string }> = [];
+
+          for (const image of resolved) {
+            const key = image.name.trim().toLowerCase();
+            const imageUrl = externalHref(image.imageUrl);
+
+            if (key === "" || imageUrl === undefined || seen.has(key)) continue;
+
+            seen.add(key);
+            images.push({ name: image.name, imageUrl });
+          }
+
+          return { images };
         }),
       )
       .handle("exportJson", ({ request }) =>

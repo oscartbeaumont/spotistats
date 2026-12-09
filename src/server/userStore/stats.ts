@@ -507,7 +507,13 @@ const readTopArtists = (sql: Sql, range: Bounds) =>
   sql.exec<TopArtistRow>(
     `select
        a.name as name,
-       max(t.image_url) as imageUrl,
+       -- A stored artist portrait wins; otherwise the most-played artwork
+       -- gives the public page a cover without another lookup.
+       coalesce(
+         (select max(s.image_url) from artist_sources s
+          where lower(trim(s.name)) = lower(trim(a.name)) and s.image_url is not null),
+         max(t.image_url)
+       ) as imageUrl,
        count(*) as listens,
        count(distinct p.track_id) as tracks,
        -- Names come from different providers, so casing and stray whitespace
@@ -1154,6 +1160,7 @@ type TopTrackPageRow = {
 
 type TopArtistPageRow = {
   name: string;
+  imageUrl: string | null;
   listens: number;
   tracks: number;
 };
@@ -1206,10 +1213,18 @@ const readTopArtistPage = (sql: Sql, range: Bounds, limit: number, offset: numbe
   sql.exec<TopArtistPageRow>(
     `select
        a.name as name,
+       -- A stored artist portrait wins; when the store never saw the artist's
+       -- own page, the best track cover still gives the row an image.
+       coalesce(
+         (select max(s.image_url) from artist_sources s
+          where lower(trim(s.name)) = lower(trim(a.name)) and s.image_url is not null),
+         max(t.image_url)
+       ) as imageUrl,
        count(*) as listens,
        count(distinct p.track_id) as tracks
      from plays p
      inner join track_artists a on a.track_id = p.track_id
+     inner join tracks t on t.id = p.track_id
      where p.duplicate_of is null and p.played_at_ms >= ? and p.played_at_ms <= ?
      group by a.name
      order by listens desc, name asc
@@ -1341,7 +1356,7 @@ export const top = (
         type: "artist" as const,
         service: null,
         name: row.name,
-        imageUrl: null,
+        imageUrl: row.imageUrl,
         externalUrl: null,
         listens: row.listens,
         tracks: row.tracks,

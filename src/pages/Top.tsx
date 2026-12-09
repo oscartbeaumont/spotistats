@@ -24,6 +24,7 @@ import type {
 } from "~/api";
 import { api, apiFailureMessage } from "~/client/api";
 import { useSession } from "~/client/session";
+import { ArtistCover } from "~/components/ArtistCover";
 import { CoverImage } from "~/components/CoverImage";
 import { motionTokens, prefersReducedMotion, staggerStyle } from "~/lib/motion";
 import {
@@ -41,6 +42,13 @@ import {
   shortcutBlocked,
 } from "~/lib/shortcut";
 import { externalHref } from "~/lib/url";
+import {
+  offsetForPage,
+  pageForIndex,
+  pagesForWindow,
+  topRowHeight,
+  virtualWindow,
+} from "~/lib/virtualList";
 import { Alert } from "~/ui/Alert";
 import { Button } from "~/ui/Button";
 import { Card } from "~/ui/Card";
@@ -60,6 +68,12 @@ const pageSize = 12;
 
 /** How close the footer has to be before the next page is fetched. */
 const prefetchMargin = "900px 0px";
+
+/** Rows rendered above and below the viewport in the virtualised history list. */
+const overscan = 5;
+
+/** How far below the viewport the append-mode prefetch keeps filling. */
+const prefetchDistance = 1_400;
 
 const kinds = [
   { kind: "tracks", label: "Tracks", heading: "Track" },
@@ -141,6 +155,8 @@ function RowContent(props: {
   row: TopRow;
   index: number;
   kind: TopKind;
+  /** The resolved artist portrait, when one arrived after the row did. */
+  imageUrl: () => string | null;
 }) {
   const title = () => props.row.name;
   const subtitle = () => {
@@ -162,11 +178,22 @@ function RowContent(props: {
       <span class="font-mono text-mono-data text-mute">
         {String(props.index + 1).padStart(2, "0")}
       </span>
-      <CoverImage
-        src={props.row.imageUrl}
-        alt=""
-        class="h-10 w-10 rounded-control bg-prev object-cover"
-      />
+      <Show
+        when={props.kind === "artists"}
+        fallback={
+          <CoverImage
+            src={props.imageUrl()}
+            alt=""
+            class="h-10 w-10 rounded-control bg-prev object-cover"
+          />
+        }
+      >
+        <ArtistCover
+          src={props.imageUrl()}
+          name={props.row.name}
+          size="md"
+        />
+      </Show>
       <span class="min-w-0">
         <span class="block truncate text-body font-normal text-ink">
           {title()}
@@ -211,8 +238,62 @@ function RowContent(props: {
   );
 }
 
+/**
+ * Every row is exactly one `topRowHeight` tall. The virtual list measures the
+ * scrollbar in whole rows, so a row that grew would put every row after it out
+ * of place; the content is centred inside the fixed height instead.
+ */
+/**
+ * A row the browser has reserved space for but the page has not arrived yet.
+ * It is the same height as a real row, so filling it never moves the reader's
+ * scroll position. The first slot of a page that failed carries the retry, so
+ * the message appears where the gap is rather than in a footer far away.
+ */
+function RowPlaceholder(props: {
+  index: number;
+  total: number;
+  failed: boolean;
+  onRetry: () => void;
+}) {
+  if (props.failed) {
+    const first = props.index + 1;
+    const last = Math.min(props.index + pageSize, props.total);
+
+    return (
+      <li class="border-b border-line last:border-b-0">
+        <div class="flex h-[4.25rem] items-center justify-between gap-3 px-pad text-small">
+          <span class="text-mute">
+            {first === last
+              ? `Row ${first} didn't load.`
+              : `Rows ${first} to ${last} didn't load.`}
+          </span>
+          <Button variant="secondary" size="sm" onClick={props.onRetry}>
+            Retry
+          </Button>
+        </div>
+      </li>
+    );
+  }
+
+  return (
+    <li aria-hidden="true" class="border-b border-line last:border-b-0">
+      <div class={rowClass}>
+        <Skeleton class="h-3.5 w-5" />
+        <Skeleton class="h-10 w-10 rounded-control" />
+        <div class="min-w-0">
+          <Skeleton class="h-[22px] w-48 max-w-full" />
+          <Skeleton class="mt-0.5 h-[19px] w-32 max-w-full" />
+        </div>
+        <Skeleton class="ml-auto h-3.5 w-8" />
+        <Skeleton class="hidden h-3.5 w-16 md:block" />
+        <Skeleton class="h-4 w-4 justify-self-end" />
+      </div>
+    </li>
+  );
+}
+
 const rowClass =
-  "grid w-full grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_auto_1rem] items-center gap-3 px-pad py-3 text-left no-underline md:grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_4rem_7rem_1rem]";
+  "grid h-[4.25rem] w-full grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_auto_1rem] items-center gap-3 px-pad text-left no-underline md:grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_4rem_7rem_1rem]";
 
 const kindTabClass = (current: boolean) =>
   `relative inline-flex min-h-11 items-center px-1.5 text-body no-underline transition-colors duration-[var(--dur-hover)] md:px-3 ${
@@ -250,9 +331,25 @@ export default function TopMusicPage() {
   const kindInfo = () =>
     kinds.find((candidate) => candidate.kind === kind()) ?? kinds[0];
 
-  const [rows, setRows] = createSignal<readonly TopRow[]>([]);
+  /**
+   * The list's rows by absolute position. A known total reserves every slot up
+   * front, so the scrollbar describes the whole ranking and a row that has not
+   * arrived is a placeholder rather than missing space. A source without a
+   * total appends, and only ever holds what it has read.
+   */
+  const [slots, setSlots] = createSignal<readonly (TopRow | null)[]>([]);
   const [total, setTotal] = createSignal<number | null>(null);
   const [nextOffset, setNextOffset] = createSignal<number | null>(null);
+  const [loadedCount, setLoadedCount] = createSignal(0);
+  const [windowRange, setWindowRange] = createSignal({ start: 0, end: pageSize });
+  const [failedPages, setFailedPages] = createSignal<ReadonlySet<number>>(
+    new Set(),
+  );
+  const [fetchingPages, setFetchingPages] = createSignal(0);
+  /** Artist portraits resolved after the row arrived, by name. */
+  const [imageOverrides, setImageOverrides] = createSignal<
+    ReadonlyMap<string, string>
+  >(new Map());
   const [insights, setInsights] = createSignal<ListeningInsights | null>(null);
   const [insightsBusy, setInsightsBusy] = createSignal(false);
   const [settledOnce, setSettledOnce] = createSignal(false);
@@ -269,6 +366,13 @@ export default function TopMusicPage() {
   /** The request currently on screen; a page fetched for another is stale. */
   let current: { kind: TopKind; range: TopRange; source: TopListSource } | null =
     null;
+
+  /** Pages already filled, and pages being fetched, for the current request. */
+  let loadedPages = new Set<number>();
+  let pagePromises = new Map<number, Promise<void>>();
+
+  /** Artist names already asked about, so a miss is not asked for again. */
+  let imageRequests = new Set<string>();
 
   /** The last range the rail loaded, so changing source does not refetch it. */
   let insightsToken = 0;
@@ -333,11 +437,25 @@ export default function TopMusicPage() {
     current = request;
     const token = current;
 
+    // A new list starts clean: no pages, no portraits and no failed ranges
+    // from the one the reader just left.
+    loadedPages = new Set();
+    pagePromises = new Map();
+    imageRequests = new Set();
+
     setBusy(true);
     setFirstError(null);
     setMoreError(null);
     setLoadingMore(false);
     setActive(-1);
+    setFailedPages(new Set<number>());
+    setFetchingPages(0);
+    setImageOverrides(new Map());
+    setSlots([]);
+    setTotal(null);
+    setNextOffset(null);
+    setLoadedCount(0);
+    setWindowRange({ start: 0, end: pageSize });
 
     try {
       const page = await api.top(token.kind, {
@@ -356,9 +474,31 @@ export default function TopMusicPage() {
 
       if (settledOnce()) setListCycle((cycle) => cycle + 1);
 
-      setRows(page.rows);
-      setTotal(page.total);
-      setNextOffset(page.nextOffset);
+      loadedPages.add(0);
+
+      if (page.total === null) {
+        // A service ranking does not know its length, so it appends as it
+        // reads and the footer keeps the explicit Load more control.
+        setSlots(page.rows);
+        setNextOffset(page.nextOffset);
+      } else {
+        // A history ranking knows its length: reserve one slot per row so the
+        // native scrollbar describes the whole list and can be dragged to any
+        // part of it. Pages fill their slots as they arrive.
+        const reserved = Array.from(
+          { length: page.total },
+          (): TopRow | null => null,
+        );
+
+        page.rows.forEach((row, index) => {
+          if (index < reserved.length) reserved[index] = row;
+        });
+
+        setSlots(reserved);
+        setTotal(page.total);
+      }
+
+      setLoadedCount(page.rows.length);
       setSettledOnce(true);
     } catch (error) {
       if (!isCurrentPage(token, current)) return;
@@ -370,6 +510,115 @@ export default function TopMusicPage() {
     }
   };
 
+  /**
+   * Reads one page of a list whose length is known and fills its slots.
+   * A page is fetched at most once at a time; a jump that needs the same page
+   * twice shares the request. Failures are recorded per page so the gap can
+   * offer its own retry.
+   */
+  const ensurePage = (page: number, retry = false): Promise<void> => {
+    const request = current;
+    const totalNow = total();
+    const offset = totalNow === null ? null : offsetForPage(page, pageSize, totalNow);
+
+    if (request === null || offset === null || loadedPages.has(page)) {
+      return Promise.resolve();
+    }
+
+    // A page that failed is not retried by scrolling: the gap offers its own
+    // button, so a footer that moves in and out cannot hammer a failing read.
+    if (!retry && failedPages().has(page)) return Promise.resolve();
+
+    const pending = pagePromises.get(page);
+
+    if (pending !== undefined) return pending;
+
+    setFetchingPages((count) => count + 1);
+
+    const next = (async () => {
+      try {
+        const result = await api.top(request.kind, {
+          range: request.range,
+          source: request.source,
+          limit: pageSize,
+          offset,
+        });
+
+        if (!isCurrentPage(request, current)) return;
+
+        loadedPages.add(page);
+
+        setSlots((previous) => {
+          const filled = previous.slice();
+
+          result.rows.forEach((row, index) => {
+            const slot = offset + index;
+
+            if (slot < filled.length) filled[slot] = row;
+          });
+
+          return filled;
+        });
+
+        setLoadedCount((count) => count + result.rows.length);
+        setFailedPages((previous) => {
+          if (!previous.has(page)) return previous;
+
+          const cleared = new Set(previous);
+
+          cleared.delete(page);
+
+          return cleared;
+        });
+      } catch {
+        if (!isCurrentPage(request, current)) return;
+
+        setFailedPages((previous) => new Set<number>(previous).add(page));
+      } finally {
+        pagePromises.delete(page);
+
+        if (isCurrentPage(request, current)) {
+          setFetchingPages((count) => Math.max(0, count - 1));
+        }
+      }
+    })();
+
+    pagePromises.set(page, next);
+
+    return next;
+  };
+
+  /** Fills the row window the viewport shows, plus one page below it. */
+  const updateWindow = () => {
+    const totalNow = total();
+    const element = listFrame;
+
+    if (totalNow === null || totalNow === 0 || element === undefined) return;
+
+    const bounds = element.getBoundingClientRect();
+    const range = virtualWindow({
+      scrollTop: window.scrollY,
+      viewportHeight: window.innerHeight,
+      listTop: bounds.top + window.scrollY,
+      rowHeight: topRowHeight,
+      total: totalNow,
+      overscan,
+    });
+
+    setWindowRange((previous) =>
+      previous.start === range.start && previous.end === range.end
+        ? previous
+        : range,
+    );
+
+    const pages = pagesForWindow(
+      { start: range.start, end: Math.min(totalNow, range.end + pageSize) },
+      pageSize,
+    );
+
+    for (const page of pages) void ensurePage(page);
+  };
+
   const loadMore = async (auto = false) => {
     const request = current;
     const offset = nextOffset();
@@ -377,6 +626,7 @@ export default function TopMusicPage() {
     if (
       request === null ||
       offset === null ||
+      total() !== null ||
       busy() ||
       loadingMore()
     ) {
@@ -400,7 +650,8 @@ export default function TopMusicPage() {
 
       if (!isCurrentPage(request, current)) return;
 
-      setRows((previous) => [...previous, ...page.rows]);
+      setSlots((previous) => [...previous, ...page.rows]);
+      setLoadedCount((count) => count + page.rows.length);
       setNextOffset(page.nextOffset);
     } catch (error) {
       if (!isCurrentPage(request, current)) return;
@@ -477,8 +728,40 @@ export default function TopMusicPage() {
     },
   );
 
-  // Load the next page when the footer approaches the viewport. The explicit
-  // Load more button stays as the keyboard and no-observer path.
+  let prefetching = false;
+
+  /**
+   * Fills an append-mode list while its footer is within reach. A single page
+   * per intersection is not enough: after a page lands the footer often sits
+   * still inside the margin, and the observer has no new entry to fire, so the
+   * reader waits at the bottom. The loop keeps reading until the next page
+   * would land off-screen.
+   */
+  const prefetchAhead = async () => {
+    if (prefetching) return;
+
+    prefetching = true;
+
+    try {
+      for (let pass = 0; pass < 4; pass += 1) {
+        const node = sentinel();
+
+        if (node === null || nextOffset() === null) return;
+        if (busy() || loadingMore() || moreError() !== null) return;
+
+        const distance = node.getBoundingClientRect().top - window.innerHeight;
+
+        if (distance > prefetchDistance) return;
+
+        await loadMore(true);
+      }
+    } finally {
+      prefetching = false;
+    }
+  };
+
+  // The append-mode prefetch. The explicit Load more button stays as the
+  // keyboard and no-observer path.
   createEffect(
     () => sentinel(),
     (node) => {
@@ -487,7 +770,7 @@ export default function TopMusicPage() {
       const observer = new IntersectionObserver(
         (entries) => {
           if (entries.some((entry) => entry.isIntersecting)) {
-            void loadMore(true);
+            void prefetchAhead();
           }
         },
         { rootMargin: prefetchMargin },
@@ -496,6 +779,92 @@ export default function TopMusicPage() {
       observer.observe(node);
 
       return () => observer.disconnect();
+    },
+  );
+
+  // A known-total list keeps the scrollbar honest with spacers and renders only
+  // the rows around the viewport. Its pages are fetched from the scroll
+  // position, so dragging the scrollbar jumps straight to a part of the list
+  // that was never read: the row window is already reserved, and the page it
+  // lands on fills in.
+  createEffect(
+    () => total(),
+    (totalNow) => {
+      if (totalNow === null) return;
+
+      let frame = 0;
+      const schedule = () => {
+        if (frame !== 0) return;
+
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          updateWindow();
+        });
+      };
+
+      window.addEventListener("scroll", schedule, { passive: true });
+      window.addEventListener("resize", schedule);
+      schedule();
+
+      return () => {
+        window.removeEventListener("scroll", schedule);
+        window.removeEventListener("resize", schedule);
+
+        if (frame !== 0) cancelAnimationFrame(frame);
+      };
+    },
+  );
+
+  /**
+   * Asks for real artist portraits for the history rows that are loaded. The
+   * rows already carry stored artwork as a cover, so a miss or a failure just
+   * leaves that in place; the request never blocks the list.
+   */
+  const resolvePortraits = async () => {
+    if (kind() !== "artists" || source() !== "history") return;
+
+    const request = current;
+
+    if (request === null) return;
+
+    const names: string[] = [];
+    const known = imageOverrides();
+
+    for (const row of slots()) {
+      if (row === null || row.type !== "artist") continue;
+      if (imageRequests.has(row.name) || known.has(row.name)) continue;
+
+      imageRequests.add(row.name);
+      names.push(row.name);
+
+      if (names.length >= 50) break;
+    }
+
+    if (names.length === 0) return;
+
+    try {
+      const result = await api.artistImages({ names });
+
+      if (!isCurrentPage(request, current)) return;
+
+      setImageOverrides((previous) => {
+        const next = new Map(previous);
+
+        for (const image of result.images) next.set(image.name, image.imageUrl);
+
+        return next;
+      });
+    } catch {
+      // The stored artwork stands; a missing portrait is not an error worth
+      // showing, and the names may be asked about again after the next change.
+      for (const name of names) imageRequests.delete(name);
+    }
+  };
+
+  createEffect(
+    () => [kind(), source(), slots()] as const,
+    () => {
+      void resolvePortraits();
     },
   );
 
@@ -523,23 +892,101 @@ export default function TopMusicPage() {
     },
   );
 
+  /** How many rows the list has, whether already read or still reserved. */
+  const rowCount = () => total() ?? slots().length;
+
+  /** The absolute row numbers to render: a window, or everything appended. */
+  const renderIndices = createMemo(() => {
+    const totalNow = total();
+
+    if (totalNow === null) return slots().map((_, index) => index);
+
+    const { start, end } = windowRange();
+    const indices: number[] = [];
+
+    for (let index = start; index < Math.min(end, totalNow); index += 1) {
+      indices.push(index);
+    }
+
+    return indices;
+  });
+
+  const imageFor = (row: TopRow): string | null =>
+    row.type === "artist"
+      ? (imageOverrides().get(row.name) ?? row.imageUrl)
+      : row.imageUrl;
+
   const showSkeleton = () =>
-    firstError() === null && rows().length === 0 && (busy() || !settledOnce());
+    firstError() === null && loadedCount() === 0 && (busy() || !settledOnce());
+
+  /** Brings a row into view, reading its page first when it is still a gap. */
+  const revealRow = (index: number) => {
+    const totalNow = total();
+
+    if (totalNow === null) {
+      document
+        .getElementById(rowId(index))
+        ?.scrollIntoView({ block: "nearest" });
+      document.getElementById(rowId(index))?.focus();
+
+      return;
+    }
+
+    const element = listFrame;
+
+    if (element !== undefined) {
+      const top =
+        element.getBoundingClientRect().top +
+        window.scrollY +
+        index * topRowHeight;
+      const viewTop = window.scrollY;
+      const viewBottom = viewTop + window.innerHeight;
+
+      if (top < viewTop + 96) {
+        window.scrollTo({ top: Math.max(0, top - 120), behavior: "smooth" });
+      } else if (top + topRowHeight > viewBottom - 48) {
+        window.scrollTo({
+          top: top - window.innerHeight + topRowHeight + 96,
+          behavior: "smooth",
+        });
+      }
+    }
+
+    void ensurePage(pageForIndex(index, pageSize)).then(() => {
+      // The row may still be one render behind: the smooth scroll and the
+      // page fill both land over the next frames. Try a few before giving up,
+      // so a key held down never loses focus.
+      const focus = (attempt: number) => {
+        requestAnimationFrame(() => {
+          const row = document.getElementById(rowId(index));
+
+          if (row !== null) {
+            row.focus();
+            return;
+          }
+
+          if (attempt < 3) focus(attempt + 1);
+        });
+      };
+
+      focus(0);
+    });
+  };
 
   const move = (delta: number) => {
-    if (rows().length === 0) return;
+    const count = rowCount();
+
+    if (count === 0) return;
 
     const next =
-      active() < 0
-        ? 0
-        : Math.max(0, Math.min(rows().length - 1, active() + delta));
+      active() < 0 ? 0 : Math.max(0, Math.min(count - 1, active() + delta));
 
     setActive(next);
-    document.getElementById(rowId(next))?.focus();
+    revealRow(next);
   };
 
   const openActive = () => {
-    const row = rows()[active()];
+    const row = slots()[active()];
     const href = externalHref(row?.externalUrl);
 
     if (href !== undefined) {
@@ -728,7 +1175,7 @@ export default function TopMusicPage() {
       <div class="mt-6 grid gap-gap lg:grid-cols-4">
         <section
           aria-label={`Top ${noun()}`}
-          aria-busy={busy() ? "true" : "false"}
+          aria-busy={busy() || fetchingPages() > 0 ? "true" : "false"}
           class="min-w-0 overflow-hidden rounded-tile bg-surface lg:col-span-3"
         >
           <Show
@@ -799,7 +1246,7 @@ export default function TopMusicPage() {
               }
             >
               <Show
-                when={rows().length > 0}
+                when={loadedCount() > 0}
                 fallback={
                   <div class="p-pad">
                     <Alert tone="info" title={emptyTitle()}>
@@ -823,68 +1270,146 @@ export default function TopMusicPage() {
                   }}
                   class={`list-none transition-opacity duration-[var(--dur-hover)] ${busy() ? "opacity-55" : ""}`}
                 >
-                  <For each={rows()}>
-                    {(row, index) => {
-                      // Captured when the row is created: only the genuine
-                      // first page staggers, and a replacement crossfades as a
-                      // list instead of re-running the entrance.
-                      const enters = untrack(
-                        () => listCycle() === 0 && index() < firstPageCount(),
-                      );
-                      const style = () =>
-                        enters ? staggerStyle(index()) : undefined;
-                      // A stored URL is upstream data, not a safe link: only
-                      // an http(s) one gets a link and an open action.
-                      const href = () => externalHref(row.externalUrl);
-                      const label = () =>
-                        href() === undefined
-                          ? undefined
-                          : `Open ${row.name}${
-                              row.service === null
-                                ? ""
-                                : ` in ${serviceLabel(row.service)}`
-                            } (opens in a new tab)`;
+                  {/* A known total reserves the rows above and below the
+                      window, so the document stays as tall as the whole list
+                      and the native scrollbar can be dragged anywhere. */}
+                  <Show when={total() !== null && windowRange().start > 0}>
+                    <li
+                      aria-hidden="true"
+                      class="list-none"
+                      style={{
+                        height: `${windowRange().start * topRowHeight}px`,
+                      }}
+                    />
+                  </Show>
+
+                  <For each={renderIndices()}>
+                    {(index) => {
+                      const row = () => slots()[index] ?? null;
 
                       return (
-                        <li class="border-b border-line last:border-b-0">
-                          <Show
-                            when={href()}
-                            fallback={
-                              <div
-                                id={rowId(index())}
-                                tabindex="-1"
-                                class={`${rowClass} outline-none focus:bg-prev ${enters ? "enter" : ""}`}
-                                style={style()}
-                              >
-                                <RowContent row={row} index={index()} kind={kind()} />
-                              </div>
-                            }
-                          >
-                            {(url) => (
-                              <a
-                                id={rowId(index())}
-                                href={url()}
-                                target="_blank"
-                                rel="noreferrer"
-                                aria-label={label()}
-                                tabindex="-1"
-                                data-shortcut-row
-                                class={`${rowClass} outline-none transition-colors duration-[var(--dur-hover)] hover:bg-prev focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cobalt ${enters ? "enter" : ""}`}
-                                style={style()}
-                              >
-                                <RowContent row={row} index={index()} kind={kind()} />
-                              </a>
-                            )}
-                          </Show>
-                        </li>
+                        <Show
+                          when={row()}
+                          fallback={
+                            <RowPlaceholder
+                              index={index - (index % pageSize)}
+                              total={total() ?? 0}
+                              failed={
+                                failedPages().has(
+                                  pageForIndex(index, pageSize),
+                                ) &&
+                                index ===
+                                  Math.max(
+                                    windowRange().start,
+                                    index - (index % pageSize),
+                                  )
+                              }
+                              onRetry={() =>
+                                void ensurePage(
+                                  pageForIndex(index, pageSize),
+                                  true,
+                                )
+                              }
+                            />
+                          }
+                        >
+                          {(value) => {
+                            // Captured when the row is created: only the
+                            // genuine first page staggers, and a replacement
+                            // crossfades as a list instead of re-running the
+                            // entrance.
+                            const enters = untrack(
+                              () =>
+                                listCycle() === 0 &&
+                                index < firstPageCount(),
+                            );
+                            const style = () =>
+                              enters ? staggerStyle(index) : undefined;
+                            // A stored URL is upstream data, not a safe link:
+                            // only an http(s) one gets a link and an open
+                            // action.
+                            const href = () =>
+                              externalHref(value().externalUrl);
+                            const label = () => {
+                              const service = value().service;
+
+                              return href() === undefined
+                                ? undefined
+                                : `Open ${value().name}${
+                                    service === null
+                                      ? ""
+                                      : ` in ${serviceLabel(service)}`
+                                  } (opens in a new tab)`;
+                            };
+
+                            return (
+                              <li class="border-b border-line last:border-b-0">
+                                <Show
+                                  when={href()}
+                                  fallback={
+                                    <div
+                                      id={rowId(index)}
+                                      tabindex="-1"
+                                      class={`${rowClass} outline-none focus:bg-prev ${enters ? "enter" : ""}`}
+                                      style={style()}
+                                    >
+                                      <RowContent
+                                        row={value()}
+                                        index={index}
+                                        kind={kind()}
+                                        imageUrl={() => imageFor(value())}
+                                      />
+                                    </div>
+                                  }
+                                >
+                                  {(url) => (
+                                    <a
+                                      id={rowId(index)}
+                                      href={url()}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      aria-label={label()}
+                                      tabindex="-1"
+                                      data-shortcut-row
+                                      class={`${rowClass} outline-none transition-colors duration-[var(--dur-hover)] hover:bg-prev focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cobalt ${enters ? "enter" : ""}`}
+                                      style={style()}
+                                    >
+                                      <RowContent
+                                        row={value()}
+                                        index={index}
+                                        kind={kind()}
+                                        imageUrl={() => imageFor(value())}
+                                      />
+                                    </a>
+                                  )}
+                                </Show>
+                              </li>
+                            );
+                          }}
+                        </Show>
                       );
                     }}
                   </For>
+
+                  <Show
+                    when={
+                      total() !== null &&
+                      windowRange().end < (total() ?? 0)
+                    }
+                  >
+                    <li
+                      aria-hidden="true"
+                      class="list-none"
+                      style={{
+                        height: `${((total() ?? 0) - windowRange().end) * topRowHeight}px`,
+                      }}
+                    />
+                  </Show>
                 </ol>
 
                 <div class="flex flex-wrap items-center justify-between gap-2 border-t border-line px-pad py-2">
                   <p class="text-small text-mute">
-                    Showing {formatNumber(rows().length)}
+                    Showing {formatNumber(loadedCount())}
                     <Show when={total() !== null}>
                       {" "}
                       of {formatNumber(total() ?? 0)}
@@ -904,7 +1429,7 @@ export default function TopMusicPage() {
                   </Show>
                 </div>
 
-                <Show when={moreError() !== null}>
+                <Show when={total() === null && moreError() !== null}>
                   <div class="flex flex-wrap items-center justify-between gap-2 border-t border-line px-pad py-3">
                     <p class="text-small text-down" role="alert">
                       Couldn't load more: {moreError()}
@@ -919,7 +1444,11 @@ export default function TopMusicPage() {
                   </div>
                 </Show>
 
-                <div ref={setSentinel} aria-hidden="true" class="h-px" />
+                {/* An append-mode list needs the footer sentinel; a
+                    known-total list fetches from the scroll position. */}
+                <Show when={total() === null}>
+                  <div ref={setSentinel} aria-hidden="true" class="h-px" />
+                </Show>
               </Show>
             </Show>
           </Show>

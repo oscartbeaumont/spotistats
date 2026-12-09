@@ -251,3 +251,14 @@ export const ArtistSearch = Schema.Struct({
 });
 
 export type ArtistSearch = typeof ArtistSearch.Type;
+
+/**
+ * `GET /v1/artists?ids=` answers with one entry per requested id, in request
+ * order, and `null` for an id Spotify no longer knows. The array is not
+ * filtered, so a caller pairing it with its input must keep the positions.
+ */
+export const ArtistBatch = Schema.Struct({
+  artists: Schema.Array(Schema.NullOr(Artist)),
+});
+
+export type ArtistBatch = typeof ArtistBatch.Type;

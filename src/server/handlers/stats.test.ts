@@ -25,6 +25,7 @@ import { ProfileGroupLive } from "./profiles";
 import {
   createHistoryExportRoutes,
   StatsGroupLive,
+  type ArtistImageResolver,
   type ExportPage,
   type ExportStore,
   type RankingsResolver,
@@ -119,6 +120,7 @@ const unreachableRankings: RankingsResolver = () =>
 const handlerFor = (
   resolveAccount: StatsAccountResolver = () => Effect.succeed("account-1"),
   rankings?: RankingsResolver,
+  artistImages?: ArtistImageResolver,
 ) => {
   const apiLayer = HttpApiBuilder.layer(Api).pipe(
     Layer.provide(ConfigGroupLive({})),
@@ -131,7 +133,9 @@ const handlerFor = (
       ImportGroupLive({ FLAGS_OVERRIDE: '{"feature-file-imports":false}' }),
     ),
     Layer.provide(
-      StatsGroupLive(resolveAccount, rankings).pipe(Layer.provide(userStores)),
+      StatsGroupLive(resolveAccount, rankings, artistImages).pipe(
+        Layer.provide(userStores),
+      ),
     ),
     Layer.provide(ProfileGroupLive({}, resolveAccount)),
     Layer.provide(ConnectionsGroupLive({}, resolveAccount)),
@@ -159,18 +163,20 @@ const handlerFor = (
 };
 
 let dispose: (() => Promise<void>) | null = null;
-let request: (path: string) => Promise<Response> = async () => new Response();
+let request: (path: string, init?: RequestInit) => Promise<Response> = async () =>
+  new Response();
 
 const use = (
   resolveAccount?: StatsAccountResolver,
   rankings?: RankingsResolver,
+  artistImages?: ArtistImageResolver,
 ) => {
-  const built = handlerFor(resolveAccount, rankings);
+  const built = handlerFor(resolveAccount, rankings, artistImages);
   dispose = built.dispose;
   // The generic layer keeps requirements from handlers this test never calls.
-  request = (path) =>
+  request = (path, init) =>
     (built.handler as (request: Request) => Promise<Response>)(
-      new Request(`http://spotistats.test${path}`),
+      new Request(`http://spotistats.test${path}`, init),
     );
 };
 
@@ -392,6 +398,104 @@ describe("GET /api/stats/recent", () => {
     await request("/api/stats/recent?limit=500");
 
     expect(stub.recent).toHaveBeenCalledWith(100);
+  });
+});
+
+const postArtistImages = (body: unknown) =>
+  request("/api/stats/artist-images", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+describe("POST /api/stats/artist-images", () => {
+  it("resolves portraits for the trimmed, de-duplicated names", async () => {
+    const calls: Parameters<ArtistImageResolver>[0][] = [];
+    const resolver: ArtistImageResolver = (request) =>
+      Effect.sync(() => {
+        calls.push(request);
+
+        return request.names.map((name) => ({
+          name,
+          imageUrl: `https://img.test/${encodeURIComponent(name)}.jpg`,
+        }));
+      });
+
+    use(undefined, undefined, resolver);
+
+    const response = await postArtistImages({
+      names: ["  Artist A  ", "Artist B", "   "],
+    });
+
+    expect(response.status).toBe(200);
+    expect(calls).toEqual([
+      {
+        accountId: "account-1",
+        names: ["Artist A", "Artist B"],
+      },
+    ]);
+    expect(await response.json()).toEqual({
+      images: [
+        {
+          name: "Artist A",
+          imageUrl: "https://img.test/Artist%20A.jpg",
+        },
+        {
+          name: "Artist B",
+          imageUrl: "https://img.test/Artist%20B.jpg",
+        },
+      ],
+    });
+  });
+
+  it("returns no portraits when this build has no resolver", async () => {
+    use();
+
+    const response = await postArtistImages({ names: ["Artist A"] });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ images: [] });
+  });
+
+  it("keeps the request successful when the resolver defects", async () => {
+    use(undefined, undefined, () => Effect.die(new Error("lookup exploded")));
+
+    const response = await postArtistImages({ names: ["Artist A"] });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ images: [] });
+  });
+
+  it("drops an unsafe image URL rather than sending it to the page", async () => {
+    use(undefined, undefined, (request) =>
+      Effect.succeed(
+        request.names.map((name) => ({
+          name,
+          imageUrl: "javascript:alert(1)",
+        })),
+      ),
+    );
+
+    const response = await postArtistImages({ names: ["Artist A"] });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ images: [] });
+  });
+
+  it("rejects an empty list, too many names and an over-long name", async () => {
+    use();
+
+    expect((await postArtistImages({ names: [] })).status).toBe(400);
+    expect(
+      (
+        await postArtistImages({
+          names: Array.from({ length: 51 }, (_, index) => `Artist ${index}`),
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (await postArtistImages({ names: ["x".repeat(201)] })).status,
+    ).toBe(400);
   });
 });
 

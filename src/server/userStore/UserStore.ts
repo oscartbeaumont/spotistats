@@ -12,6 +12,12 @@ import type {
 import type { Env } from "../env";
 import type { PlaySource, ServiceId } from "../services/model";
 import {
+  artistImages as queryArtistImages,
+  rememberArtistImages as writeArtistImages,
+  type ArtistImageSource,
+  type ArtistImageUpdate,
+} from "./artistImages";
+import {
   deleteAllHistory,
   deleteSource,
   type DeleteSourceResult,
@@ -153,6 +159,23 @@ export class UserStore extends DurableObject<Env> {
     externalId: string,
   ): StoredTrackLinks | null {
     return queryStoredTrackLinks(this.sql, service, externalId);
+  }
+
+  /**
+   * Stored artist refs for a set of display names, with any cached portrait.
+   *
+   * Bounded to one page's artists; a caller asks only for the rows it will
+   * show, so a large library never has to fit in one RPC.
+   */
+  artistImages(names: readonly string[]): readonly ArtistImageSource[] {
+    return queryArtistImages(this.sql, names);
+  }
+
+  /** Fills missing portraits on rows the store already knows; never inserts. */
+  rememberArtistImages(images: readonly ArtistImageUpdate[]): void {
+    if (isDeleted(this.sql)) return;
+
+    writeArtistImages(this.sql, images);
   }
 
   /** The account's IANA zone, stored where the stats queries read it. */

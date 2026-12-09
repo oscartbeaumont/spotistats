@@ -909,6 +909,60 @@ describe("top", () => {
     ]);
   });
 
+  it("puts a stored artist portrait on the artists page before any artwork", () => {
+    const one = addTrack({
+      id: "t1",
+      title: "One",
+      artists: ["Artist A"],
+      durationMs: 180_000,
+      imageUrl: "https://i.scdn.co/image/track-cover.jpg",
+    });
+
+    addPlay(one, start + hour);
+    addArtistSource({
+      name: "  artist a ",
+      service: "spotify",
+      externalId: "sp-artist",
+      imageUrl: "https://i.scdn.co/image/portrait.jpg",
+    });
+
+    const artists = top(store.sql, "UTC", {
+      ...allTime,
+      kind: "artists",
+      limit: 10,
+      offset: 0,
+    });
+
+    expect(artists.rows[0]).toMatchObject({
+      name: "Artist A",
+      imageUrl: "https://i.scdn.co/image/portrait.jpg",
+    });
+  });
+
+  it("falls back to the best track cover when no portrait is stored", () => {
+    const one = addTrack({
+      id: "t1",
+      title: "One",
+      artists: ["Artist A"],
+      durationMs: 180_000,
+      imageUrl: "https://i.scdn.co/image/track-cover.jpg",
+    });
+
+    addPlay(one, start + hour);
+
+    const artists = top(store.sql, "UTC", {
+      ...allTime,
+      kind: "artists",
+      limit: 10,
+      offset: 0,
+    });
+
+    expect(artists.rows[0]).toMatchObject({
+      name: "Artist A",
+      imageUrl: "https://i.scdn.co/image/track-cover.jpg",
+    });
+  });
+
   it("keeps albums with the same title but a different artist apart", () => {
     const one = addTrack({
       id: "gh1",
@@ -1038,6 +1092,36 @@ describe("publicSummary", () => {
       artistNames: "Artist A",
       imageUrl: "https://i.scdn.co/image/track.jpg",
     });
+  });
+
+  it("prefers a stored portrait over the track's cover", () => {
+    const one = addTrack({
+      id: "t1",
+      title: "One",
+      artists: ["Artist A"],
+      durationMs: 180_000,
+      imageUrl: "https://i.scdn.co/image/track.jpg",
+    });
+
+    addPlay(one, start + 10 * hour);
+    addArtistSource({
+      name: "artist a",
+      service: "spotify",
+      externalId: "sp-artist",
+      imageUrl: "https://i.scdn.co/image/portrait.jpg",
+    });
+
+    const summary = publicSummary(store.sql, "UTC", "all", later);
+
+    expect(summary.topArtists[0]).toEqual({
+      name: "Artist A",
+      listens: 1,
+      imageUrl: "https://i.scdn.co/image/portrait.jpg",
+    });
+    // Top tracks still carry the track's own cover, not the artist portrait.
+    expect(summary.topTracks[0]?.imageUrl).toBe(
+      "https://i.scdn.co/image/track.jpg",
+    );
   });
 });
 

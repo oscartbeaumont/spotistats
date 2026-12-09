@@ -259,6 +259,10 @@ export const api = {
       }),
     ),
 
+  /** Real portraits for the Top music artist rows, lazily and cached. */
+  artistImages: (input: { names: string[] }) =>
+    runApi(client.stats.artistImages({ payload: { names: input.names } })),
+
   weeks: (query: { cursor?: string; limit?: number } = {}) =>
     runApi(
       client.stats.weeks({

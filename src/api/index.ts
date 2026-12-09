@@ -596,6 +596,33 @@ export const HistoryExport = Schema.Struct({
 
 export type HistoryExport = typeof HistoryExport.Type;
 
+/**
+ * Artists whose portrait the Top music list wants to resolve lazily.
+ *
+ * The page sends only the names it is about to show, bounded so one request
+ * can never ask the server to walk a whole library. Names are display names,
+ * not ids: history rows do not carry a provider's artist id.
+ */
+export const ArtistImagesRequest = Schema.Struct({
+  names: Schema.Array(
+    Schema.String.check(Schema.isMaxLength(200)),
+  ).check(Schema.isMinLength(1), Schema.isMaxLength(50)),
+});
+
+export type ArtistImagesRequest = typeof ArtistImagesRequest.Type;
+
+/** Resolved portraits, keyed by the requested display name. */
+export const ArtistImages = Schema.Struct({
+  images: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      imageUrl: Schema.String,
+    }),
+  ),
+});
+
+export type ArtistImages = typeof ArtistImages.Type;
+
 const statsErrors = [
   HttpApiError.Unauthorized,
   HttpApiError.BadRequest,
@@ -647,6 +674,15 @@ export const StatsGroup = HttpApiGroup.make("stats").add(
   HttpApiEndpoint.get("recent", "/api/stats/recent", {
     query: { limit: Schema.optional(Schema.FiniteFromString) },
     success: Schema.Array(RecentPlay),
+    error: statsErrors,
+  }),
+  /**
+   * Real portraits for a page's artist rows. Lazy on purpose: the history
+   * query only knows display names, and most pages never need a lookup.
+   */
+  HttpApiEndpoint.post("artistImages", "/api/stats/artist-images", {
+    payload: ArtistImagesRequest,
+    success: ArtistImages,
     error: statsErrors,
   }),
   HttpApiEndpoint.get("exportJson", "/api/stats/export.json", {

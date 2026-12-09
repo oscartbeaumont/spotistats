@@ -93,6 +93,11 @@ const artistSearch = (spotify = service()) =>
     Option.fromNullishOr(Option.getOrThrow(spotify.catalog).artistSearch),
   );
 
+const artistImages = (spotify = service()) =>
+  Option.getOrThrow(
+    Option.fromNullishOr(Option.getOrThrow(spotify.catalog).artistImagesById),
+  );
+
 /** The one library-save route, recorded so a test can read its batches. */
 const libraryPut = (): Call[] =>
   stubFetch([
@@ -1647,6 +1652,90 @@ describe("catalog", () => {
     );
 
     expect(calls[0]?.url.searchParams.get("limit")).toBe("10");
+  });
+
+  it("loads artist portraits in batches of 50 and skips what Spotify omits", async () => {
+    const ids = Array.from({ length: 60 }, (_, index) => `artist-${index}`);
+    const calls = stubFetch([
+      {
+        path: "/v1/artists",
+        handler: (url) => {
+          const requested = (url.searchParams.get("ids") ?? "")
+            .split(",")
+            .filter((id) => id !== "");
+
+          return json({
+            artists: requested.map((id, index) => {
+              // Spotify keeps request order and uses `null` for an id it no
+              // longer knows; an object without an id is not echoed either.
+              if (id === "artist-3") return null;
+              if (id === "artist-4") return { ...artist(index), id: null };
+
+              return {
+                ...artist(index),
+                id,
+                images: [image(id)],
+              };
+            }),
+          });
+        },
+      },
+    ]);
+    const recording = recordingLimiter();
+
+    const found = await run(
+      artistImages(service({}, recording.stub))(connection(), ids),
+    );
+
+    expect(calls).toHaveLength(2);
+    expect(
+      calls[0]?.url.searchParams.get("ids")?.split(","),
+    ).toHaveLength(50);
+    expect(
+      calls[1]?.url.searchParams.get("ids")?.split(","),
+    ).toEqual(
+      Array.from({ length: 10 }, (_, index) => `artist-${50 + index}`),
+    );
+    expect(found).toHaveLength(58);
+    expect(found.find((portrait) => portrait.id === "artist-3")).toBeUndefined();
+    expect(found.find((portrait) => portrait.id === "artist-4")).toBeUndefined();
+    expect(found[0]).toEqual({
+      id: "artist-0",
+      imageUrl: "https://img.test/artist-0",
+    });
+    // Every batch call is bulk work, not an interactive page view.
+    expect(recording.requests).toHaveLength(2);
+    expect(recording.requests.every((request) => request.priority === "bulk")).toBe(
+      true,
+    );
+  });
+
+  it("makes no request for an empty or duplicate id list", async () => {
+    const empty = stubFetch([]);
+
+    expect(await run(artistImages()(connection(), []))).toEqual([]);
+    expect(await run(artistImages()(connection(), ["  ", ""]))).toEqual([]);
+    expect(empty).toHaveLength(0);
+
+    const calls = stubFetch([
+      {
+        path: "/v1/artists",
+        handler: (url) =>
+          json({
+            artists: (url.searchParams.get("ids") ?? "").split(",").map((id) => ({
+              ...artist(0),
+              id,
+            })),
+          }),
+      },
+    ]);
+
+    await run(
+      artistImages()(connection(), ["artist-1", "artist-1", " artist-1 "]),
+    );
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url.searchParams.get("ids")).toBe("artist-1");
   });
 });
 

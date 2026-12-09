@@ -49,6 +49,7 @@ import {
   Album,
   AlbumSearch,
   type Artist,
+  ArtistBatch,
   ArtistSearch,
   CurrentlyPlaying,
   FollowedArtists,
@@ -505,6 +506,12 @@ const searchPath = (text: string, limit: number): string => {
 
   return url.toString();
 };
+
+/** `GET /v1/artists?ids=` takes at most 50 ids per call. */
+const artistsBatchLimit = 50;
+
+const artistsPath = (ids: readonly string[]): string =>
+  `/artists?ids=${ids.map((id) => encodeURIComponent(id)).join(",")}`;
 
 const catalogSearchPath = (
   type: "album" | "artist",
@@ -1232,6 +1239,49 @@ export const createSpotifyService = (
           return Option.fromNullishOr(exact);
         }),
       );
+    },
+    artistImagesById: (connection, ids) => {
+      const unique = [
+        ...new Set(ids.map((id) => id.trim()).filter((id) => id !== "")),
+      ];
+
+      if (unique.length === 0) {
+        return Effect.succeed(
+          [] as ReadonlyArray<{ readonly id: string; readonly imageUrl: string | null }>,
+        );
+      }
+
+      return Effect.forEach(
+        batch(unique, artistsBatchLimit),
+        (group) =>
+          getJson(
+            connection.accessToken,
+            artistsPath(group),
+            ArtistBatch,
+            { priority: "bulk" },
+          ).pipe(
+            Effect.map((page) =>
+              page.artists.flatMap(
+                (
+                  artist,
+                ): ReadonlyArray<{
+                  readonly id: string;
+                  readonly imageUrl: string | null;
+                }> => {
+                  // Spotify keeps the requested order and answers `null` for
+                  // an id it no longer knows; an id missing from the object is
+                  // not echoed, so it is not reported either.
+                  const id = artist?.id ?? null;
+
+                  if (artist === null || id === null || id === "") return [];
+
+                  return [{ id, imageUrl: imageUrl(artist.images) }];
+                },
+              ),
+            ),
+          ),
+        { concurrency: 1 },
+      ).pipe(Effect.map((pages) => pages.flat()));
     },
     artistSearch: (connection, name) => {
       const value = name.trim();

@@ -281,6 +281,21 @@ export interface Catalog {
     connection: ServiceConnection,
     name: string,
   ) => Effect.Effect<Option.Option<ArtistRef>, ServiceError>;
+
+  /**
+   * Portraits for a batch of artist ids, for a page whose history rows only
+   * carry display names. The result is keyed by the provider's own id, and an
+   * artist the provider no longer returns is simply absent; a missing image
+   * is reported as `null` rather than dropped so the caller can cache the
+   * answer.
+   */
+  readonly artistImagesById?: (
+    connection: ServiceConnection,
+    ids: readonly string[],
+  ) => Effect.Effect<
+    ReadonlyArray<{ readonly id: string; readonly imageUrl: string | null }>,
+    ServiceError
+  >;
 }
 
 /**
