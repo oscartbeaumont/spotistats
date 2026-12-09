@@ -18,6 +18,7 @@ import { Matcher } from "../matching/matcher";
 import { musicServices } from "../services";
 import { MusicServices } from "../services/registry";
 import { IdentityTokens } from "../services/tokens";
+import { UserStores, UserStoresLive } from "../userStore/client";
 import {
   createTransferIo,
   makeConnectionProvider,
@@ -200,6 +201,7 @@ export class TransferWorkflow extends WorkflowEntrypoint<Env> {
       Layer.provide(music),
       Layer.provide(MatchCache.layer.pipe(Layer.provide(database))),
     );
+    const userStores = UserStoresLive.pipe(Layer.provide(CloudflareEnvLive(env)));
 
     const isCancelled = async (): Promise<boolean> => {
       try {
@@ -280,6 +282,8 @@ export class TransferWorkflow extends WorkflowEntrypoint<Env> {
       const tokenStore = yield* IdentityTokens;
       const services = yield* MusicServices;
       const matcherService = yield* Matcher;
+      const stores = yield* UserStores;
+      const userStore = stores.forAccount(accountId);
       const context = yield* Effect.context();
 
       const allIdentities = yield* identityStore.listByAccount(accountId);
@@ -372,6 +376,8 @@ export class TransferWorkflow extends WorkflowEntrypoint<Env> {
             : source,
         target,
         matcher: matcherService,
+        resolveStoredTrack: (track) =>
+          userStore.storedTrackLinks(track.service, track.id),
         isCancelled,
         writeReport,
       });
@@ -392,7 +398,14 @@ export class TransferWorkflow extends WorkflowEntrypoint<Env> {
       const outcome = await Effect.runPromise(
         program.pipe(
           Effect.provide(
-            Layer.mergeAll(music, tokens, matcher, identities, flags),
+            Layer.mergeAll(
+              music,
+              tokens,
+              matcher,
+              identities,
+              flags,
+              userStores,
+            ),
           ),
         ),
       );

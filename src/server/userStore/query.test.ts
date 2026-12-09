@@ -2,7 +2,14 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { HistoryPlay, TrackRef } from "../services/model";
 import { ingestPlays } from "./ingest";
-import { counts, exportPlays, readMeta, recent, setTimezone } from "./query";
+import {
+  counts,
+  exportPlays,
+  readMeta,
+  recent,
+  setTimezone,
+  storedTrackLinks,
+} from "./query";
 import { openStore, type TestStore } from "./testSql";
 
 let store: TestStore;
@@ -95,6 +102,71 @@ describe("exportPlays", () => {
     // The Spotify report keeps the Spotify id even though the track also has
     // a Last.fm mapping from the dedupe.
     expect(rows[0]?.track).toMatchObject({ service: "spotify", id: "sp-1" });
+  });
+});
+
+describe("storedTrackLinks", () => {
+  it("returns the canonical ISRC and every provider ref for a track", () => {
+    seed();
+
+    ingestPlays(store.sql, {
+      source: "apple-music",
+      plays: [
+        {
+          track: {
+            ...track,
+            service: "apple-music",
+            id: "am-1",
+            url: "https://music.apple.com/song/am-1",
+          },
+          playedAtMs: start + 10 * 24 * 60 * 60_000,
+          precision: "exact",
+          sourcePlayId: "am-1",
+        },
+      ],
+    });
+    ingestPlays(store.sql, {
+      source: "youtube-music",
+      plays: [
+        {
+          track: {
+            ...track,
+            service: "youtube-music",
+            id: "yt-1",
+            isrc: undefined,
+            url: "https://music.youtube.com/watch?v=yt-1",
+          },
+          playedAtMs: start + 20 * 24 * 60 * 60_000,
+          precision: "exact",
+          sourcePlayId: "yt-1",
+        },
+      ],
+    });
+
+    expect(storedTrackLinks(store.sql, "youtube-music", "yt-1")).toEqual({
+      isrc: "USRC17607839",
+      refs: [
+        {
+          service: "apple-music",
+          id: "am-1",
+          url: "https://music.apple.com/song/am-1",
+        },
+        {
+          service: "spotify",
+          id: "sp-1",
+          url: "https://open.spotify.com/track/sp-1",
+        },
+        {
+          service: "youtube-music",
+          id: "yt-1",
+          url: "https://music.youtube.com/watch?v=yt-1",
+        },
+      ],
+    });
+  });
+
+  it("returns null for a source the store has never seen", () => {
+    expect(storedTrackLinks(store.sql, "spotify", "unknown")).toBeNull();
   });
 });
 

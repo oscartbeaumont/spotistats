@@ -10,7 +10,7 @@ import type {
 } from "~/api";
 
 import type { Env } from "../env";
-import type { PlaySource } from "../services/model";
+import type { PlaySource, ServiceId } from "../services/model";
 import {
   deleteAllHistory,
   deleteSource,
@@ -25,10 +25,12 @@ import {
   readMeta,
   recent,
   setTimezone,
+  storedTrackLinks as queryStoredTrackLinks,
   type Counts,
   type ExportOptions,
   type ExportPage,
   type RecentPlay,
+  type StoredTrackLinks,
 } from "./query";
 import { migrate } from "./schema";
 import { sqlStorage, type Sql } from "./sql";
@@ -138,6 +140,19 @@ export class UserStore extends DurableObject<Env> {
 
   recent(limit: number): readonly RecentPlay[] {
     return recent(this.sql, limit);
+  }
+
+  /**
+   * Looks a provider id up in the account's cross-reference.
+   *
+   * A transfer uses this to reuse a recording's canonical ISRC and any already
+   * linked target id, even when the source playlist itself has neither.
+   */
+  storedTrackLinks(
+    service: ServiceId,
+    externalId: string,
+  ): StoredTrackLinks | null {
+    return queryStoredTrackLinks(this.sql, service, externalId);
   }
 
   /** The account's IANA zone, stored where the stats queries read it. */

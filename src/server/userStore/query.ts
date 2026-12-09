@@ -74,6 +74,26 @@ export interface RecentPlay {
   readonly url: string | null;
 }
 
+/** One provider's id for a track the store has already linked. */
+export interface StoredTrackRef {
+  readonly service: ServiceId;
+  readonly id: string;
+  readonly url: string | null;
+}
+
+/**
+ * What the store knows about a track under one provider id.
+ *
+ * A transfer can ask with a source ref that arrived without an ISRC (a
+ * YouTube, SoundCloud or Last.fm playlist, for example) and still reuse the
+ * recording and target ids earlier syncs linked. The refs include the lookup
+ * ref itself, so the caller can see every service that knows the track.
+ */
+export interface StoredTrackLinks {
+  readonly isrc: string | null;
+  readonly refs: readonly StoredTrackRef[];
+}
+
 type CountRow = {
   plays: number;
   canonicalPlays: number;
@@ -316,6 +336,56 @@ export const recent = (sql: Sql, limit: number): readonly RecentPlay[] =>
       imageUrl: row.imageUrl,
       url: row.url,
     }));
+
+type StoredTrackRefRow = {
+  isrc: string | null;
+  service: string;
+  externalId: string;
+  url: string | null;
+};
+
+/**
+ * The canonical ISRC and every provider ref for a source track, or null when
+ * the store has never seen that provider id.
+ *
+ * One query joins the lookup ref to its track and back out to every ref of the
+ * same track, so a transfer gets the whole cross-reference in one round trip.
+ * Read-only by construction: it never creates a track or a source row.
+ */
+export const storedTrackLinks = (
+  sql: Sql,
+  service: ServiceId,
+  externalId: string,
+): StoredTrackLinks | null => {
+  const rows = sql.exec<StoredTrackRefRow>(
+    `select
+       t.isrc as isrc,
+       ref.service as service,
+       ref.external_id as externalId,
+       ref.url as url
+     from track_sources source
+     inner join tracks t on t.id = source.track_id
+     inner join track_sources ref on ref.track_id = t.id
+     where source.service = ? and source.external_id = ?
+     order by ref.service asc, ref.external_id asc`,
+    service,
+    externalId,
+  );
+  const first = rows[0];
+
+  if (first === undefined) return null;
+
+  return {
+    isrc: first.isrc,
+    refs: rows.map((row) => ({
+      // SAFETY: every write path stores a TrackRef service, which the schema
+      // has already narrowed to ServiceId.
+      service: row.service as ServiceId,
+      id: row.externalId,
+      url: row.url,
+    })),
+  };
+};
 
 /** Writes one metadata value, replacing any previous one. */
 export const writeMeta = (sql: Sql, key: string, value: string): void => {

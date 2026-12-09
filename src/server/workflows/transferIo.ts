@@ -4,9 +4,10 @@ import { maxRestoreArchiveBytes } from "~/api/archive";
 import type { JobEvent, JobItemInput } from "~/api/jobs";
 import type { TransferItems } from "~/api/transfers";
 import { ServiceId } from "~/api/services";
-import { normalise } from "~/lib/matching";
+import { normalise, normaliseIsrc } from "~/lib/matching";
 
 import type { MatcherService } from "../matching/matcher";
+import type { StoredTrackLinks } from "../userStore/query";
 import type {
   LibraryReader,
   MusicService,
@@ -122,6 +123,13 @@ export interface TransferIoDeps {
   readonly source: ServiceSource | ArchiveSource;
   readonly target: TransferTarget;
   readonly matcher: MatcherService;
+  /**
+   * The account's cross-reference for a source track, when the store has seen
+   * it. Optional so a test or a fake can run without a UserStore.
+   */
+  readonly resolveStoredTrack?: (
+    track: TrackRef,
+  ) => Promise<StoredTrackLinks | null>;
   readonly isCancelled: () => Promise<boolean>;
   readonly writeReport: (csv: string) => Promise<string | null>;
   readonly now?: () => number;
@@ -595,6 +603,54 @@ const runWrite = async (
   }
 };
 
+/**
+ * A target track rebuilt from the store's own ref, so a known mapping needs no
+ * catalog call. The metadata comes from the source because the store only
+ * keeps ids and URLs; the id and URL are the target's, which is what the
+ * writer needs.
+ */
+const directTargetRef = (
+  track: TrackRef,
+  target: ServiceId,
+  links: StoredTrackLinks,
+): TrackRef | null => {
+  const ref = links.refs.find(
+    (candidate) =>
+      candidate.service === target && candidate.id.trim() !== "",
+  );
+
+  if (ref === undefined) return null;
+
+  return {
+    service: target,
+    id: ref.id,
+    isrc:
+      normaliseIsrc(track.isrc) !== null
+        ? (track.isrc ?? null)
+        : links.isrc,
+    title: track.title,
+    artists: track.artists,
+    album: track.album ?? null,
+    durationMs: track.durationMs ?? null,
+    imageUrl: track.imageUrl ?? null,
+    url: ref.url,
+  };
+};
+
+/** Adds the store's ISRC only when the source track does not already have one. */
+const withStoredIsrc = (
+  track: TrackRef,
+  links: StoredTrackLinks,
+): TrackRef => {
+  if (normaliseIsrc(track.isrc) !== null) return track;
+
+  const isrc = normaliseIsrc(links.isrc);
+
+  if (isrc === null) return track;
+
+  return { ...track, isrc: links.isrc };
+};
+
 export const createTransferIo = (deps: TransferIoDeps): TransferIo => {
   const now = deps.now ?? Date.now;
   const write = deps.target.service.libraryWrite;
@@ -616,6 +672,36 @@ export const createTransferIo = (deps: TransferIoDeps): TransferIo => {
         ? readArchive({ ...deps, source: deps.source })
         : readService({ ...deps, source: deps.source }),
     match: async (track) => {
+      let links: StoredTrackLinks | null = null;
+
+      if (deps.resolveStoredTrack !== undefined && track.id.trim() !== "") {
+        try {
+          links = await deps.resolveStoredTrack(track);
+        } catch {
+          // The lookup is an enrichment, not a new failure path: a store
+          // outage, an archive track the store never saw, or a retry with a
+          // stale id all fall through to the normal matcher.
+          links = null;
+        }
+      }
+
+      if (links !== null) {
+        const direct = directTargetRef(track, deps.target.service.id, links);
+
+        // The store already linked this exact source track to the target, so
+        // the answer is exact and must not spend a catalog call.
+        if (direct !== null) {
+          return {
+            kind: "ok",
+            outcome: {
+              status: "confident",
+              best: direct,
+              candidates: [direct],
+            },
+          };
+        }
+      }
+
       // A target with no catalog (Last.fm) writes by title and artist, not by
       // id, so the source track is already the match; there is nothing to
       // search and no id to look up.
@@ -636,10 +722,12 @@ export const createTransferIo = (deps: TransferIoDeps): TransferIo => {
         };
       }
 
+      const subject = links === null ? track : withStoredIsrc(track, links);
+
       try {
         const connection = await deps.target.connection();
         const result = await Effect.runPromise(
-          deps.matcher.match(track, {
+          deps.matcher.match(subject, {
             service: deps.target.service.id,
             connection: {
               ...connection,
