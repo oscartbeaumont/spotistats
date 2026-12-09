@@ -273,6 +273,20 @@ export function contactEmailOptions(
   return [...byAddress.values()];
 }
 
+/**
+ * The address the required contact field starts with when the profile has
+ * none: the first linked address, or `null` when no connection supplied one
+ * and the custom input is the only path.
+ */
+export function defaultContactEmailOption(
+  identities: readonly Pick<
+    SessionIdentity,
+    "email" | "emailVerified" | "service"
+  >[],
+): ContactEmailOption | null {
+  return contactEmailOptions(identities)[0] ?? null;
+}
+
 /** "Verified by Google", using the provider people recognise. */
 export function verificationSourceLabel(service: ServiceId): string {
   switch (service) {

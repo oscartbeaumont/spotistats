@@ -274,6 +274,36 @@ const make = Effect.gen(function* () {
     );
   };
 
+  /**
+   * Fills a missing contact address from a linked provider, never replacing
+   * one the user chose. Account creation, sign-in and linking all call it, so
+   * the call that first sees an address wins and a retry changes nothing.
+   */
+  const setContactEmailIfEmpty = (
+    accountId: string,
+    email: string,
+    verified: boolean,
+    now: number,
+  ): Effect.Effect<boolean, UpstreamError> => {
+    const address = email.trim();
+
+    if (address === "") return Effect.succeed(false);
+
+    return sql<{ accountId: string }>`
+      UPDATE profiles
+      SET
+        contact_email = ${address},
+        contact_email_verified = ${flag(verified)},
+        updated_at = ${now}
+      WHERE account_id = ${accountId}
+        AND (contact_email IS NULL OR trim(contact_email) = '')
+      RETURNING account_id AS accountId
+    `.pipe(
+      Effect.mapError(databaseError("Failed to default the contact email")),
+      Effect.map((rows) => rows.length > 0),
+    );
+  };
+
   const setUsername = (accountId: string, username: string | null, now: number) =>
     sql<{ accountId: string }>`
       UPDATE profiles
@@ -370,6 +400,7 @@ const make = Effect.gen(function* () {
     listPublic,
     update,
     remove,
+    setContactEmailIfEmpty,
     setUsername,
     markRenamed,
     setSummaryVersion,
@@ -399,6 +430,13 @@ export interface ProfilesService {
   ) => Effect.Effect<Profile | null, UpstreamError>;
   readonly remove: (
     accountId: string,
+  ) => Effect.Effect<boolean, UpstreamError>;
+  /** Fills an empty contact address; an existing choice is left alone. */
+  readonly setContactEmailIfEmpty: (
+    accountId: string,
+    email: string,
+    verified: boolean,
+    now: number,
   ) => Effect.Effect<boolean, UpstreamError>;
   readonly setUsername: (
     accountId: string,

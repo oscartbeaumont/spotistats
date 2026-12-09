@@ -232,7 +232,7 @@ export default {
     {
       name: "the owner can share from the overview",
       run: async (page: any) => {
-        await page.goto("/");
+        await page.goto("/overview");
 
         // The overview carries the same action on both sizes: in the action
         // row on desktop and beside the story link on a phone.

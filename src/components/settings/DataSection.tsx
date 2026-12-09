@@ -108,162 +108,172 @@ export function DataSection() {
   };
 
   return (
-    <div class="space-y-gap">
-      <Card title="Clear listening history">
-        <p class="max-w-[72ch] text-body text-mute">
-          Delete every play we have stored for your account. Your account and
-          connections stay, so syncing carries on and new plays appear as you
-          listen.
-        </p>
-        <div class="mt-4 flex flex-wrap items-center gap-3">
+    <Card>
+      <div class="divide-y divide-line">
+        <div class="flex flex-col gap-3 pb-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+          <div class="min-w-0">
+            <h3 class="text-body font-semibold text-ink">
+              Clear listening history
+            </h3>
+            <p class="mt-1 max-w-[60ch] text-small text-mute">
+              Deletes every stored play. Your account and connections stay, so
+              new plays keep syncing.
+            </p>
+          </div>
           <Button
             variant="secondary"
+            size="sm"
+            class="self-start"
             onClick={() => setClearOpen(true)}
           >
-            Clear listening history
+            Clear history
           </Button>
-          <p class="text-small text-mute">
-            Keeps your account, connections and sign-in.
-          </p>
         </div>
 
-        <Dialog
-          open={clearOpen()}
-          onOpenChange={(open) => setClearOpen(open)}
-        >
-          <DialogContent
-            title="Clear all listening history?"
-            description="Every play we have stored for your account will be deleted. Your account and connections stay, so syncing carries on. Charts stay empty until new plays arrive."
-            footer={
-              <>
-                <Button
-                  variant="secondary"
-                  onClick={() => setClearOpen(false)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  variant="danger"
-                  loading={clearing()}
-                  onClick={() => void clearHistory()}
-                >
-                  Clear history
-                </Button>
-              </>
-            }
+        <div class="flex flex-col gap-3 pt-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+          <div class="min-w-0">
+            <h3 class="text-body font-semibold text-ink">Delete account</h3>
+            <p class="mt-1 max-w-[60ch] text-small text-mute">
+              Deletes your account, plays, playlists, public page and
+              connections. Remaining copies are removed within 24 hours and
+              your username is held for 30 days. Nothing can be restored.
+            </p>
+            <Show
+              when={error()}
+              fallback={
+                <Show when={loading()}>
+                  <p class="mt-1 text-small text-mute" role="status">
+                    Loading your username…
+                  </p>
+                </Show>
+              }
+            >
+              {(message) => (
+                <p class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-mute">
+                  <span>
+                    We couldn't load your username ({message()}). Type{" "}
+                    <span class="font-mono">delete</span> to confirm instead.
+                  </span>
+                  <button
+                    type="button"
+                    class="border-0 bg-transparent p-0 text-small font-semibold text-cobalt underline underline-offset-4"
+                    onClick={() => void load()}
+                  >
+                    Retry
+                  </button>
+                </p>
+              )}
+            </Show>
+          </div>
+          <Button
+            variant="danger"
+            size="sm"
+            class="self-start"
+            onClick={openDelete}
           >
-            <p class="text-body text-mute">
-              This can't be undone. To keep a copy, export your plays from
-              Library first.
-            </p>
-          </DialogContent>
-        </Dialog>
-      </Card>
-
-      <Card title="Delete account">
-        <p class="max-w-[72ch] text-body text-mute">
-          Deletes your account, plays, playlists, public page and connections.
-          Deletion starts as soon as you confirm, and any remaining copies are
-          removed within 24 hours. Your username is held for 30 days, then
-          released. Nothing can be restored.
-        </p>
-
-        <Show when={error()}>
-          {(message) => (
-            <p class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-mute">
-              <span>
-                We couldn't load your username ({message()}). Type{" "}
-                <span class="font-mono">delete</span> to confirm instead.
-              </span>
-              <button
-                type="button"
-                class="border-0 bg-transparent p-0 text-small font-semibold text-cobalt underline underline-offset-4"
-                onClick={() => void load()}
-              >
-                Retry
-              </button>
-            </p>
-          )}
-        </Show>
-
-        <div class="mt-4 flex flex-wrap items-center gap-3">
-          <Button variant="danger" onClick={openDelete}>
             Delete account
           </Button>
-          <p class="text-small text-mute">
-            {loading()
-              ? "Loading your username…"
-              : "Nothing is deleted until you confirm."}
-          </p>
         </div>
+      </div>
 
-        <Dialog
-          open={deleteOpen()}
-          onOpenChange={(open) => {
-            setDeleteOpen(open);
-
-            if (!open) setConfirm("");
-          }}
+      <Dialog
+        open={clearOpen()}
+        onOpenChange={(open) => setClearOpen(open)}
+      >
+        <DialogContent
+          title="Clear all listening history?"
+          description="Every play we have stored for your account will be deleted. Your account and connections stay, so syncing carries on. Charts stay empty until new plays arrive."
+          footer={
+            <>
+              <Button
+                variant="secondary"
+                onClick={() => setClearOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                loading={clearing()}
+                onClick={() => void clearHistory()}
+              >
+                Clear history
+              </Button>
+            </>
+          }
         >
-          <DialogContent
-            title="Delete your account?"
-            description="Your account, plays, playlists, public page and connections will be deleted. Deletion starts as soon as you confirm, and any remaining copies are removed within 24 hours. Your username is held for 30 days. This can't be undone."
-            initialFocus="#delete-account-confirm"
-            footer={
-              <>
-                <Button
-                  variant="secondary"
-                  onClick={() => setDeleteOpen(false)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  variant="danger"
-                  disabled={!matches()}
-                  loading={deleting()}
-                  onClick={() => void deleteAccount()}
-                >
-                  Delete account
-                </Button>
-              </>
-            }
+          <p class="text-body text-mute">
+            This can't be undone. To keep a copy, export your plays from
+            Library first.
+          </p>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={deleteOpen()}
+        onOpenChange={(open) => {
+          setDeleteOpen(open);
+
+          if (!open) setConfirm("");
+        }}
+      >
+        <DialogContent
+          title="Delete your account?"
+          description="Your account, plays, playlists, public page and connections will be deleted. Deletion starts as soon as you confirm, and any remaining copies are removed within 24 hours. Your username is held for 30 days. This can't be undone."
+          initialFocus="#delete-account-confirm"
+          footer={
+            <>
+              <Button
+                variant="secondary"
+                onClick={() => setDeleteOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                disabled={!matches()}
+                loading={deleting()}
+                onClick={() => void deleteAccount()}
+              >
+                Delete account
+              </Button>
+            </>
+          }
+        >
+          <label
+            for="delete-account-confirm"
+            class="block text-small font-medium text-ink"
           >
-            <label
-              for="delete-account-confirm"
-              class="block text-small font-medium text-ink"
-            >
-              {username() === null
-                ? "Type delete to confirm"
-                : "Type your username or delete to confirm"}
-            </label>
-            <input
-              id="delete-account-confirm"
-              type="text"
-              value={confirm()}
-              onInput={(event) => setConfirm(event.currentTarget.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  void deleteAccount();
-                }
-              }}
-              placeholder={
-                username() === null
-                  ? "delete"
-                  : `${username()}, or delete`
+            {username() === null
+              ? "Type delete to confirm"
+              : "Type your username or delete to confirm"}
+          </label>
+          <input
+            id="delete-account-confirm"
+            type="text"
+            value={confirm()}
+            onInput={(event) => setConfirm(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                void deleteAccount();
               }
-              autocomplete="off"
-              spellcheck={false}
-              class="mt-2 h-11 w-full rounded-control border border-line bg-surface px-3 text-body text-ink outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
-            />
-            <p class="mt-2 text-small text-mute">
-              {matches()
-                ? "Deletion starts as soon as you confirm. This can't be undone."
-                : "The button unlocks once what you type matches."}
-            </p>
-          </DialogContent>
-        </Dialog>
-      </Card>
-    </div>
+            }}
+            placeholder={
+              username() === null
+                ? "delete"
+                : `${username()}, or delete`
+            }
+            autocomplete="off"
+            spellcheck={false}
+            class="mt-2 h-11 w-full rounded-control border border-line bg-surface px-3 text-body text-ink outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
+          />
+          <p class="mt-2 text-small text-mute">
+            {matches()
+              ? "Deletion starts as soon as you confirm. This can't be undone."
+              : "The button unlocks once what you type matches."}
+          </p>
+        </DialogContent>
+      </Dialog>
+    </Card>
   );
 }

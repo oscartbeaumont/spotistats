@@ -1,5 +1,5 @@
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "@ui-sdk/solid/input";
+import { createInputController, Input } from "@ui-sdk/solid/input";
 import {
   Select,
   SelectContent,
@@ -35,6 +35,7 @@ import { PublicCardPreview } from "~/components/settings/PublicCardPreview";
 import {
   contactEmailOptions,
   contactEmailVerificationLabel,
+  defaultContactEmailOption,
   formatShortDate,
   publicProfilePathFor,
   usernameReasonMessage,
@@ -57,12 +58,13 @@ const periodOptions = [
 ] as const;
 
 const customContactValue = "__custom__";
-const noContactValue = "__none__";
 
 /**
- * Profile settings (T33): the name, the username, and what the public page
- * shows. Everything saves as it changes except the two text fields, which
- * save on Enter or when they lose focus.
+ * Profile settings (T33): the account details, then the public page. Two
+ * sibling cards of divided rows; the preview sits at the foot of the public
+ * card so it reads as a check on the toggles above it, not a second column.
+ * Everything saves as it changes except the text fields, which save on Enter
+ * or when they lose focus.
  */
 export function ProfileSection() {
   const session = useSession();
@@ -77,14 +79,19 @@ export function ProfileSection() {
 
   const [displayName, setDisplayName] = createSignal("");
   const [nameStatus, setNameStatus] = createSignal<string | null>(null);
-  const [contactChoice, setContactChoice] = createSignal(noContactValue);
+  const [contactChoice, setContactChoice] = createSignal(customContactValue);
   const [customContactEmail, setCustomContactEmail] = createSignal("");
+  const [customContactError, setCustomContactError] = createSignal<string | null>(
+    null,
+  );
   const [usernameDraft, setUsernameDraft] = createSignal("");
   const [availability, setAvailability] =
     createSignal<UsernameAvailability | null>(null);
   const [checking, setChecking] = createSignal(false);
   const [usernameMessage, setUsernameMessage] = createSignal<string | null>(null);
   const [claiming, setClaiming] = createSignal(false);
+
+  const contactInput = createInputController();
 
   let checkTimer: ReturnType<typeof setTimeout> | undefined;
   let nameTimer: ReturnType<typeof setTimeout> | undefined;
@@ -115,7 +122,6 @@ export function ProfileSection() {
       label: `${option.email} — ${contactEmailVerificationLabel(option)}`,
     })),
     { value: customContactValue, label: "Use a custom address" },
-    { value: noContactValue, label: "No contact email" },
   ];
   /**
    * The per-request config is the client's flag source (ARCHITECTURE §9), so a
@@ -148,6 +154,15 @@ export function ProfileSection() {
       setFlags(config);
       setProfile(loaded);
       syncContactChoice(loaded);
+
+      // The field is required, so a profile that predates the default (or
+      // lost its address) takes the first linked one now.
+      const fallback = defaultContactEmailOption(sessionIdentities());
+
+      if (loaded.contactEmail === null && fallback !== null) {
+        await saveContact(fallback.email);
+      }
+
       setUsernameDraft(loaded.username ?? "");
       setDisplayName(account()?.displayName ?? "");
       rememberProfileUsername(loaded.username);
@@ -156,6 +171,13 @@ export function ProfileSection() {
       // summary, so a slow or failed stats read must not keep the fields in a
       // skeleton.
       setLoading(false);
+
+      // The custom input is the only path when no connection has an address,
+      // so put the cursor there once the field exists.
+      if (loaded.contactEmail === null && fallback === null) {
+        queueMicrotask(() => contactInput.focus());
+      }
+
       setInsights(
         await api.insights({ range: loaded.period }).catch(() => null),
       );
@@ -189,9 +211,21 @@ export function ProfileSection() {
   };
 
   const syncContactChoice = (current: ProfileView) => {
+    setCustomContactError(null);
+
     if (current.contactEmail === null) {
-      setContactChoice(noContactValue);
+      const fallback = defaultContactEmailOption(sessionIdentities());
+
       setCustomContactEmail("");
+
+      if (fallback !== null) {
+        setContactChoice(fallback.email.toLowerCase());
+
+        return;
+      }
+
+      setContactChoice(customContactValue);
+      queueMicrotask(() => contactInput.focus());
 
       return;
     }
@@ -212,7 +246,7 @@ export function ProfileSection() {
     setCustomContactEmail("");
   };
 
-  const saveContact = async (value: string | null) => {
+  const saveContact = async (value: string) => {
     try {
       const updated = await api.updateProfile({ contactEmail: value });
 
@@ -231,14 +265,16 @@ export function ProfileSection() {
 
   const saveCustomContact = async () => {
     const value = customContactEmail().trim();
-    const currentProfile = profile();
-    const current = currentProfile?.contactEmail ?? null;
+    const current = profile()?.contactEmail ?? null;
 
+    // Emptying the box is not a way to clear a required field.
     if (value === "") {
-      if (currentProfile !== null) syncContactChoice(currentProfile);
+      setCustomContactError("Enter an email address.");
 
       return;
     }
+
+    setCustomContactError(null);
 
     if (value === current) {
       setCustomContactEmail(current);
@@ -250,16 +286,10 @@ export function ProfileSection() {
   };
 
   const chooseContact = (value: string) => {
-    if (value === noContactValue) {
-      setContactChoice(noContactValue);
-      setCustomContactEmail("");
-      void saveContact(null);
-
-      return;
-    }
-
     if (value === customContactValue) {
       setContactChoice(customContactValue);
+      setCustomContactError(null);
+      queueMicrotask(() => contactInput.focus());
 
       return;
     }
@@ -463,12 +493,12 @@ export function ProfileSection() {
 
   const publicDescription = () => {
     if (currentName() === null) {
-      return "Claim a username first. Then anyone with the link can open your page.";
+      return "Claim a username first.";
     }
 
     return profile()?.isPublic === true
-      ? "Anyone with the link can open your page. Search engines are asked not to index it."
-      : "Your page is private. Only you can open it.";
+      ? "Anyone with the link can open it. Search engines are asked not to index it."
+      : "Private. Only you can open it.";
   };
 
   const copyLink = async () => {
@@ -492,10 +522,11 @@ export function ProfileSection() {
       : at;
   };
 
+  /** One divided row inside a settings card. */
+  const row = "py-4 first:pt-0 last:pb-0";
+
   return (
     <div class="space-y-gap">
-      {/* The heading and explanation are already on the page. Only the data
-          this card owns waits for the profile read. */}
       <Show when={error()}>
         {(message) => (
           <Alert tone="danger" title="Couldn't load your profile">
@@ -511,68 +542,66 @@ export function ProfileSection() {
         )}
       </Show>
 
-      <div class="grid gap-gap xl:grid-cols-[minmax(0,1fr)_329px] xl:items-start">
-        {/* `contents` lets the phone order the preview between the two
-            cards; from xl the wrapper is a real column again. */}
-        <div class="contents xl:block xl:min-w-0 xl:space-y-gap">
-          <Card title="Your details" class="order-1 min-w-0">
-            <Show
-              when={!loading()}
-              fallback={
-                <div class="space-y-4" aria-busy="true">
-                  <div class="space-y-1.5">
-                    <Skeleton class="h-4 w-28" />
-                    <Skeleton class="h-11 w-full" />
-                  </div>
-                  <div class="space-y-1.5">
-                    <Skeleton class="h-4 w-24" />
-                    <Skeleton class="h-11 w-full" />
-                  </div>
-                  <Skeleton class="h-16 w-full" />
+      <Show when={error() === null}>
+        <Card>
+          <Show
+            when={!loading()}
+            fallback={
+              <div class="space-y-4" aria-busy="true">
+                <div class="space-y-1.5">
+                  <Skeleton class="h-4 w-28" />
+                  <Skeleton class="h-11 w-full" />
                 </div>
-              }
-            >
-              <Show
-                when={error() === null}
-                fallback={
-                  <p class="text-small text-mute">
-                    Your details didn't load. Use Retry above to try again.
-                  </p>
-                }
-              >
-                <div class="space-y-4">
-                <Field>
-                  <div class="flex items-baseline justify-between gap-3">
-                    <FieldLabel>Display name</FieldLabel>
-                    <Show when={nameStatus()}>
-                      {(status) => (
-                        <span class="text-small text-mute" role="status">
-                          {status()}
-                        </span>
-                      )}
-                    </Show>
-                  </div>
-                  <Input
-                    value={displayName()}
-                    onValueChange={setDisplayName}
-                    onBlur={() => void saveDisplayName()}
-                    onKeyDown={(event: KeyboardEvent) => {
-                      if (event.key === "Enter") {
-                        event.preventDefault();
-                        void saveDisplayName();
+                <div class="space-y-1.5">
+                  <Skeleton class="h-4 w-24" />
+                  <Skeleton class="h-11 w-full" />
+                </div>
+                <Skeleton class="h-12 w-full" />
+              </div>
+            }
+          >
+            <div class="divide-y divide-line">
+              <Field class={row}>
+                <div class="flex items-baseline justify-between gap-3">
+                  <FieldLabel>Display name</FieldLabel>
+                  <Show when={nameStatus()}>
+                    {(status) => (
+                      <span class="text-small text-mute" role="status">
+                        {status()}
+                      </span>
+                    )}
+                  </Show>
+                </div>
+                <Input
+                  value={displayName()}
+                  onValueChange={setDisplayName}
+                  onBlur={() => void saveDisplayName()}
+                  onKeyDown={(event: KeyboardEvent) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      void saveDisplayName();
 
-                        if (event.target instanceof HTMLInputElement) {
-                          event.target.blur();
-                        }
+                      if (event.target instanceof HTMLInputElement) {
+                        event.target.blur();
                       }
-                    }}
-                    autocomplete="name"
-                    maxlength={80}
-                  />
-                </Field>
+                    }
+                  }}
+                  autocomplete="name"
+                  maxlength={80}
+                />
+              </Field>
 
-                <Field>
+              <Field class={row}>
+                <div class="flex items-baseline justify-between gap-3">
                   <FieldLabel>Contact email</FieldLabel>
+                  <Show when={profile()?.contactEmail === null}>
+                    <span class="text-small font-medium text-down">
+                      Required
+                    </span>
+                  </Show>
+                </div>
+
+                <Show when={contactOptions().length > 0}>
                   <Select
                     items={contactItems()}
                     value={contactChoice()}
@@ -608,310 +637,314 @@ export function ProfileSection() {
                       </For>
                     </SelectContent>
                   </Select>
+                </Show>
 
-                  <Show when={contactChoice() === customContactValue}>
-                    <div class="mt-2">
-                      <Input
-                        type="email"
-                        value={customContactEmail()}
-                        onValueChange={setCustomContactEmail}
-                        onBlur={() => void saveCustomContact()}
-                        onKeyDown={(event: KeyboardEvent) => {
-                          if (event.key === "Enter") {
-                            event.preventDefault();
-                            void saveCustomContact();
+                <Show
+                  when={
+                    contactOptions().length === 0 ||
+                    contactChoice() === customContactValue
+                  }
+                >
+                  <div class={contactOptions().length > 0 ? "mt-2" : undefined}>
+                    <Input
+                      controller={contactInput}
+                      type="email"
+                      value={customContactEmail()}
+                      onValueChange={(value: string) => {
+                        setCustomContactEmail(value);
+                        setCustomContactError(null);
+                      }}
+                      onBlur={() => void saveCustomContact()}
+                      onKeyDown={(event: KeyboardEvent) => {
+                        if (event.key === "Enter") {
+                          event.preventDefault();
+                          void saveCustomContact();
 
-                            if (event.target instanceof HTMLInputElement) {
-                              event.target.blur();
-                            }
+                          if (event.target instanceof HTMLInputElement) {
+                            event.target.blur();
                           }
-                        }}
-                        placeholder="you@example.com"
-                        autocomplete="email"
-                        maxlength={254}
-                        aria-label="Custom contact email"
-                      />
-                    </div>
-                  </Show>
-
-                  <Show
-                    when={profile()?.contactEmail}
-                    fallback={
-                      <p class="mt-1.5 text-small text-mute">
-                        Pick a linked address or enter your own. We only email
-                        you about your account unless you opt in below.
+                        }
+                      }}
+                      placeholder="you@example.com"
+                      autocomplete="email"
+                      maxlength={254}
+                      required
+                      aria-label="Contact email"
+                      aria-invalid={
+                        customContactError() !== null ? "true" : undefined
+                      }
+                    />
+                  </div>
+                  <Show when={customContactError()}>
+                    {(message) => (
+                      <p class="mt-1 text-small text-down" role="alert">
+                        {message()}
                       </p>
-                    }
-                  >
-                    {(email) => (
-                      <div class="mt-1.5 space-y-1 text-small">
-                        <p class="text-mute">Current: {email()}</p>
-                        <p
+                    )}
+                  </Show>
+                </Show>
+
+                <Show
+                  when={profile()?.contactEmail}
+                  fallback={
+                    <Show when={profile()?.contactEmail === null}>
+                      <p class="mt-1.5 text-small text-mute">
+                        Required for account emails.
+                      </p>
+                    </Show>
+                  }
+                >
+                  {(email) => (
+                    <div class="mt-1.5 space-y-1 text-small">
+                      <p class="min-w-0 break-words text-mute">
+                        <span
                           class={
                             profile()?.contactEmailVerified
                               ? "font-medium text-up"
-                              : "text-mute"
+                              : undefined
                           }
                         >
                           {contactVerification()}
-                        </p>
-                        <Show when={profile()?.contactEmailVerified === false}>
-                          <p class="text-mute">
-                            We won't send product emails here until a linked
-                            account verifies this address.
-                          </p>
+                        </span>
+                        {/* The select already shows a linked address; only a
+                            custom one needs repeating once it is saved. */}
+                        <Show when={currentContactOption() === null}>
+                          {" · "}
+                          {email()}
                         </Show>
-                      </div>
+                      </p>
+                      <Show when={profile()?.contactEmailVerified === false}>
+                        <p class="text-mute">
+                          We won't send product emails until a linked account
+                          verifies this address.
+                        </p>
+                      </Show>
+                    </div>
+                  )}
+                </Show>
+              </Field>
+
+              <div class={row}>
+                <Switch
+                  label="Product updates and listening recaps"
+                  description="Occasional emails about new features and your listening."
+                  checked={profile()?.marketingEmails === true}
+                  onCheckedChange={(checked) =>
+                    void patch({ marketingEmails: checked })
+                  }
+                />
+              </div>
+            </div>
+          </Show>
+        </Card>
+
+        <Show when={publicProfiles()}>
+          <Card title="Public page" heading="h3">
+            <Show
+              when={!loading()}
+              fallback={
+                <div class="space-y-4" aria-busy="true">
+                  <Skeleton class="h-11 w-full" />
+                  <Skeleton class="h-10 w-full" />
+                  <Skeleton class="h-10 w-full" />
+                  <Skeleton class="h-32 w-full rounded-control" />
+                </div>
+              }
+            >
+              <div class="divide-y divide-line">
+                <Field class={row}>
+                  <FieldLabel>Username</FieldLabel>
+                  <div class="relative">
+                    <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-mute">
+                      @
+                    </span>
+                    <Input
+                      class="pl-7 pr-28"
+                      value={usernameDraft()}
+                      onValueChange={(value: string) => {
+                        setUsernameDraft(value);
+                        checkName(value);
+                      }}
+                      onKeyDown={(event: KeyboardEvent) => {
+                        if (event.key === "Enter") {
+                          event.preventDefault();
+                          void claim();
+                        }
+                      }}
+                      autocomplete="username"
+                      spellcheck={false}
+                      placeholder="yourname"
+                      aria-describedby="username-help"
+                    />
+                    <div class="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
+                      <Show when={badge()}>
+                        {(value) => (
+                          <span
+                            role="status"
+                            class={`rounded-pill px-2 py-0.5 text-small font-medium ${value().tone}`}
+                          >
+                            {value().label}
+                          </span>
+                        )}
+                      </Show>
+                      <Show
+                        when={nameChanged() && normalizeUsername(usernameDraft()) !== ""}
+                      >
+                        <button
+                          type="button"
+                          aria-label="Save username"
+                          disabled={claiming() || checking()}
+                          onClick={() => void claim()}
+                          class="-mr-2 grid size-11 place-items-center rounded-control border-0 bg-transparent p-0 text-mute transition-colors hover:bg-prev hover:text-ink disabled:opacity-40"
+                        >
+                          <svg
+                            class="size-4"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1" />
+                            <path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" />
+                          </svg>
+                        </button>
+                      </Show>
+                    </div>
+                  </div>
+                  <p id="username-help" class="mt-1.5 break-all text-small text-mute">
+                    {publicHost()}
+                    {publicProfilePathFor(
+                      normalizeUsername(usernameDraft()) || "yourname",
+                    )}
+                  </p>
+                  <Show when={nameChanged() && nameFeedback()}>
+                    {(message) => (
+                      <p class="mt-1 text-small text-down" role="alert">
+                        {message()}
+                      </p>
+                    )}
+                  </Show>
+                  <Show when={cooldown()}>
+                    {(at) => (
+                      <p class="mt-1 text-small text-mute">
+                        You can rename again on {formatShortDate(at())}.
+                      </p>
                     )}
                   </Show>
                 </Field>
 
-                <div class="border-t border-line pt-4">
+                <div class={`${row} space-y-4`}>
                   <Switch
-                    label="Product updates and listening recaps"
-                    description="An occasional email about new features and what you've been listening to. Turn this off at any time."
-                    checked={profile()?.marketingEmails === true}
+                    label="Public profile"
+                    description={publicDescription()}
+                    checked={profile()?.isPublic === true}
+                    disabled={currentName() === null}
                     onCheckedChange={(checked) =>
-                      void patch({ marketingEmails: checked })
+                      void patch({ isPublic: checked })
+                    }
+                  />
+                  <Switch
+                    label="Show my avatar"
+                    description="Shown next to your name."
+                    checked={profile()?.showAvatar === true}
+                    onCheckedChange={(checked) =>
+                      void patch({ showAvatar: checked })
                     }
                   />
                 </div>
 
-                <Show when={publicProfiles()}>
-                  <Field>
-                    <FieldLabel>Username</FieldLabel>
-                    <div class="relative">
-                      <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-mute">
-                        @
-                      </span>
-                      <Input
-                        class="pl-7 pr-28"
-                        value={usernameDraft()}
-                        onValueChange={(value: string) => {
-                          setUsernameDraft(value);
-                          checkName(value);
-                        }}
-                        onKeyDown={(event: KeyboardEvent) => {
-                          if (event.key === "Enter") {
-                            event.preventDefault();
-                            void claim();
-                          }
-                        }}
-                        autocomplete="username"
-                        spellcheck={false}
-                        placeholder="yourname"
-                        aria-describedby="username-help"
+                <div class={row}>
+                  <h4 class="text-small font-semibold uppercase tracking-[0.06em] text-mute">
+                    What it shows
+                  </h4>
+                  <div class="mt-3 space-y-4">
+                    <Switch
+                      label="Totals"
+                      description="Listens, hours and streak"
+                      checked={profile()?.showTotals === true}
+                      onCheckedChange={(checked) =>
+                        void patch({ showTotals: checked })
+                      }
+                    />
+                    <Switch
+                      label="Top artists"
+                      description="Your five most-played artists"
+                      checked={profile()?.showTopArtists === true}
+                      onCheckedChange={(checked) =>
+                        void patch({ showTopArtists: checked })
+                      }
+                    />
+                    <Switch
+                      label="Top tracks"
+                      description="Your five most-played tracks"
+                      checked={profile()?.showTopTracks === true}
+                      onCheckedChange={(checked) =>
+                        void patch({ showTopTracks: checked })
+                      }
+                    />
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                      <p class="text-body font-semibold text-ink">Period</p>
+                      <Segmented
+                        options={periodOptions}
+                        value={profile()?.period ?? "30d"}
+                        onValueChange={(value) => void patch({ period: value })}
+                        label="Period shown on your public page"
+                        class="w-full sm:w-auto"
                       />
-                      <div class="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
-                        <Show when={badge()}>
-                          {(value) => (
-                            <span
-                              role="status"
-                              class={`rounded-pill px-2 py-0.5 text-small font-medium ${value().tone}`}
-                            >
-                              {value().label}
-                            </span>
-                          )}
-                        </Show>
-                        <Show
-                          when={nameChanged() && normalizeUsername(usernameDraft()) !== ""}
-                        >
-                          <button
-                            type="button"
-                            aria-label="Save username"
-                            disabled={claiming() || checking()}
-                            onClick={() => void claim()}
-                            class="-mr-2 grid size-11 place-items-center rounded-control border-0 bg-transparent p-0 text-mute transition-colors hover:bg-prev hover:text-ink disabled:opacity-40"
-                          >
-                            <svg
-                              class="size-4"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-width="2"
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                              aria-hidden="true"
-                            >
-                              <path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1" />
-                              <path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" />
-                            </svg>
-                          </button>
-                        </Show>
-                      </div>
                     </div>
-                    <p id="username-help" class="mt-1.5 text-small text-mute">
-                      {publicHost()}
-                      {publicProfilePathFor(
-                        normalizeUsername(usernameDraft()) || "yourname",
-                      )}
-                    </p>
-                    <Show when={nameChanged() && nameFeedback()}>
-                      {(message) => (
-                        <p class="mt-1 text-small text-down" role="alert">
-                          {message()}
-                        </p>
-                      )}
-                    </Show>
-                    <Show when={cooldown()}>
-                      {(at) => (
-                        <p class="mt-2 text-small text-mute">
-                          You can rename again on {formatShortDate(at())}.
-                        </p>
-                      )}
-                    </Show>
-                  </Field>
-
-                  <div class="border-t border-line pt-4">
-                    <Switch
-                      label="Show my avatar"
-                      description="Shows your initials next to your name on your public page."
-                      checked={profile()?.showAvatar === true}
-                      onCheckedChange={(checked) =>
-                        void patch({ showAvatar: checked })
-                      }
-                    />
                   </div>
-
-                  <div class="border-t border-line pt-4">
-                    <Switch
-                      label="Public profile"
-                      description={publicDescription()}
-                      checked={profile()?.isPublic === true}
-                      disabled={currentName() === null}
-                      onCheckedChange={(checked) =>
-                        void patch({ isPublic: checked })
-                      }
-                    />
-                  </div>
-                </Show>
                 </div>
-              </Show>
+
+                <div class={`${row} space-y-3`}>
+                  <PublicCardPreview
+                    displayName={displayName() || (account()?.displayName ?? "")}
+                    username={currentName()}
+                    profile={profile()}
+                    insights={insights()}
+                    avatarUrl={account()?.avatarUrl ?? null}
+                  />
+                  <div class="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
+                    <Button
+                      variant="secondary"
+                      disabled={!shareable()}
+                      onClick={() => void copyLink()}
+                    >
+                      <svg
+                        class="size-4"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1" />
+                        <path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" />
+                      </svg>
+                      Copy link
+                    </Button>
+                    <ShareMenu
+                      disabled={!shareable()}
+                      variant="primary"
+                      size="md"
+                      class="border-ink bg-ink text-white hover:bg-ink/90 disabled:hover:bg-ink"
+                      heading="Share your profile"
+                      url={shareUrl()}
+                      title={`${displayName() || (account()?.displayName ?? "Spotistats")} on Spotistats`}
+                      downloadUrl="/api/me/card.png"
+                      downloadName={`spotistats-${currentName() ?? "card"}.png`}
+                    />
+                  </div>
+                </div>
+              </div>
             </Show>
           </Card>
-
-            <Show when={publicProfiles() && error() === null}>
-              <Card
-                title="What the public page shows"
-                class="order-3 min-w-0"
-                action={
-                  <Show
-                    when={shareable()}
-                    fallback={<span>Preview</span>}
-                  >
-                    <a
-                      class="no-underline text-small font-semibold text-cobalt hover:underline"
-                      href={publicProfilePathFor(currentName() ?? "")}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Preview
-                    </a>
-                  </Show>
-                }
-              >
-                <Show
-                  when={!loading()}
-                  fallback={
-                    <div class="space-y-4" aria-busy="true">
-                      <Skeleton class="h-10 w-full" />
-                      <Skeleton class="h-10 w-full" />
-                      <Skeleton class="h-10 w-full" />
-                    </div>
-                  }
-                >
-                <div class="space-y-4">
-                  <Switch
-                    label="Totals"
-                    description="Listens, hours and streak"
-                    checked={profile()?.showTotals === true}
-                    onCheckedChange={(checked) =>
-                      void patch({ showTotals: checked })
-                    }
-                  />
-                  <Switch
-                    label="Top artists"
-                    description="Your five most-played artists"
-                    checked={profile()?.showTopArtists === true}
-                    onCheckedChange={(checked) =>
-                      void patch({ showTopArtists: checked })
-                    }
-                  />
-                  <Switch
-                    label="Top tracks"
-                    description="Your five most-played tracks"
-                    checked={profile()?.showTopTracks === true}
-                    onCheckedChange={(checked) =>
-                      void patch({ showTopTracks: checked })
-                    }
-                  />
-                </div>
-
-                <div class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-                  <p class="text-body font-semibold text-ink">Period shown</p>
-                  <Segmented
-                    options={periodOptions}
-                    value={profile()?.period ?? "30d"}
-                    onValueChange={(value) => void patch({ period: value })}
-                    label="Period shown on your public page"
-                    class="w-full sm:w-auto"
-                  />
-                </div>
-                </Show>
-              </Card>
-            </Show>
-          </div>
-
-          <Show when={publicProfiles() && error() === null}>
-            <aside class="order-2 min-w-0 space-y-3">
-              <Show
-                when={!loading()}
-                fallback={<Skeleton class="h-64 rounded-tile" />}
-              >
-              <PublicCardPreview
-                displayName={displayName() || (account()?.displayName ?? "")}
-                username={currentName()}
-                profile={profile()}
-                insights={insights()}
-                avatarUrl={account()?.avatarUrl ?? null}
-              />
-              <div class="grid grid-cols-2 gap-2">
-                <Button
-                  variant="secondary"
-                  disabled={!shareable()}
-                  onClick={() => void copyLink()}
-                >
-                  <svg
-                    class="size-4"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1" />
-                    <path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" />
-                  </svg>
-                  Copy link
-                </Button>
-                <ShareMenu
-                  disabled={!shareable()}
-                  variant="primary"
-                  size="md"
-                  class="border-ink bg-ink text-white hover:bg-ink/90"
-                  heading="Share your profile"
-                  url={shareUrl()}
-                  title={`${displayName() || (account()?.displayName ?? "Spotistats")} on Spotistats`}
-                  downloadUrl="/api/me/card.png"
-                  downloadName={`spotistats-${currentName() ?? "card"}.png`}
-                />
-              </div>
-              </Show>
-            </aside>
-          </Show>
-        </div>
-      </div>
+        </Show>
+      </Show>
+    </div>
   );
 }

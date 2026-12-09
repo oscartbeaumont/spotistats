@@ -195,6 +195,88 @@ export default {
       },
     },
     {
+      name: "a page transition holds the old page until the route loads",
+      note:
+        "The Library chunk is delayed, so the transition is still pending after the click. The old page stays on screen instead of a skeleton or paper frame.",
+      run: async (page: any) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+
+        // A document load drops the route chunks, so the delay is real.
+        await page.goto("/overview");
+        await page.locator("main h1").waitFor();
+
+        await page.route("**/src/pages/Library.tsx*", async (route: any) => {
+          await new Promise((resolve) => setTimeout(resolve, 900));
+          await route.continue();
+        });
+
+        await page.evaluate(() => {
+          const w = window as unknown as { __routeProbe?: any[] };
+          const original = document.startViewTransition.bind(document);
+
+          w.__routeProbe = [];
+          document.startViewTransition = ((callback: any) => {
+            const record: any = {};
+
+            w.__routeProbe?.push(record);
+
+            return original(async () => {
+              try {
+                await callback();
+              } finally {
+                record.heading =
+                  document.querySelector("main h1")?.textContent ?? null;
+                record.nav = [
+                  ...document.querySelectorAll(
+                    "header.app-chrome-desktop nav a",
+                  ),
+                ].map((anchor) => anchor.textContent?.trim());
+              }
+            });
+          }) as typeof document.startViewTransition;
+        });
+
+        await page.getByRole("link", { name: "Library", exact: true }).click();
+        await page.waitForTimeout(250);
+
+        assert.equal(
+          await page.evaluate(() => {
+            const record = (window as unknown as { __routeProbe?: any[] })
+              .__routeProbe?.[0];
+
+            return record !== undefined && record.heading === undefined;
+          }),
+          true,
+          "the transition still holds the old page while the route loads",
+        );
+      },
+    },
+    {
+      name: "the transition captures the routed page, never the skeleton",
+      run: async (page: any) => {
+        await page.getByRole("heading", { name: /^Library$/ }).first().waitFor();
+
+        const probe = await page.evaluate(
+          () =>
+            (window as unknown as { __routeProbe?: any[] }).__routeProbe?.[0] ??
+            null,
+        );
+
+        assert.equal(
+          probe?.heading,
+          "Library",
+          "the incoming snapshot is the page, not the skeleton",
+        );
+        assert.deepEqual(
+          probe?.nav,
+          ["Overview", "Top music", "Library", "Settings"],
+          "the nav labels are intact for the whole transition",
+        );
+
+        await page.unroute("**/src/pages/Library.tsx*");
+      },
+    },
+    {
       name: "a reduced-motion navigation updates without a transition",
       run: async (page: any) => {
         await page.emulateMedia({ reducedMotion: "reduce" });
@@ -281,7 +363,10 @@ export default {
         for (const [path, heading] of [
           // The overview's heading is the generated sentence, which depends on
           // whether the throwaway account has any plays yet.
-          ["/", /Turn on history|listening history starts here|hours of music|plays /],
+          [
+            "/",
+            /Keep a full history|Turn on history|listening history starts here|hours of music|plays /,
+          ],
           ["/top/tracks", /^Top music$/],
           ["/library", /^Library$/],
           ["/settings", /^Settings$/],

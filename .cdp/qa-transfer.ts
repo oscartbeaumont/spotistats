@@ -44,6 +44,7 @@ const identity = (service: string, overrides: Record<string, unknown> = {}) => (
   externalUserId: `ext-${service}`,
   displayName: "Dana Lopez",
   email: service === "apple-music" ? "danalopez@fastmail.com" : null,
+  emailVerified: service === "apple-music",
   avatarUrl: null,
   scopes: "",
   status: "active",
@@ -840,7 +841,7 @@ export default {
           ...feed,
         ];
 
-        await page.goto("/");
+        await page.goto("/overview");
         await page.getByText("Your transfer finished").waitFor();
         // The Library tab carries a dot while a result is unseen.
         await page
@@ -852,7 +853,7 @@ export default {
         await page.getByRole("heading", { name: "Transfer complete" }).waitFor();
 
         // Opening the page marks the result seen, which clears the dot.
-        await page.goto("/");
+        await page.goto("/overview");
         await page.waitForTimeout(400);
         assert.equal(await page.getByText("Your transfer finished").count(), 0);
         await page.getByRole("link", { name: "Library", exact: true }).first().waitFor();

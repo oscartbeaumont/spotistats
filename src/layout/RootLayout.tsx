@@ -1,4 +1,9 @@
-import { useLocation, useNavigate } from "@solidjs/router";
+import {
+  useIsRouting,
+  useLocation,
+  useNavigate,
+  usePreloadRoute,
+} from "@solidjs/router";
 import { createEffect, Errored, Loading, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 
@@ -25,6 +30,11 @@ import {
   routeKey,
   signInPath,
 } from "~/lib/routes";
+import {
+  markRouteReady,
+  resetRouteReady,
+  whenRouteReady,
+} from "~/lib/routeReady";
 import { pageSeoFor } from "~/lib/seo";
 import { runViewTransition } from "~/lib/viewTransition";
 import { Skeleton } from "~/ui/Skeleton";
@@ -53,6 +63,73 @@ function sameTabSection(from: string, to: string): boolean {
 }
 
 /**
+ * The page identity a rendered route belongs to. Tabs of one screen (the Top
+ * kinds, the Settings subpages) share an identity so they keep updating in
+ * place; every other page gets its own, so the route marker remounts whenever
+ * the routed content does.
+ */
+function routeIdentity(path: string): string {
+  const section = tabSection(path);
+
+  return section === null ? (matchedRoute(path) ?? path) : `section:${section}`;
+}
+
+/**
+ * Marks the routed page as rendered once it is actually in the DOM.
+ *
+ * It lives inside the `<Loading>` boundary so a lazy route suspends before
+ * this component is ever created: mounting therefore means the page (not its
+ * skeleton) is what the next frame will capture.
+ */
+function RouteReady(props: { children?: JSX.Element }) {
+  onSettled(markRouteReady);
+
+  return props.children;
+}
+
+/**
+ * The resolved route, rebuilt when the page identity changes. The rebuild is
+ * what gives each navigation a fresh readiness marker; a tab that stays inside
+ * one section keeps both the page and its marker mounted.
+ */
+function Routed(props: { children?: JSX.Element }) {
+  const location = useLocation();
+
+  return (
+    <Show keyed when={routeIdentity(location.pathname)}>
+      <RouteReady>{props.children}</RouteReady>
+    </Show>
+  );
+}
+
+/**
+ * The destination of the anchor under an event, or `null` when the event is
+ * not a plain same-tab link (a new tab, a download, an external link).
+ */
+function linkUrl(target: EventTarget | null): URL | null {
+  if (!(target instanceof Element)) return null;
+
+  const anchor = target.closest("a");
+
+  if (!(anchor instanceof HTMLAnchorElement)) return null;
+  if (anchor.target !== "" && anchor.target !== "_self") return null;
+  if (anchor.hasAttribute("download")) return null;
+
+  const rel = anchor.getAttribute("rel")?.split(/\s+/) ?? [];
+
+  if (rel.includes("external")) return null;
+
+  const href = anchor.getAttribute("href");
+
+  if (href === null || href === "") return null;
+  if (href.startsWith("#")) return null;
+
+  const url = new URL(href, window.location.href);
+
+  return url.origin === window.location.origin ? url : null;
+}
+
+/**
  * Navigation with a View Transition (DESIGN.md → Motion).
  *
  * The router does not expose a transition hook, so a plain left-click on a
@@ -62,38 +139,28 @@ function sameTabSection(from: string, to: string): boolean {
  * and same-page hash changes keep their normal behaviour; reduced motion
  * returns before a transition starts.
  *
+ * The update callback resolves only once the routed page has rendered. Until
+ * then the browser keeps the old page's snapshot on screen, so the incoming
+ * snapshot is the page and never the lazy-route skeleton that briefly replaces
+ * it. The router's own commit still runs while the callback is pending (it
+ * does not need the animation); it must not be awaited directly, because its
+ * routing state stays busy until this same transition resolves.
+ *
  * A tab inside the current section is left to the router: its content updates
  * in place, and snapshotting the page would only animate a stale frame.
  */
 function interceptNavigation(
   event: MouseEvent,
   navigate: ReturnType<typeof useNavigate>,
+  preload: ReturnType<typeof usePreloadRoute>,
 ): void {
   if (event.defaultPrevented) return;
   if (event.button !== 0) return;
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 
-  const target = event.target;
+  const url = linkUrl(event.target);
 
-  if (!(target instanceof Element)) return;
-
-  const anchor = target.closest("a");
-
-  if (!(anchor instanceof HTMLAnchorElement)) return;
-  if (anchor.target !== "" && anchor.target !== "_self") return;
-  if (anchor.hasAttribute("download")) return;
-
-  const rel = anchor.getAttribute("rel")?.split(/\s+/) ?? [];
-
-  if (rel.includes("external")) return;
-
-  const href = anchor.getAttribute("href");
-
-  if (href === null || href === "") return;
-  if (href.startsWith("#")) return;
-
-  const url = new URL(href, window.location.href);
-
+  if (url === null) return;
   if (url.origin !== window.location.origin) return;
 
   // Only real pages are client navigations. An OAuth start, an export and a
@@ -130,17 +197,31 @@ function interceptNavigation(
 
   event.preventDefault();
 
+  // Warm the target route's code while the click is processed. The transition
+  // does not depend on it: the readiness wait covers a cold load too.
+  try {
+    preload(`${url.pathname}${url.search}`);
+  } catch {
+    // Preloading is an optimisation; a failure must never strand the click.
+  }
+
+  // A query-only change updates the mounted page in place, so there is no new
+  // route to wait for and the readiness marker never remounts.
+  const pageChange = url.pathname !== window.location.pathname;
+
   void runViewTransition(
     async () => {
+      if (pageChange) resetRouteReady();
+
       navigate(`${url.pathname}${url.search}${url.hash}`);
-      // Yield one macrotask so Solid's navigation transition commits the new
-      // match (and writes the DOM) before the browser snapshots the incoming
-      // page. Frame callbacks are frozen while this update runs, and awaiting
-      // the router's own routing state would deadlock: it stays busy until
-      // this transition resolves.
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, 0);
-      });
+
+      if (!pageChange) return;
+
+      // Hold the old page snapshot until the routed page is in the DOM. The
+      // router commits inside this callback; its own routing state stays busy
+      // until the transition resolves, so that state is deliberately not
+      // awaited. A route that never reports back is bounded by the timeout.
+      await whenRouteReady();
     },
     "forward",
     "page",
@@ -207,9 +288,52 @@ function PageEntrance() {
   return null;
 }
 
-/** Mounts the click listener that turns link navigation into a transition. */
+/**
+ * Starts loading the route an app link points at on pointerdown, a click or
+ * so before the navigation asks for it. It only warms the lazy component: the
+ * navigation itself never waits on this.
+ */
+function warmRoute(
+  event: PointerEvent,
+  preload: ReturnType<typeof usePreloadRoute>,
+): void {
+  if (event.button !== 0) return;
+
+  const url = linkUrl(event.target);
+
+  if (url === null || !isAppPath(url.pathname)) return;
+  if (sameTabSection(window.location.pathname, url.pathname)) return;
+
+  try {
+    preload(`${url.pathname}${url.search}`);
+  } catch {
+    // A speculative load must never break the interaction it anticipated.
+  }
+}
+
+/**
+ * Acknowledges an in-flight navigation.
+ *
+ * The router holds the location write until the next lazy route has loaded;
+ * on a slow chunk that wait is a second or more. Reading `useIsRouting` gives
+ * Solid the pending reader it asks for (its SILENT_HOLD diagnostic) and the
+ * line makes the wait visible. The fade is delayed, so a fast navigation never
+ * flashes it.
+ */
+function RoutePending() {
+  const isRouting = useIsRouting();
+
+  return (
+    <Show when={isRouting()}>
+      <div class="route-progress bg-cobalt" aria-hidden="true" />
+    </Show>
+  );
+}
+
+/** Mounts the listeners that turn link navigation into a transition. */
 function RouteTransitions() {
   const navigate = useNavigate();
+  const preload = usePreloadRoute();
 
   onSettled(() => {
     // Capture phase: the router installs its own document listener when it
@@ -217,8 +341,13 @@ function RouteTransitions() {
     // `defaultPrevented`) before this one sees it.
     document.addEventListener(
       "click",
-      (event) => interceptNavigation(event, navigate),
+      (event) => interceptNavigation(event, navigate, preload),
       { capture: true },
+    );
+    document.addEventListener(
+      "pointerdown",
+      (event) => warmRoute(event, preload),
+      { capture: true, passive: true },
     );
   });
 
@@ -366,7 +495,7 @@ export function RootLayout(props: { children?: JSX.Element }) {
                           )}
                         >
                           <Loading fallback={<PageSkeleton />}>
-                            {props.children}
+                            <Routed>{props.children}</Routed>
                           </Loading>
                         </Errored>
                       </PublicLayout>
@@ -378,7 +507,9 @@ export function RootLayout(props: { children?: JSX.Element }) {
                           <AppError error={error()} reset={reset} />
                         )}
                       >
-                        <Loading fallback={<PageSkeleton />}>{props.children}</Loading>
+                        <Loading fallback={<PageSkeleton />}>
+                          <Routed>{props.children}</Routed>
+                        </Loading>
                       </Errored>
                     </AppShell>
                   </Show>
@@ -393,7 +524,9 @@ export function RootLayout(props: { children?: JSX.Element }) {
                     <AppError error={error()} reset={reset} />
                   )}
                 >
-                  <Loading fallback={<PageSkeleton />}>{props.children}</Loading>
+                  <Loading fallback={<PageSkeleton />}>
+                    <Routed>{props.children}</Routed>
+                  </Loading>
                 </Errored>
               </Show>
             }
@@ -408,10 +541,13 @@ export function RootLayout(props: { children?: JSX.Element }) {
         <Errored
           fallback={(error, reset) => <AppError error={error()} reset={reset} />}
         >
-          <Loading fallback={<PageSkeleton />}>{props.children}</Loading>
+          <Loading fallback={<PageSkeleton />}>
+            <Routed>{props.children}</Routed>
+          </Loading>
         </Errored>
       </Show>
 
+      <RoutePending />
       <RouteTransitions />
       <Show when={!bare()}>
         <PageEntrance />

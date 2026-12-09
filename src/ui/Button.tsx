@@ -22,16 +22,20 @@ export function buttonStyles(
 }
 
 const tones: Record<ButtonVariant, string> = {
-  primary: "border border-cobalt bg-cobalt text-white hover:bg-cobalt/90",
+  primary:
+    "border border-cobalt bg-cobalt text-white hover:bg-cobalt/90 disabled:hover:bg-cobalt",
   secondary:
-    "border border-line bg-surface text-ink hover:border-mute/40 hover:bg-prev/50",
-  ghost: "border border-transparent bg-transparent text-ink hover:bg-prev/60",
-  danger: "border border-down bg-down text-white hover:bg-down/90",
+    "border border-line bg-surface text-ink hover:border-mute/40 hover:bg-prev/50 disabled:hover:border-line disabled:hover:bg-surface",
+  ghost:
+    "border border-transparent bg-transparent text-ink hover:bg-prev/60 disabled:hover:bg-transparent",
+  danger:
+    "border border-down bg-down text-white hover:bg-down/90 disabled:hover:bg-down",
   // On a cobalt tile the primary action is the page's white surface, so the
   // pair stays the palette's white-on-cobalt and ink-on-white.
-  inverse: "border border-white bg-white text-ink hover:bg-white/90",
+  inverse:
+    "border border-white bg-white text-ink hover:bg-white/90 disabled:hover:bg-white",
   "inverse-outline":
-    "border border-white/60 bg-transparent text-white hover:border-white",
+    "border border-white/60 bg-transparent text-white hover:border-white disabled:hover:border-white/60",
 };
 
 /* `min-h` rather than a fixed height: a button has to grow with the

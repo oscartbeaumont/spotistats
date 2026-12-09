@@ -121,7 +121,7 @@ export default {
       run: async (page: any) => {
         await signIn(page);
         await page.route("**/api/stats/insights*", (route: any) => route.fulfill(json(insights)));
-        await page.goto("/story?range=30d");
+        await page.goto("/rewind?range=30d");
         await page.getByText("1,734").waitFor();
         await page.getByText("LAST 30 DAYS").waitFor();
         await pauseStory(page);
@@ -260,7 +260,7 @@ export default {
       name: "Escape closes the story",
       run: async (page: any) => {
         await page.keyboard.press("Escape");
-        await page.waitForURL((url: URL) => url.pathname === "/");
+        await page.waitForURL((url: URL) => url.pathname === "/overview");
         await page.getByRole("navigation", { name: "Main" }).waitFor();
         assert.equal(
           await page.locator('article[aria-roledescription="slide"]').count(),
@@ -272,7 +272,7 @@ export default {
       name: "a tap advances the story on a phone",
       run: async (page: any) => {
         await page.setViewportSize({ width: 390, height: 844 });
-        await page.goto("/story?range=30d");
+        await page.goto("/rewind?range=30d");
         await page.getByText("1,734").waitFor();
         await pauseStory(page);
         await assertNoHorizontalOverflow(page, "story 390");
@@ -289,7 +289,7 @@ export default {
         await page.mouse.down();
         await page.mouse.move(195, 520, { steps: 6 });
         await page.mouse.up();
-        await page.waitForURL((url: URL) => url.pathname === "/");
+        await page.waitForURL((url: URL) => url.pathname === "/overview");
         await page.getByRole("navigation", { name: "Main" }).waitFor();
       },
     },
@@ -297,7 +297,7 @@ export default {
       name: "reduced motion keeps the story usable without transforms",
       run: async (page: any) => {
         await page.emulateMedia({ reducedMotion: "reduce" });
-        await page.goto("/story?range=30d");
+        await page.goto("/rewind?range=30d");
         await page.getByText("1,734").waitFor();
         await pauseStory(page);
 
@@ -317,7 +317,7 @@ export default {
       name: "the story auto-advances, and 200% text does not overflow",
       run: async (page: any) => {
         await page.setViewportSize({ width: 390, height: 844 });
-        await page.goto("/story?range=30d");
+        await page.goto("/rewind?range=30d");
         await page.getByText("1,734").waitFor();
         await page.waitForTimeout(7_600);
         assert.equal(await slideLabel(page), "2 of 8");
@@ -355,8 +355,8 @@ export default {
           ),
         );
 
-        await page.goto("/story?range=30d");
-        await page.getByRole("heading", { name: "Nothing to tell yet" }).waitFor();
+        await page.goto("/rewind?range=30d");
+        await page.getByRole("heading", { name: "Nothing to rewind yet" }).waitFor();
         await page.getByRole("button", { name: "Back to Spotistats" }).waitFor();
         assert.equal(
           await page
@@ -380,10 +380,10 @@ export default {
     {
       name: "a custom range keeps its dates, and a bare one falls back to a month",
       run: async (page: any) => {
-        await page.goto("/story?range=custom&from=2026-11-09&to=2026-12-08");
+        await page.goto("/rewind?range=custom&from=2026-11-09&to=2026-12-08");
         await page.getByText("CUSTOM RANGE").waitFor();
         await pauseStory(page);
-        await page.goto("/story?range=custom");
+        await page.goto("/rewind?range=custom");
         await page.getByText("LAST 30 DAYS").waitFor();
         await pauseStory(page);
       },

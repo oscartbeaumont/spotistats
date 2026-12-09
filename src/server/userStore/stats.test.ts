@@ -40,17 +40,19 @@ const addTrack = (options: {
   readonly artists: readonly string[];
   readonly durationMs: number | null;
   readonly album?: string | null;
+  readonly imageUrl?: string | null;
   readonly service?: ServiceId;
   readonly url?: string | null;
 }): number => {
   sequence += 1;
   store.sql.exec(
-    "insert into tracks (norm_key, title, artists, album, duration_ms) values (?, ?, ?, ?, ?)",
+    "insert into tracks (norm_key, title, artists, album, duration_ms, image_url) values (?, ?, ?, ?, ?, ?)",
     `key-${sequence}`,
     options.title,
     JSON.stringify(options.artists),
     options.album ?? null,
     options.durationMs,
+    options.imageUrl ?? null,
   );
   const trackId =
     store.sql.exec<{ id: number }>("select last_insert_rowid() as id")[0]?.id ?? 0;
@@ -149,10 +151,15 @@ describe("insights", () => {
       ["t2", 2],
     ]);
     expect(data.topTracks[0]?.artistNames).toBe("Artist A");
+    expect(data.topTracks.map((track) => track.service)).toEqual([
+      "spotify",
+      "spotify",
+    ]);
     expect(data.topArtists.map((artist) => [artist.name, artist.listens])).toEqual([
       ["Artist A", 3],
       ["Artist B", 2],
     ]);
+    expect(data.topArtists[0]?.imageUrl).toBeNull();
     expect(data.onePlayTracks).toBe(0);
     expect(data.streak).toEqual({
       current: 0,
@@ -165,6 +172,48 @@ describe("insights", () => {
     expect(
       data.trend.find((bucket) => bucket.bucket === "2026-10-01"),
     ).toMatchObject({ listens: 2, listeningMs: 2 * 180_000 });
+  });
+
+  it("uses the best track cover for each artist and reports a track's service", () => {
+    const one = addTrack({
+      id: "t1",
+      title: "One",
+      artists: ["Artist A"],
+      durationMs: 180_000,
+      imageUrl: "https://i.scdn.co/image/aaa.jpg",
+      service: "apple-music",
+      url: "https://music.apple.com/song/1",
+    });
+    const two = addTrack({
+      id: "t2",
+      title: "Two",
+      artists: ["Artist A"],
+      durationMs: 180_000,
+      imageUrl: "https://i.scdn.co/image/zzz.jpg",
+    });
+    const three = addTrack({
+      id: "t3",
+      title: "Three",
+      artists: ["Artist B"],
+      durationMs: 180_000,
+    });
+
+    addPlay(one, start + hour);
+    addPlay(two, start + 2 * hour);
+    addPlay(three, start + 3 * hour);
+
+    const data = october();
+
+    // max() ignores a null cover and picks the lexicographically greatest URL.
+    expect(data.topArtists.map((artist) => [artist.name, artist.imageUrl])).toEqual([
+      ["Artist A", "https://i.scdn.co/image/zzz.jpg"],
+      ["Artist B", null],
+    ]);
+    expect(data.topTracks.map((track) => track.service)).toEqual([
+      "apple-music",
+      "spotify",
+      "spotify",
+    ]);
   });
 
   it("counts only tracks first played inside the range as new", () => {

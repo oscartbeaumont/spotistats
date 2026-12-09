@@ -27,6 +27,7 @@ import {
 } from "~/lib/settings";
 import { Alert } from "~/ui/Alert";
 import { Button, buttonStyles } from "~/ui/Button";
+import { Card } from "~/ui/Card";
 import {
   Dialog,
   DialogContent,
@@ -76,7 +77,10 @@ interface CardProps {
   readonly now: number;
 }
 
-/** One linked service, its switch, permissions and the disconnect dialog. */
+/**
+ * One linked service as a row of the connections card: who it is, its history
+ * switch, what it can access, and the reconnect and disconnect actions.
+ */
 function ConnectionCard(
   props: CardProps & { readonly services: Config["services"] | null },
 ) {
@@ -129,74 +133,73 @@ function ConnectionCard(
     }
   };
 
+  const identity = () => props.connection.identity;
+
   return (
-    <li class="rounded-tile bg-surface p-pad">
-      <div class="flex items-start gap-3.5">
+    <li class="py-4 first:pt-0 last:pb-0">
+      <div class="flex items-start gap-3">
         <ServiceIcon service={service()} size="md" />
         <div class="min-w-0 flex-1">
-          <div class="flex flex-wrap items-start justify-between gap-2">
-            <div class="min-w-0 flex-1">
-              <h2 class="text-body font-semibold text-ink">{label()}</h2>
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <h3 class="text-body font-semibold text-ink">{label()}</h3>
               <p class="truncate text-small text-mute">
-                Connected as{" "}
-                {props.connection.identity.displayName ??
-                  props.connection.identity.email ??
-                  "your account"}
+                {identity().displayName ?? identity().email ?? "Your account"}
+                {" · "}
+                Added {formatAddedDate(identity().createdAt)}
               </p>
             </div>
             <StatusPill state={state()} />
           </div>
 
-          <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div class="mt-3 flex items-start gap-3">
             <SdkSwitch
               aria-label={`History sync for ${label()}`}
-              checked={props.connection.identity.historySync !== "off"}
+              checked={identity().historySync !== "off"}
               disabled={state() !== "connected"}
               onCheckedChange={(checked) =>
-                props.onSync(props.connection.identity.id, checked)
+                props.onSync(identity().id, checked)
               }
-              class="shrink-0"
+              class="mt-0.5 shrink-0"
             >
               <SwitchThumb />
             </SdkSwitch>
             <p class="min-w-0 flex-1 text-small text-mute">
               {historySyncCopy(
-                props.connection.identity,
+                identity(),
                 state(),
                 label(),
                 { canSync: canSync(), canWrite: capabilities()?.library.playlists !== "none" },
                 props.now,
               )}
             </p>
-            <Show
-              when={
-                props.connection.identity.historySync === "paused" &&
-                state() !== "needs-reconnect"
-              }
-            >
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => props.onSync(props.connection.identity.id, true)}
-              >
-                Resume
-              </Button>
-            </Show>
-            <div class="flex w-full items-center justify-between gap-2 text-small sm:ml-auto sm:w-auto sm:justify-end">
-              <span class="text-mute">{permission()}</span>
-              <Show when={needsScopes() && state() !== "offline"}>
-                <a
-                  class="no-underline font-semibold text-cobalt hover:underline"
-                  href={scopeUpgradeHref(service(), settingsPath)}
-                >
-                  Allow playlist access
-                </a>
-              </Show>
-            </div>
           </div>
 
-          <div class="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
-            <div class="flex flex-wrap items-center gap-2">
+          <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-small">
+            <span class="text-mute">{permission()}</span>
+            <Show when={needsScopes() && state() !== "offline"}>
+              <a
+                class="no-underline font-semibold text-cobalt hover:underline"
+                href={scopeUpgradeHref(service(), settingsPath)}
+              >
+                Allow playlist access
+              </a>
+            </Show>
+            <div class="ml-auto flex flex-wrap items-center gap-2">
+              <Show
+                when={
+                  identity().historySync === "paused" &&
+                  state() !== "needs-reconnect"
+                }
+              >
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => props.onSync(identity().id, true)}
+                >
+                  Resume
+                </Button>
+              </Show>
               {/* A disabled service 404s its auth route, so there is nothing
                   to reconnect to until it launches. */}
               <Show when={state() !== "offline"}>
@@ -217,9 +220,6 @@ function ConnectionCard(
                 Disconnect
               </Button>
             </div>
-            <p class="text-small text-mute">
-              Added {formatAddedDate(props.connection.identity.createdAt)}
-            </p>
           </div>
         </div>
       </div>
@@ -439,15 +439,16 @@ export function ConnectionsSection() {
       <Show
         when={connections() !== null}
         fallback={
-          <div class="space-y-gap" aria-busy="true">
-            <Skeleton class="h-48 rounded-tile" />
-            <Skeleton class="h-48 rounded-tile" />
-            <Skeleton class="h-48 rounded-tile" />
-          </div>
+          <Card>
+            <div class="space-y-4" aria-busy="true">
+              <Skeleton class="h-24 w-full" />
+              <Skeleton class="h-24 w-full" />
+            </div>
+          </Card>
         }
       >
-        <div class="space-y-gap">
-          <ul class="space-y-gap">
+        <Card>
+          <ul class="divide-y divide-line">
             <For each={connections() ?? []}>
               {(connection) => (
                 <ConnectionCard
@@ -460,49 +461,39 @@ export function ConnectionsSection() {
                 />
               )}
             </For>
-          </ul>
 
-          <For each={unlinked()}>
-            {(service) => (
-              <div class="rounded-tile border border-dashed border-line bg-surface/60 p-pad">
-                <div class="flex flex-wrap items-start justify-between gap-3">
-                  <div class="flex min-w-0 items-start gap-3.5">
-                    <ServiceIcon service={service} size="md" />
-                    <div class="min-w-0">
-                      <h2 class="text-body font-semibold text-ink">
-                        {serviceLabel(service)}
-                      </h2>
-                      <p class="text-small text-mute">Not connected</p>
-                    </div>
+            <For each={unlinked()}>
+              {(service) => (
+                <li class="flex items-center gap-3 py-4 first:pt-0 last:pb-0">
+                  <ServiceIcon service={service} size="md" />
+                  <div class="min-w-0 flex-1">
+                    <h3 class="text-body font-semibold text-ink">
+                      {serviceLabel(service)}
+                    </h3>
+                    <p class="text-small text-mute">
+                      {services()?.[service]?.capabilities.history.api === "none"
+                        ? "Not connected. Connect to write playlists."
+                        : "Not connected. Connect to read history and write playlists."}
+                    </p>
                   </div>
                   <a
-                    class={buttonStyles("secondary", "sm")}
+                    class={buttonStyles("secondary", "sm", "shrink-0")}
                     href={connectHref(service)}
                   >
                     Connect
                   </a>
-                </div>
-                <p class="mt-3 text-small text-mute">
-                  {services()?.[service]?.capabilities.history.api === "none"
-                    ? `Connect ${serviceLabel(service)} to write playlists.`
-                    : `Connect ${serviceLabel(service)} to read its listening history and write playlists.`}
-                </p>
-              </div>
-            )}
-          </For>
+                </li>
+              )}
+            </For>
+          </ul>
 
           <Show when={connections()?.length === 1}>
-            <div class="rounded-tile bg-prev p-pad">
-              <p class="text-body font-semibold text-ink">
-                You can't disconnect your only service
-              </p>
-              <p class="mt-1 text-small text-mute">
-                You sign in with it. Connect another service first, then you
-                can disconnect either one.
-              </p>
-            </div>
+            <p class="mt-4 border-t border-line pt-4 text-small text-mute">
+              You sign in with your only service, so it can't be disconnected.
+              Connect another first.
+            </p>
           </Show>
-        </div>
+        </Card>
       </Show>
     </Show>
   );

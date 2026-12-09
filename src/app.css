@@ -645,8 +645,8 @@ html:has(.story-root) {
 
 @media (width >= 48rem) {
   .story-frame {
-    width: 390px;
-    height: min(693px, calc(100dvh - 128px));
+    width: min(480px, calc(100vw - 192px));
+    height: min(820px, calc(100dvh - 128px));
     border-radius: var(--radius-tile);
   }
 }

@@ -244,7 +244,7 @@ export default {
     {
       name: "the story fits at 200% text with its motion removed",
       run: async (page: any) => {
-        await phonePage(page, "/story?range=30d", "story 390 at 200%");
+        await phonePage(page, "/rewind?range=30d", "story 390 at 200%");
         await page
           .getByRole("heading", { name: "Your listening story" })
           .waitFor();

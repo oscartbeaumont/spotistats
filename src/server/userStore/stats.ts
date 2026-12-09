@@ -375,6 +375,7 @@ type ArtistCountRow = {
 
 type TopTrackRow = {
   trackId: string | null;
+  service: string | null;
   name: string;
   artists: string;
   imageUrl: string | null;
@@ -384,6 +385,7 @@ type TopTrackRow = {
 
 type TopArtistRow = {
   name: string;
+  imageUrl: string | null;
   listens: number;
   tracks: number;
 };
@@ -474,6 +476,8 @@ const readTopTracks = (sql: Sql, range: Bounds) =>
           order by ${servicePriority("ts")}, ts.service limit 1) as externalUrl,
        (select ts.external_id from track_sources ts where ts.track_id = p.track_id
           order by ${servicePriority("ts")}, ts.service limit 1) as trackId,
+       (select ts.service from track_sources ts where ts.track_id = p.track_id
+          order by ${servicePriority("ts")}, ts.service limit 1) as service,
        count(*) as listens
      from plays p
      inner join tracks t on t.id = p.track_id
@@ -489,10 +493,12 @@ const readTopArtists = (sql: Sql, range: Bounds) =>
   sql.exec<TopArtistRow>(
     `select
        a.name as name,
+       max(t.image_url) as imageUrl,
        count(*) as listens,
        count(distinct p.track_id) as tracks
      from plays p
      inner join track_artists a on a.track_id = p.track_id
+     inner join tracks t on t.id = p.track_id
      where p.duplicate_of is null and p.played_at_ms >= ? and p.played_at_ms <= ?
      group by a.name
      order by listens desc, name asc
@@ -758,10 +764,12 @@ function buildInsights(
       artistNames: artistNames(row.artists),
       imageUrl: row.imageUrl,
       externalUrl: row.externalUrl,
+      service: isServiceId(row.service) ? row.service : null,
       listens: row.listens,
     })),
     topArtists: rows.topArtists.map((row) => ({
       name: row.name,
+      imageUrl: row.imageUrl,
       listens: row.listens,
       tracks: row.tracks,
     })),

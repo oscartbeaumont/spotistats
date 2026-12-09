@@ -20,7 +20,7 @@ import {
   type NewIdentity,
 } from "../db/identities";
 import { OAuthStates } from "../db/oauthStates";
-import { Profiles } from "../db/profiles";
+import { Profiles, type ProfilesService } from "../db/profiles";
 import { Sessions } from "../db/sessions";
 import { Flags, type FlagsSource } from "../flags";
 import type {
@@ -454,6 +454,30 @@ const newIdentity = (
 });
 
 /**
+ * Fills an account's missing contact address from the identity it just proved.
+ *
+ * The repository only writes when the profile has no address, so a user's
+ * explicit choice survives a later sign-in or link, and a provider that did
+ * not return an email changes nothing.
+ */
+const defaultContactEmail = (
+  profiles: ProfilesService,
+  accountId: string,
+  identity: { readonly email: string | null; readonly emailVerified?: boolean },
+  now: number,
+): Effect.Effect<void, UpstreamError> =>
+  identity.email === null || identity.email.trim() === ""
+    ? Effect.void
+    : profiles
+        .setContactEmailIfEmpty(
+          accountId,
+          identity.email,
+          identity.emailVerified === true,
+          now,
+        )
+        .pipe(Effect.asVoid);
+
+/**
  * Stores fresh tokens and profile for an identity the user just proved access
  * to, whether by signing in, linking or reconnecting.
  *
@@ -793,6 +817,17 @@ const callback = (
           at,
         );
 
+        // An account that signed up through a provider without an email, or
+        // before the address was required, gets one from this sign-in.
+        const profiles = yield* Profiles;
+
+        yield* defaultContactEmail(
+          profiles,
+          outcome.accountId,
+          mergedProfile(existing, identity),
+          at,
+        );
+
         const session = yield* Session;
         const created = yield* session.create(
           outcome.accountId,
@@ -820,6 +855,8 @@ const callback = (
 
         yield* profiles.ensure(account.id, at);
 
+        yield* defaultContactEmail(profiles, account.id, identity, at);
+
         const linked = yield* identities.link(
           newIdentity(account.id, serviceId, identity, sealed),
           at,
@@ -840,6 +877,13 @@ const callback = (
                 );
               }),
             ),
+          );
+
+          yield* defaultContactEmail(
+            profiles,
+            linked.identity.accountId,
+            identity,
+            at,
           );
 
           const session = yield* Session;
@@ -869,6 +913,8 @@ const callback = (
       }
 
       case "link": {
+        const profiles = yield* Profiles;
+
         if (existing === null) {
           const linked = yield* identities.link(
             newIdentity(outcome.accountId, serviceId, identity, sealed),
@@ -883,6 +929,9 @@ const callback = (
               at,
             );
           }
+
+          // A later link can supply the address an earlier provider omitted.
+          yield* defaultContactEmail(profiles, outcome.accountId, identity, at);
 
           return redirect(state.returnTo);
         }
@@ -901,6 +950,13 @@ const callback = (
           existing,
           sealed,
           identity,
+          at,
+        );
+
+        yield* defaultContactEmail(
+          profiles,
+          outcome.accountId,
+          mergedProfile(existing, identity),
           at,
         );
 

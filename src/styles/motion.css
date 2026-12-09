@@ -243,6 +243,89 @@ html[data-page-enter] .page-enter > * {
   animation-delay: 450ms;
 }
 
+/* Chart hover: an invisible column of hit areas turns the pointer, a tap or
+   keyboard focus into one selected bucket. The column's bars lift, the rest
+   recede, and an absolutely positioned tooltip slides between buckets.
+   Everything is transform/opacity, and the tooltip never takes part in
+   layout, so hovering cannot shift the card. */
+.chart-hits {
+  z-index: 1;
+}
+
+.chart-hit {
+  border: 0;
+  border-radius: 2px;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  outline-offset: -2px;
+}
+
+.chart-hit:focus-visible {
+  outline: 2px solid var(--color-cobalt);
+}
+
+.chart-bar {
+  transition:
+    translate var(--dur-hover) var(--ease-out),
+    opacity var(--dur-hover) var(--ease-out);
+}
+
+.chart-plot[data-active] .chart-bar {
+  opacity: 0.6;
+}
+
+.chart-plot[data-active] .chart-bar[data-active] {
+  translate: 0 -2px;
+  opacity: 1;
+}
+
+.chart-tip {
+  z-index: 2;
+  transition: transform var(--dur-hover) var(--ease-out);
+  will-change: transform;
+}
+
+.chart-tip-card {
+  box-shadow: 0 10px 24px rgb(18 18 18 / 0.2);
+  animation: chart-tip-in var(--dur-hover) var(--ease-out) both;
+}
+
+@keyframes chart-tip-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* A navigation whose location write is held while the next lazy route loads.
+   The line acknowledges the wait; the 120ms delay means a normal navigation
+   never flashes it. */
+.route-progress {
+  position: fixed;
+  inset-inline: 0;
+  top: 0;
+  z-index: 60;
+  height: 2px;
+  transform-origin: left center;
+  animation: route-progress-grow 200ms var(--ease-out) 120ms both;
+}
+
+@keyframes route-progress-grow {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
 /* Page changes.
    The routed page is the one named element that animates; everything else is
    left in the root snapshot, whose animation is off, so the bars stay exactly
@@ -260,34 +343,51 @@ html[data-page-enter] .page-enter > * {
   .nav-pill-desktop {
     view-transition-name: nav-pill;
   }
+
+  /* The labels are snapshotted separately, above the sliding pill. The pill
+     is opaque, so a named pill alone would paint over the active label while
+     it travels; giving the labels their own group keeps them readable for the
+     whole slide. */
+  header.app-chrome-desktop nav {
+    view-transition-name: nav-labels;
+  }
 }
 
 @media (width < 48rem) {
   .nav-pill-mobile {
     view-transition-name: nav-pill;
   }
+
+  nav.app-tabbar {
+    view-transition-name: nav-labels;
+  }
 }
 
+/* The page group's position comes from the browser: it sets the group's
+   `transform` to the element's border box. Animating that property would
+   overwrite the position and drop the page to the viewport origin, covering
+   the fixed chrome (the nav labels looked like they disappeared). The
+   individual `translate` property composes with the browser's transform, so
+   the group keeps its place and still enters from below. */
 @keyframes page-in {
   from {
-    transform: translateY(10px);
+    translate: 0 10px;
   }
   to {
-    transform: translateY(0);
+    translate: 0 0;
   }
 }
 
-/* The root holds the chrome, so it must not move. Only the new root snapshot
-   paints: the old one would otherwise sit under or over the new one with its
-   previous tab label, and its named children are holes anyway. */
+/* The root holds the chrome, so it must not move, and its two snapshots never
+   cross-fade: the new one simply paints over the old. The old one stays
+   visible while the update callback waits for the routed page (a slow chunk
+   load holds the old page for longer), so the chrome never blanks mid-hold.
+   The page, labels and pill are named holes in both, so their groups show
+   them. */
 ::view-transition-group(root),
+::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
-}
-
-::view-transition-old(root) {
-  animation: none;
-  opacity: 0;
 }
 
 /* The page group slides; its two snapshots do not fade. The incoming page is
@@ -317,10 +417,23 @@ html[data-vt="page-forward"]::view-transition-old(page):only-child {
   animation: vt-fade-out 160ms var(--ease-out) both;
 }
 
+/* Labels above the pill: the pill is the background layer that travels under
+   the tab text. Only the new labels paint, so their final state is stable for
+   the slide instead of cross-fading through a half-opacity ghost. */
+::view-transition-group(nav-labels) {
+  z-index: 2;
+}
+
+::view-transition-old(nav-labels),
+::view-transition-new(nav-labels) {
+  animation: none;
+}
+
 /* The shared element that slides between tabs and segments. Both snapshots are
    opaque; the new pill covers the old one while the group moves, so the pill
    never dips to half opacity (and its tab label never greys out). */
 ::view-transition-group(nav-pill) {
+  z-index: 1;
   animation-duration: var(--dur-enter);
   animation-timing-function: var(--ease-out);
 }
@@ -372,6 +485,21 @@ html[data-vt="page-forward"]::view-transition-old(nav-pill):only-child {
     animation: none;
   }
 
+  /* Keep the selected bucket's contrast cue, without the lift or slide. */
+  .chart-bar {
+    transition: none;
+  }
+
+  .chart-plot[data-active] .chart-bar[data-active] {
+    translate: none;
+  }
+
+  .chart-tip,
+  .chart-tip-card {
+    transition: none;
+    animation: fade 100ms linear both;
+  }
+
   .lift,
   .lift:hover,
   .lift.press,
@@ -384,6 +512,11 @@ html[data-vt="page-forward"]::view-transition-old(nav-pill):only-child {
 
   .auth-slot > * {
     translate: none;
+  }
+
+  /* No movement for the pending line; it still waits before appearing. */
+  .route-progress {
+    animation: fade 100ms linear 120ms both !important;
   }
 
   /* A document load still marks its sections, but reduced motion swaps the

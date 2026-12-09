@@ -7,7 +7,6 @@ import {
   periodLabels,
 } from "~/lib/settings";
 import { Avatar } from "~/ui/Avatar";
-import { Card } from "~/ui/Card";
 
 /**
  * The public card as Settings previews it (T33).
@@ -49,9 +48,13 @@ export function PublicCardPreview(props: {
   };
 
   return (
-    <Card
-      title="Public card"
-      action={
+    <div class="min-w-0">
+      {/* Sits inside the public page card, so it is a labelled block rather
+          than a card of its own. */}
+      <div class="mb-2 flex items-center justify-between gap-3">
+        <h4 class="text-small font-semibold uppercase tracking-[0.06em] text-mute">
+          Preview
+        </h4>
         <Show
           when={openable()}
           fallback={<span class="text-small text-mute">Open</span>}
@@ -65,8 +68,7 @@ export function PublicCardPreview(props: {
             Open
           </a>
         </Show>
-      }
-    >
+      </div>
       <div class="rounded-control bg-paper p-3.5">
         <div class="flex items-center gap-3">
           <Avatar
@@ -120,6 +122,6 @@ export function PublicCardPreview(props: {
           )}
         </Show>
       </div>
-    </Card>
+    </div>
   );
 }

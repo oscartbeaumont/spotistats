@@ -48,6 +48,8 @@ export function DailyChart(props: {
       : formatMonth(bucket);
   };
 
+  const labels = () => props.insights.trend.map((_, index) => label(index));
+
   const busiest = () => {
     const day = props.insights.busiestDay;
 
@@ -113,6 +115,7 @@ export function DailyChart(props: {
         <Bars
           values={values()}
           previous={previous()}
+          labels={labels()}
           highlight={busiest()}
           height={196}
           label={`Listens per ${props.insights.trendUnit === "month" ? "month" : "day"}, this period and the previous one`}

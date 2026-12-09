@@ -279,7 +279,7 @@ export default {
       run: async (page: any) => {
         await signIn(page);
         await installOverviewRoutes(page);
-        await page.goto("/");
+        await page.goto("/overview");
 
         await headline(page).waitFor();
         assert.match(await headline(page).innerText(), /83\.9 hours of music this month/);
@@ -312,7 +312,7 @@ export default {
         );
 
         // 30 current bars and 30 faded previous bars beside them.
-        const daily = page.getByRole("img", { name: /30 bars of listens/ });
+        const daily = page.getByRole("img", { name: /Listens per day/ });
         assert.equal(await daily.locator(".bar").count(), 60);
 
         await page.getByRole("img", { name: /Listens by hour of day/ }).waitFor();
@@ -345,6 +345,20 @@ export default {
         await page.evaluate(() =>
           document.scrollingElement?.scrollTo(0, document.scrollingElement.scrollHeight),
         );
+      },
+    },
+    {
+      name: "chart hover shows exact values",
+      run: async (page: any) => {
+        const daily = page.locator(".chart-plot").first();
+        await daily.locator(".chart-hit").nth(10).hover();
+        const tip = page.locator(".chart-tip");
+        await tip.waitFor();
+        assert.match(await tip.innerText(), /listens/);
+        const hour = page.locator(".chart-plot").nth(1);
+        await hour.locator(".chart-hit").nth(12).hover();
+        await page.waitForTimeout(250);
+        assert.match(await page.locator(".chart-tip").innerText(), /12pm/);
       },
     },
     {
@@ -445,7 +459,7 @@ export default {
         );
 
         // Six monthly buckets, current and previous.
-        const daily = page.getByRole("img", { name: /6 bars of listens/ });
+        const daily = page.getByRole("img", { name: /Listens per month/ });
         await daily.waitFor();
         assert.equal(await daily.locator(".bar").count(), 12);
       },
@@ -488,27 +502,16 @@ export default {
       },
     },
     {
-      name: "the custom range takes dates, in a sheet on a phone",
+      name: "the custom range takes dates inline",
       run: async (page: any) => {
-        if ((page.viewportSize()?.width ?? 1440) < 768) {
-          // The phone's five-preset control has no Custom item; the dates row
-          // below it is how Custom is chosen.
-          assert.equal(
-            await page.getByRole("radio", { name: "Custom" }).count(),
-            0,
-            "the phone Segmented shows only the presets",
-          );
-          await page.getByRole("button", { name: "Choose dates" }).click();
-          await page.locator('input[type="date"]:visible').first().waitFor();
-          assert.ok((await page.locator('input[type="date"]:visible').count()) >= 2);
-          await page.keyboard.press("Escape");
-        } else {
-          await page.getByRole("radio", { name: "Custom" }).click();
-          const from = page.locator("#custom-desktop-from");
-          await from.waitFor();
-          await from.fill("2026-11-01");
-          await page.locator("#custom-desktop-to").fill("2026-11-30");
-        }
+        await page.getByRole("radio", { name: "Custom" }).click();
+        const from = page.getByLabel("Custom range from date");
+        await from.waitFor();
+        await from.fill("2026-11-01");
+        await from.press("Enter");
+        const to = page.getByLabel("Custom range to date");
+        await to.fill("2026-11-30");
+        await to.press("Enter");
 
         await page.waitForFunction(
           () =>
@@ -543,7 +546,7 @@ export default {
       run: async (page: any) => {
         await page.unroute("**/api/stats/**");
         await installOverviewRoutes(page, { variant: "empty" });
-        await page.goto("/");
+        await page.goto("/overview");
         await page.waitForFunction(
           () => document.querySelector("main h1")?.textContent?.includes("Turn on history") === true,
         );
@@ -562,7 +565,7 @@ export default {
         await signIn(page, { linkedService: "spotify" });
         await page.unroute("**/api/stats/**");
         await installOverviewRoutes(page, { variant: "empty" });
-        await page.goto("/");
+        await page.goto("/overview");
         await page.waitForFunction(
           () =>
             document
@@ -581,7 +584,7 @@ export default {
       run: async (page: any) => {
         await page.unroute("**/api/stats/**");
         await installOverviewRoutes(page, { variant: "error" });
-        await page.goto("/");
+        await page.goto("/overview");
         const failure = page.locator('main section[role="alert"]');
         await failure.waitFor({ timeout: 15_000 });
         assert.match(await failure.innerText(), /couldn't load|didn't answer/i);
@@ -651,7 +654,7 @@ export default {
         await page.unroute("**/api/stats/**");
         await installOverviewRoutes(page);
         await page.setViewportSize({ width: 390, height: 844 });
-        await page.goto("/");
+        await page.goto("/overview");
         await headline(page).waitFor();
         await page.waitForTimeout(1_200);
 
@@ -715,7 +718,7 @@ export default {
         await page.unroute("**/api/now-playing");
         await page.route("**/api/now-playing", (route: any) => route.fulfill(json(null)));
         await page.setViewportSize({ width: 1440, height: 900 });
-        await page.goto("/");
+        await page.goto("/overview");
         await headline(page).waitFor();
         await page.waitForTimeout(400);
 
@@ -749,7 +752,7 @@ export default {
       name: "the page holds at 200% text on a phone",
       run: async (page: any) => {
         await page.setViewportSize({ width: 390, height: 844 });
-        await page.goto("/");
+        await page.goto("/overview");
         await page.getByRole("region", { name: "Now playing" }).waitFor();
         await setFontScale(page, 200);
         await page.waitForTimeout(200);
@@ -771,7 +774,7 @@ export default {
       run: async (page: any) => {
         await setFontScale(page, 100);
         await page.emulateMedia({ reducedMotion: "reduce" });
-        await page.goto("/");
+        await page.goto("/overview");
         await page.getByRole("region", { name: "Now playing" }).waitFor();
 
         // The count-up is skipped, so the tile is already at its final value.
@@ -795,7 +798,7 @@ export default {
       run: async (page: any) => {
         await page.unroute("**/api/stats/**");
         await installOverviewRoutes(page);
-        await page.goto("/");
+        await page.goto("/overview");
         await headline(page).waitFor();
 
         await page.unroute("**/api/stats/**");
@@ -825,7 +828,7 @@ export default {
         });
         await page.unroute("**/api/stats/**");
         await installOverviewRoutes(page);
-        await page.goto("/");
+        await page.goto("/overview");
         await headline(page).waitFor();
         await page.waitForTimeout(500);
 
@@ -844,7 +847,7 @@ export default {
         await page.unroute("**/api/stats/**");
         await installOverviewRoutes(page);
         await page.setViewportSize({ width: 390, height: 844 });
-        await page.goto("/");
+        await page.goto("/overview");
         await page.getByRole("region", { name: "Now playing" }).waitFor();
 
         // Scroll the card away so the mini strip is the visible player.
@@ -874,7 +877,7 @@ export default {
       run: async (page: any) => {
         await page.unroute("**/api/stats/**");
         await installOverviewRoutes(page);
-        await page.goto("/");
+        await page.goto("/overview");
         await headline(page).waitFor();
 
         await page.unroute("**/api/stats/**");

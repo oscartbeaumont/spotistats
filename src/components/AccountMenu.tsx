@@ -88,6 +88,17 @@ export function AccountMenu(props: { class?: string }) {
             </p>
             <MenuSeparator class="mb-1 h-px bg-line" />
             <MenuItem
+              value="overview"
+              class="flex min-h-10 cursor-pointer items-center rounded-control px-2.5 py-1.5 no-underline outline-none data-highlighted:bg-prev"
+              render={(item) => (
+                <a {...item} href="/overview">
+                  Overview
+                </a>
+              )}
+            >
+              Overview
+            </MenuItem>
+            <MenuItem
               value="settings"
               class="flex min-h-10 cursor-pointer items-center rounded-control px-2.5 py-1.5 no-underline outline-none data-highlighted:bg-prev"
               render={(item) => (

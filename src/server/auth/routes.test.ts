@@ -323,6 +323,24 @@ const insertIdentity = (
     );
 };
 
+/** The profile row a sign-in or link may fill, created ahead of the flow. */
+const insertProfile = (accountId: string, contactEmail: string | null = null) => {
+  test.database
+    .prepare(
+      "INSERT INTO profiles (account_id, contact_email, updated_at) VALUES (?, ?, ?)",
+    )
+    .run(accountId, contactEmail, clock.now);
+};
+
+const contactEmail = (accountId: string) =>
+  test.database
+    .prepare(
+      "SELECT contact_email AS contactEmail, contact_email_verified AS contactEmailVerified FROM profiles WHERE account_id = ?",
+    )
+    .get(accountId) as
+    | { contactEmail: string | null; contactEmailVerified: number }
+    | undefined;
+
 /** A live cookie for `accountId`; returns the raw token the browser holds. */
 const signInAs = async (accountId: string) => {
   const token = randomToken();
@@ -616,6 +634,93 @@ describe("signin callback", () => {
     ).toEqual({ count: 0 });
   });
 
+  it("defaults the contact email from the provider at sign-up", async () => {
+    await signIn();
+
+    const accountId = accounts()[0]?.id ?? "";
+
+    expect(contactEmail(accountId)).toEqual({
+      contactEmail: "ada@example.test",
+      contactEmailVerified: 0,
+    });
+  });
+
+  it("keeps the provider's verification when it vouches for the address", async () => {
+    handler = makeHandler({
+      services: [
+        fakeService("spotify", {
+          auth: makeProvider(recorded, {
+            identity: () =>
+              Effect.succeed({
+                externalUserId: "provider-user",
+                displayName: "Ada Lovelace",
+                email: "ada@example.test",
+                emailVerified: true,
+                avatarUrl: null,
+              }),
+          }),
+        }),
+      ],
+    });
+
+    await signIn();
+
+    expect(contactEmail(accounts()[0]?.id ?? "")).toEqual({
+      contactEmail: "ada@example.test",
+      contactEmailVerified: 1,
+    });
+  });
+
+  it("fills a missing contact email when an existing account signs in", async () => {
+    insertAccount("account-existing");
+    insertProfile("account-existing");
+    insertIdentity("identity-existing", "account-existing");
+
+    await signIn();
+
+    expect(contactEmail("account-existing")?.contactEmail).toBe(
+      "ada@example.test",
+    );
+  });
+
+  it("does not replace the contact email an account already chose", async () => {
+    insertAccount("account-existing");
+    insertProfile("account-existing", "chosen@example.test");
+    insertIdentity("identity-existing", "account-existing");
+
+    await signIn();
+
+    expect(contactEmail("account-existing")).toEqual({
+      contactEmail: "chosen@example.test",
+      contactEmailVerified: 0,
+    });
+  });
+
+  it("leaves the contact email empty when the provider has none", async () => {
+    handler = makeHandler({
+      services: [
+        fakeService("spotify", {
+          auth: makeProvider(recorded, {
+            identity: () =>
+              Effect.succeed({
+                externalUserId: "provider-user",
+                displayName: "Ada Lovelace",
+                email: null,
+                avatarUrl: null,
+              }),
+          }),
+        }),
+      ],
+    });
+
+    await signIn();
+
+    expect(contactEmail(accounts()[0]?.id ?? "")).toEqual({
+      contactEmail: null,
+      contactEmailVerified: 0,
+    });
+  });
+
   it("accepts a provider that returns its code as token", async () => {
     // Last.fm's web auth hands the exchange value back as `token` rather than
     // the OAuth-standard `code`.
@@ -775,6 +880,7 @@ describe("signin callback", () => {
 describe("link callback", () => {
   it("attaches a new identity to the signed-in account", async () => {
     insertAccount("account-a");
+    insertProfile("account-a");
     const token = await signInAs("account-a");
 
     const state = await begin(
@@ -798,6 +904,8 @@ describe("link callback", () => {
     ]);
     // Linking never signs in: no new session row.
     expect(sessions()).toHaveLength(1);
+    // A provider linked later can supply the address an earlier one omitted.
+    expect(contactEmail("account-a")?.contactEmail).toBe("ada@example.test");
   });
 
   it("refreshes the tokens of an identity already on this account", async () => {

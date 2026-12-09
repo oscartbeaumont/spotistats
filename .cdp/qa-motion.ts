@@ -565,7 +565,7 @@ export default {
         // The footer lives on the signed-out side of the site, so this check
         // borrows a visitor's session and hands the account back afterwards.
         await page.context().clearCookies();
-        await page.goto("/");
+        await page.goto("/overview");
         await page.locator("footer a", { hasText: "Privacy" }).first().hover();
         // The hover scrolls the footer into view; the pointer only lands on
         // the link once that settles.

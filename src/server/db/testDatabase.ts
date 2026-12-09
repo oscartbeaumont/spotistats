@@ -33,6 +33,7 @@ const migrations = [
   "0006_drop_legacy.sql",
   "0007_marketing_emails.sql",
   "0008_contact_email.sql",
+  "0009_default_contact_email.sql",
 ] as const;
 
 export const createTestDatabase = (): TestDatabase => {

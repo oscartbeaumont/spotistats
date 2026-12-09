@@ -7,6 +7,7 @@ import {
   connectionState,
   contactEmailOptions,
   contactEmailVerificationLabel,
+  defaultContactEmailOption,
   normaliseContactEmail,
   connectionStatusLabel,
   formatAddedDate,
@@ -282,6 +283,37 @@ describe("contactEmailOptions", () => {
     expect(contactEmailVerificationLabel(options[0]!)).toBe(
       "Verified by Google",
     );
+  });
+
+  it("offers the first linked address as the required default", () => {
+    const identities = [
+      { service: "spotify" as const, email: null, emailVerified: false },
+      {
+        service: "apple-music" as const,
+        email: "ada@apple.test",
+        emailVerified: true,
+      },
+      {
+        service: "youtube-music" as const,
+        email: "ada@google.test",
+        emailVerified: true,
+      },
+    ];
+
+    expect(defaultContactEmailOption(identities)).toEqual({
+      email: "ada@apple.test",
+      verified: true,
+      service: "apple-music",
+    });
+  });
+
+  it("has no default when no linked account supplied an address", () => {
+    expect(
+      defaultContactEmailOption([
+        { service: "lastfm", email: null, emailVerified: false },
+        { service: "spotify", email: "  ", emailVerified: false },
+      ]),
+    ).toBeNull();
   });
 
   it("labels an unverified address plainly", () => {

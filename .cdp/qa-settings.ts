@@ -57,6 +57,9 @@ let profileState: Record<string, unknown> = {
   showTopTracks: true,
   showAvatar: false,
   period: "30d",
+  marketingEmails: true,
+  contactEmail: "dana@example.test",
+  contactEmailVerified: false,
   nextRenameAt: null,
 };
 
@@ -67,6 +70,7 @@ const identity = (
   externalUserId: `external-${overrides.id}`,
   displayName: "Dana Lopez",
   email: null,
+  emailVerified: false,
   avatarUrl: null,
   scopes: "user-read-recently-played",
   status: "active",
@@ -296,7 +300,7 @@ export default {
 
         await page.getByRole("heading", { name: "Settings" }).waitFor();
         await page.getByLabel("Display name").waitFor();
-        await page.getByText("Public card").waitFor();
+        await page.getByRole("heading", { name: "Public page" }).waitFor();
         await assertNoHorizontalOverflow(page, "settings profile");
       },
     },
@@ -798,8 +802,7 @@ export default {
           services: ["spotify", "lastfm"],
           at: "/settings/profile",
         });
-        await page.getByText("Public card").waitFor();
-        await page.getByRole("navigation", { name: "Settings" }).waitFor();
+        await page.getByText("Public page").waitFor();
         await assertNoHorizontalOverflow(page, "settings profile 390");
 
         await page.goto("/settings/connections");
@@ -816,7 +819,7 @@ export default {
       run: async (page: any) => {
         await page.setViewportSize({ width: 320, height: 900 });
         await page.goto("/settings/profile");
-        await page.getByText("Public card").waitFor();
+        await page.getByText("Public page").waitFor();
         await setFontScale(page, 200);
         await assertNoHorizontalOverflow(page, "settings profile 320 at 200%");
 
@@ -836,7 +839,7 @@ export default {
         await signIn(page, { services: ["spotify"], at: "/settings/profile" });
 
         await page.getByLabel("Display name").waitFor();
-        assert.equal(await page.getByText("Public card").count(), 0);
+        assert.equal(await page.getByText("Public page").count(), 0);
         assert.equal(
           await page.getByLabel("Username", { exact: true }).count(),
           0,

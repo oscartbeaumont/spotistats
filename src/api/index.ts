@@ -60,11 +60,15 @@ const TopTrack = Schema.Struct({
   artistNames: Schema.NullOr(Schema.String),
   imageUrl: Schema.NullOr(Schema.String),
   externalUrl: Schema.NullOr(Schema.String),
+  /** The service `externalUrl` came from, so a row knows whose link it is. */
+  service: Schema.optional(Schema.NullOr(ServiceId)),
   listens: Schema.Finite,
 });
 
 const TopArtist = Schema.Struct({
   name: Schema.String,
+  /** The artist's best track cover, when any track had one. */
+  imageUrl: Schema.optional(Schema.NullOr(Schema.String)),
   listens: Schema.Finite,
   tracks: Schema.Finite,
 });

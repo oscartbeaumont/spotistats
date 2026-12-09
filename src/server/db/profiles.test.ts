@@ -144,6 +144,71 @@ describe("Profiles", () => {
     expect(profile?.contactEmailVerified).toBe(false);
   });
 
+  it("fills an empty contact email from a linked provider", async () => {
+    await run((profiles) => profiles.ensure("account-1", 1_000));
+
+    const filled = await run((profiles) =>
+      profiles.setContactEmailIfEmpty(
+        "account-1",
+        "  ada@example.test ",
+        true,
+        2_000,
+      ),
+    );
+
+    const profile = await run((profiles) => profiles.byAccount("account-1"));
+
+    expect(filled).toBe(true);
+    expect(profile?.contactEmail).toBe("ada@example.test");
+    expect(profile?.contactEmailVerified).toBe(true);
+    expect(profile?.updatedAt).toBe(2_000);
+  });
+
+  it("keeps a contact email the user already chose", async () => {
+    await run((profiles) =>
+      Effect.gen(function* () {
+        yield* profiles.ensure("account-1", 1_000);
+        yield* profiles.update(
+          "account-1",
+          { contactEmail: "chosen@example.test" },
+          2_000,
+        );
+      }),
+    );
+
+    const filled = await run((profiles) =>
+      profiles.setContactEmailIfEmpty(
+        "account-1",
+        "provider@example.test",
+        true,
+        3_000,
+      ),
+    );
+
+    const profile = await run((profiles) => profiles.byAccount("account-1"));
+
+    expect(filled).toBe(false);
+    expect(profile?.contactEmail).toBe("chosen@example.test");
+    expect(profile?.contactEmailVerified).toBe(false);
+    expect(profile?.updatedAt).toBe(2_000);
+  });
+
+  it("ignores a blank address and an account without a profile", async () => {
+    const [missingProfile, blank] = await run((profiles) =>
+      Effect.all([
+        profiles.setContactEmailIfEmpty(
+          "nope",
+          "ada@example.test",
+          false,
+          1_000,
+        ),
+        profiles.setContactEmailIfEmpty("account-1", "   ", false, 1_000),
+      ]),
+    );
+
+    expect([missingProfile, blank]).toEqual([false, false]);
+  });
+
   it("can hide everything and go back to private", async () => {
     await run((profiles) => profiles.ensure("account-1", 1_000));
 
