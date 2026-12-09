@@ -5,16 +5,17 @@ import type { JobRecord } from "~/api/jobs";
 import { api, apiFailureMessage } from "~/client/api";
 import { useSession } from "~/client/session";
 import { serviceSummary } from "~/lib/library";
-import { Button, buttonStyles } from "~/ui/Button";
+import { buttonStyles } from "~/ui/Button";
 import { ServiceIcon } from "~/ui/ServiceIcon";
 import { serviceLabel } from "~/ui/services";
 
 import { BackupDialog } from "~/components/library/BackupDialog";
-import { ExportCard } from "~/components/library/ExportCard";
-import { ImportCard } from "~/components/library/ImportCard";
+import { ExportRow } from "~/components/library/ExportRow";
+import { HistoryCard } from "~/components/library/HistoryCard";
+import { ImportDialog } from "~/components/library/ImportDialog";
 import { JobsCard } from "~/components/library/JobsCard";
-import { LastfmCard } from "~/components/library/LastfmCard";
-import { RestoreCard } from "~/components/library/RestoreCard";
+import { KeepCopyCard } from "~/components/library/KeepCopyCard";
+import { LastfmRow } from "~/components/library/LastfmRow";
 import { TransferCard } from "~/components/library/TransferCard";
 
 /** The address that connects one more service to the signed-in account. */
@@ -29,25 +30,14 @@ function connectUrl(service: ServiceId): string {
   return `/api/auth/${service}/start?${query.toString()}`;
 }
 
-const ArrowRight = () => (
-  <svg
-    class="size-4"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="2"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    aria-hidden="true"
-  >
-    <path d="M5 12h14" />
-    <path d="m13 6 6 6-6 6" />
-  </svg>
-);
-
 /**
- * The Library hub (T31): back up, restore, import, export and transfer, with
- * every job that is running or finished in one list.
+ * The Library hub (T31), in three tiers:
+ *
+ * 1. The two main jobs: move music between services (the one cobalt tile) and
+ *    keep a copy (back up, restore).
+ * 2. A quiet list for listening history: import (a dialog), Last.fm backfill
+ *    and export.
+ * 3. Recent activity: every job that is running or finished.
  *
  * The page is the account's own data, so it only renders behind a session. The
  * job list is the one piece loaded in the browser: it changes while the page is
@@ -59,6 +49,8 @@ export default function LibraryPage() {
   const [loadingJobs, setLoadingJobs] = createSignal(true);
   const [jobsError, setJobsError] = createSignal<string | null>(null);
   const [backupOpen, setBackupOpen] = createSignal(false);
+  const [importOpen, setImportOpen] = createSignal(false);
+  const [importRunning, setImportRunning] = createSignal(false);
 
   const snapshot = createMemo(() => {
     const state = session.state();
@@ -91,6 +83,18 @@ export default function LibraryPage() {
       (service) => current.services[service].enabled,
     );
   };
+
+  /** Distinct live services, for the transfer tile's "connect another" hint. */
+  const connectedServices = () =>
+    new Set(
+      identities()
+        .filter(
+          (identity) =>
+            identity.status !== "revoked" &&
+            config()?.services[identity.service].enabled === true,
+        )
+        .map((identity) => identity.service),
+    ).size;
 
   const canBackup = () =>
     identities().some(
@@ -132,26 +136,15 @@ export default function LibraryPage() {
 
   return (
     <main class="page-enter mx-auto w-full max-w-[1440px] px-page py-8 md:py-10">
-      <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-        <div class="min-w-0">
-          <h1 class="text-h2 text-ink">Library</h1>
-          <p class="mt-2 max-w-[62ch] text-body text-mute">
-            <Show
-              when={identities().length > 0}
-              fallback="Nothing is connected yet. Connect a service to import your history."
-            >
-              Back up your music and export your listening history.
-            </Show>
-          </p>
-        </div>
-
-        <Show when={transfersOn() && identities().length > 0}>
-          <a href="/library/transfer" class={buttonStyles("primary")}>
-            <ArrowRight />
-            Start a transfer
-          </a>
+      <h1 class="text-h2 text-ink">Library</h1>
+      <p class="mt-2 max-w-[62ch] text-body text-mute">
+        <Show
+          when={identities().length > 0}
+          fallback="Connect a service to move, back up and import your music."
+        >
+          Move your music, keep a copy and manage your listening history.
         </Show>
-      </div>
+      </p>
 
       <Show
         when={snapshot()}
@@ -172,79 +165,58 @@ export default function LibraryPage() {
             />
           }
         >
-          <div class="mt-8 grid gap-gap md:grid-cols-2 xl:grid-cols-4">
+          <div
+            class={`mt-8 grid gap-gap ${
+              transfersOn() ? "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : ""
+            }`}
+          >
             <Show when={transfersOn()}>
-              <div class="min-w-0 md:col-span-2">
-                <TransferCard jobs={jobs} />
-              </div>
+              <TransferCard jobs={jobs} connectedServices={connectedServices()} />
             </Show>
 
-            <section class="flex min-w-0 flex-col rounded-tile bg-surface p-pad">
-              <h2 class="text-card-title font-semibold text-ink">
-                Back up a service
-              </h2>
-              <p class="mt-2 flex-1 text-body text-mute">
-                Download a zip of every playlist and saved track. You can
-                restore it later.
-              </p>
-              <Show
-                when={canBackup()}
-                fallback={
-                  <p class="mt-4 text-small text-mute">Connect a service first</p>
-                }
-              >
-                <Button
-                  variant="secondary"
-                  class="mt-4 w-full"
-                  onClick={() => setBackupOpen(true)}
-                >
-                  Choose a service
-                </Button>
-              </Show>
-            </section>
+            <KeepCopyCard
+              identities={identities()}
+              config={config()}
+              canBackup={canBackup()}
+              restoreOn={transfersOn()}
+              onBackup={() => setBackupOpen(true)}
+              onStarted={started}
+            />
+          </div>
 
-            <Show when={transfersOn() ? config() : null}>
-              {(current) => (
-                <RestoreCard
+          <div class="mt-gap grid items-start gap-gap lg:grid-cols-2">
+            <HistoryCard
+              importsOn={importsOn()}
+              importRunning={importRunning()}
+              onImport={() => setImportOpen(true)}
+            >
+              <Show when={lastfm()}>
+                <LastfmRow
                   identities={identities()}
-                  config={current()}
+                  jobs={jobs}
                   onStarted={started}
                 />
-              )}
-            </Show>
+              </Show>
+              <ExportRow />
+            </HistoryCard>
 
-            <Show when={importsOn()}>
-              <div
-                class={`min-w-0 md:col-span-2 ${
-                  transfersOn() && lastfm() === null
-                    ? "xl:col-span-4"
-                    : "xl:col-span-3"
-                }`}
-              >
-                <ImportCard onJobsChanged={() => void reloadJobs()} />
-              </div>
-            </Show>
-
-            <Show when={lastfm()}>
-              <LastfmCard
-                identities={identities()}
-                jobs={jobs}
-                onStarted={started}
-              />
-            </Show>
-
-            <ExportCard />
-
-            <div class="min-w-0 md:col-span-2 xl:col-span-3">
-              <JobsCard
-                jobs={jobs}
-                loading={loadingJobs()}
-                error={jobsError()}
-                onRetry={() => void reloadJobs()}
-                onFinished={() => void reloadJobs()}
-              />
-            </div>
+            <JobsCard
+              jobs={jobs}
+              loading={loadingJobs()}
+              error={jobsError()}
+              onRetry={() => void reloadJobs()}
+              onFinished={() => void reloadJobs()}
+            />
           </div>
+
+          <Show when={importsOn()}>
+            <ImportDialog
+              open={importOpen()}
+              onOpenChange={setImportOpen}
+              onJobsChanged={() => void reloadJobs()}
+              onRunningChange={setImportRunning}
+            />
+          </Show>
         </Show>
       </Show>
 
@@ -264,7 +236,7 @@ export default function LibraryPage() {
 }
 
 /**
- * The first visit: connect a service, then the hub's sections light up.
+ * The first visit: connect a service, with a short note of what that unlocks.
  *
  * This is the only state where the Library needs a call to action of its own:
  * every section below reads something a connection supplies.
@@ -278,83 +250,84 @@ function EmptyLibrary(props: {
   const capabilities = (service: ServiceId) =>
     props.config?.services[service].capabilities ?? null;
 
-  const muted = [
-    {
-      title: "Transfer",
-      body: "Move playlists between services once two are connected.",
-    },
-    {
-      title: "Back up",
-      body: "Download your playlists and saved tracks as a zip you can restore later.",
-    },
-    {
-      title: "Import history",
-      body: "Add plays from an export you already have.",
-    },
+  const later = [
+    ...(props.transfersOn
+      ? ["Move playlists and liked songs between services"]
+      : []),
+    "Back up your library as a file you can restore",
+    ...(props.importsOn
+      ? ["Import plays from Spotify, Apple Music or YouTube exports"]
+      : []),
   ];
 
   return (
-    <>
-      <section class="mt-8 rounded-tile bg-surface p-pad">
-        <h2 class="text-card-title font-semibold text-ink">
+    <section class="mt-8 grid min-w-0 gap-6 rounded-tile bg-surface p-pad lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-10">
+      <div class="min-w-0">
+        <h2 class="text-[1.375rem] font-bold leading-tight tracking-[-0.02em] text-ink">
           Connect a service
         </h2>
         <p class="mt-1 text-body text-mute">
-          Pick the service you listen on. You can connect more than one and
-          move music between them.
+          Start with the one you listen on. Connect a second to move music
+          between them.
         </p>
 
-        <ul class="mt-2">
-          <For each={props.services}>
-            {(service) => (
-              <li class="flex items-center gap-3 border-b border-line py-3 last:border-0">
-                <ServiceIcon service={service} size="sm" />
-                <div class="min-w-0 flex-1">
-                  <p class="text-body font-semibold text-ink">
-                    {serviceLabel(service)}
-                  </p>
-                  <p class="text-small text-mute">
-                    <Show
-                      when={capabilities(service)}
-                      fallback="Connect to see what it can do"
-                    >
-                      {/* The read belongs in JSX: calling the condition's
-                          accessor in the callback body is an untracked read. */}
-                      {(value) => <>{serviceSummary(value())}</>}
-                    </Show>
-                  </p>
-                </div>
-                <a
-                  href={connectUrl(service)}
-                  class={buttonStyles("secondary", "md", "shrink-0")}
-                >
-                  Connect
-                </a>
+        <Show
+          when={props.services.length > 0}
+          fallback={
+            <p class="mt-4 text-body text-mute">
+              No services can be connected right now. Try again later.
+            </p>
+          }
+        >
+          <ul class="mt-2">
+            <For each={props.services}>
+              {(service) => (
+                <li class="flex items-center gap-3 border-b border-line py-3 last:border-0">
+                  <ServiceIcon service={service} size="sm" />
+                  <div class="min-w-0 flex-1">
+                    <p class="text-body font-semibold text-ink">
+                      {serviceLabel(service)}
+                    </p>
+                    <p class="text-small text-mute">
+                      <Show
+                        when={capabilities(service)}
+                        fallback="Connect to see what it can do"
+                      >
+                        {/* The read belongs in JSX: calling the condition's
+                            accessor in the callback body is an untracked read. */}
+                        {(value) => <>{serviceSummary(value())}</>}
+                      </Show>
+                    </p>
+                  </div>
+                  <a
+                    href={connectUrl(service)}
+                    class={buttonStyles("secondary", "md", "shrink-0")}
+                  >
+                    Connect
+                  </a>
+                </li>
+              )}
+            </For>
+          </ul>
+        </Show>
+      </div>
+
+      <div class="min-w-0 rounded-control bg-paper p-4">
+        <h3 class="text-small font-semibold text-ink">Once you're connected</h3>
+        <ul class="mt-3 space-y-2.5">
+          <For each={later}>
+            {(line) => (
+              <li class="flex items-start gap-2.5 text-small text-mute">
+                <span
+                  aria-hidden="true"
+                  class="mt-1.5 size-1.5 shrink-0 rounded-pill bg-cobalt"
+                />
+                {line}
               </li>
             )}
           </For>
         </ul>
-      </section>
-
-      <div class="mt-4 grid gap-gap md:grid-cols-3">
-        <For
-          each={muted.filter(
-            (card) =>
-              (card.title !== "Transfer" || props.transfersOn) &&
-              (card.title !== "Import history" || props.importsOn),
-          )}
-        >
-          {(card) => (
-            <section class="rounded-tile bg-surface p-pad opacity-60">
-              <h2 class="text-card-title font-semibold text-ink">
-                {card.title}
-              </h2>
-              <p class="mt-2 text-body text-mute">{card.body}</p>
-              <p class="mt-2 text-small text-mute">Connect a service first</p>
-            </section>
-          )}
-        </For>
       </div>
-    </>
+    </section>
   );
 }

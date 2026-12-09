@@ -164,7 +164,9 @@ const DocumentIcon = () => (
 );
 
 /**
- * The four history sources, each with its own picker.
+ * The four history sources, each with its own picker. It renders inside the
+ * Library's import dialog, which keeps it mounted once opened so closing the
+ * dialog never stops a file that is still being read.
  *
  * Detection happens before the job exists, so an Apple export with columns
  * this build does not know is refused in place, with the headers it did find,
@@ -172,12 +174,15 @@ const DocumentIcon = () => (
  * through the column mapping first. Progress comes from the parser, which is
  * the only thing that knows how far through the file it is.
  */
-export function ImportCard(props: { onJobsChanged: () => void }) {
+export function ImportPanel(props: {
+  onJobsChanged: () => void;
+  /** Tells the Library entry row that a file is still being read. */
+  onRunningChange?: (running: boolean) => void;
+}) {
   const [states, setStates] = createSignal<Record<RowId, RowState>>(
     emptyStates(),
   );
   const [pending, setPending] = createSignal<PendingCsv | null>(null);
-  const [explaining, setExplaining] = createSignal(false);
   const controllers = new Map<RowId, AbortController>();
 
   // A file read keeps parsing after the card unmounts unless it is stopped;
@@ -195,6 +200,13 @@ export function ImportCard(props: { onJobsChanged: () => void }) {
 
   const anyRunning = () =>
     Object.values(states()).some((state) => state.status === "running");
+
+  createEffect(
+    () => anyRunning(),
+    (running) => {
+      props.onRunningChange?.(running);
+    },
+  );
 
   const run = async (
     row: RowId,
@@ -296,18 +308,8 @@ export function ImportCard(props: { onJobsChanged: () => void }) {
   };
 
   return (
-    <section class="min-w-0 rounded-tile bg-surface p-pad">
-      <header class="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 class="text-card-title font-semibold text-ink">Import history</h2>
-        <TextButton
-          class="text-mute hover:text-ink"
-          onClick={() => setExplaining(true)}
-        >
-          How imports work
-        </TextButton>
-      </header>
-
-      <ul class="mt-2">
+    <div class="min-w-0">
+      <ul>
         <For each={sources}>
           {(source) => (
             <ImportRow
@@ -323,6 +325,40 @@ export function ImportCard(props: { onJobsChanged: () => void }) {
         </For>
       </ul>
 
+      <details class="group mt-2 rounded-control bg-paper px-3 text-small text-mute">
+        <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 font-semibold text-ink [&::-webkit-details-marker]:hidden">
+          How imports work
+          <svg
+            class="size-4 shrink-0 text-mute transition-transform group-open:rotate-180"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </summary>
+        <ul class="list-disc space-y-2 pb-3 ps-4">
+          <li>
+            The file is read in your browser and only the plays are sent, in
+            batches of 2,000. The file itself isn't uploaded.
+          </li>
+          <li>Plays you already have are skipped, so nothing counts twice.</li>
+          <li>
+            You can close this dialog while a file is read. Leaving the page
+            stops the import; choose the same file again to continue from the
+            last saved batch.
+          </li>
+          <li>
+            Imported plays are kept apart from your services, so deleting an
+            import never touches synced plays.
+          </li>
+        </ul>
+      </details>
+
       <CsvMappingDialog
         pending={pending()}
         onClose={() => setPending(null)}
@@ -331,34 +367,7 @@ export function ImportCard(props: { onJobsChanged: () => void }) {
           void run(row, file, "csv", mapping);
         }}
       />
-
-      <Dialog open={explaining()} onOpenChange={setExplaining}>
-        <DialogContent
-          title="How imports work"
-          description="Your file is read in your browser, and only the plays are sent."
-          footer={<Button onClick={() => setExplaining(false)}>Got it</Button>}
-        >
-          <ul class="space-y-3 text-body text-mute">
-            <li>
-              We read the file in your browser and send only the plays, in
-              batches of 2,000. The file itself isn't uploaded.
-            </li>
-            <li>
-              Plays you already have are skipped, so nothing is counted
-              twice.
-            </li>
-            <li>
-              Closing the tab stops the import. Choose the same file again to
-              continue from the last batch we saved.
-            </li>
-            <li>
-              Imported plays are kept separate from your services, so deleting
-              an import never touches plays synced from a service.
-            </li>
-          </ul>
-        </DialogContent>
-      </Dialog>
-    </section>
+    </div>
   );
 }
 
@@ -380,7 +389,7 @@ function ImportRow(props: {
   };
 
   return (
-    <li class="border-b border-line py-3.5 first:pt-4 last:border-0">
+    <li class="border-b border-line py-3.5 first:pt-0 last:border-0">
       <div class="flex items-start gap-3">
         <span class="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-prev text-ink">
           <DocumentIcon />

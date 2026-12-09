@@ -571,6 +571,34 @@ describe("auth", () => {
       avatarUrl: null,
     });
   });
+
+  it("treats a non-empty Spotify email as verified", async () => {
+    stubFetch([
+      {
+        path: "/v1/me",
+        handler: () => json(demoProfile),
+      },
+    ]);
+
+    await expect(run(service().auth.identity("access-token"))).resolves.toMatchObject({
+      email: "demo@example.com",
+      emailVerified: true,
+    });
+  });
+
+  it("does not verify a blank Spotify email", async () => {
+    stubFetch([
+      {
+        path: "/v1/me",
+        handler: () => json({ ...demoProfile, email: "   " }),
+      },
+    ]);
+
+    await expect(run(service().auth.identity("access-token"))).resolves.toMatchObject({
+      email: "   ",
+      emailVerified: false,
+    });
+  });
 });
 
 describe("history", () => {

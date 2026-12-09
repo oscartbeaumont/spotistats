@@ -51,8 +51,11 @@ function buttonClasses(variant: ButtonVariant, size: ButtonSize): string {
     "ui-button press no-underline inline-flex select-none items-center justify-center whitespace-nowrap font-sans font-semibold",
     // The colour and scale transitions live in motion.css's .ui-button rule:
     // an unlayered transition there is the only way to keep both the colours
-    // and the press's scale on one property list.
-    "disabled:cursor-not-allowed disabled:opacity-45 aria-disabled:cursor-not-allowed",
+    // and the press's scale on one property list. The disabled/aria-disabled
+    // pair also has an unlayered counterpart there, because these utilities
+    // are layered and would lose to those rules.
+    "disabled:pointer-events-none disabled:transition-none disabled:active:scale-100 disabled:cursor-not-allowed disabled:opacity-45",
+    "aria-disabled:pointer-events-none aria-disabled:transition-none aria-disabled:active:scale-100 aria-disabled:cursor-not-allowed",
     tones[variant],
     sizes[size],
   ].join(" ");

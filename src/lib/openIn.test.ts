@@ -121,6 +121,54 @@ describe("openInTargets", () => {
       },
     ]);
   });
+
+  it("prefers stored track pages over externalUrl and search", () => {
+    expect(
+      openInTargets(
+        {
+          ...track,
+          links: [
+            {
+              service: "apple-music",
+              url: "https://music.apple.com/song/am1",
+            },
+            {
+              service: "spotify",
+              url: "https://open.spotify.com/track/stored",
+            },
+          ],
+        },
+        ["apple-music", "spotify", "soundcloud"],
+      ),
+    ).toEqual([
+      // A stored page beats both the row's own externalUrl and a search.
+      { service: "spotify", url: "https://open.spotify.com/track/stored" },
+      { service: "apple-music", url: "https://music.apple.com/song/am1" },
+      // SoundCloud was never seen for this track, so it still searches.
+      {
+        service: "soundcloud",
+        url: "https://soundcloud.com/search?q=Neon%20Skyline%20Aurora%20Vale",
+      },
+    ]);
+  });
+
+  it("ignores an unsafe stored track page and falls back to a search", () => {
+    expect(
+      openInTargets(
+        {
+          ...track,
+          links: [{ service: "apple-music", url: "javascript:alert(1)" }],
+        },
+        ["apple-music"],
+      ),
+    ).toEqual([
+      {
+        service: "apple-music",
+        url: "https://music.apple.com/search?term=Neon%20Skyline%20Aurora%20Vale",
+      },
+    ]);
+  });
+
   it("falls back to a search for every other provider", () => {
     expect(openInTargets(track, ["spotify", "apple-music"])).toEqual([
       { service: "spotify", url: "https://open.spotify.com/track/abc" },

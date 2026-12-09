@@ -43,16 +43,18 @@ const addTrack = (options: {
   readonly imageUrl?: string | null;
   readonly service?: ServiceId;
   readonly url?: string | null;
+  readonly isrc?: string | null;
 }): number => {
   sequence += 1;
   store.sql.exec(
-    "insert into tracks (norm_key, title, artists, album, duration_ms, image_url) values (?, ?, ?, ?, ?, ?)",
+    "insert into tracks (norm_key, title, artists, album, duration_ms, image_url, isrc) values (?, ?, ?, ?, ?, ?, ?)",
     `key-${sequence}`,
     options.title,
     JSON.stringify(options.artists),
     options.album ?? null,
     options.durationMs,
     options.imageUrl ?? null,
+    options.isrc ?? null,
   );
   const trackId =
     store.sql.exec<{ id: number }>("select last_insert_rowid() as id")[0]?.id ?? 0;
@@ -74,6 +76,22 @@ const addTrack = (options: {
   );
 
   return trackId;
+};
+
+/** Another provider that has seen a track, as ingest stores it. */
+const addTrackSource = (options: {
+  readonly trackId: number;
+  readonly service: string;
+  readonly externalId: string;
+  readonly url?: string | null;
+}): void => {
+  store.sql.exec(
+    "insert into track_sources (track_id, service, external_id, url) values (?, ?, ?, ?)",
+    options.trackId,
+    options.service,
+    options.externalId,
+    options.url ?? null,
+  );
 };
 
 const addPlay = (
@@ -285,6 +303,86 @@ describe("insights", () => {
         { service: "soundcloud", url: "https://soundcloud.com/artist-a" },
       ]),
     );
+  });
+
+  it("exposes a track's ISRC and each provider's stored page", () => {
+    const one = addTrack({
+      id: "t1",
+      title: "One",
+      artists: ["Artist A"],
+      durationMs: 180_000,
+      isrc: "GB55B1100082",
+      service: "spotify",
+      url: "https://open.spotify.com/track/sp1",
+    });
+
+    addTrackSource({
+      trackId: one,
+      service: "apple-music",
+      externalId: "am1",
+      url: "https://music.apple.com/song/am1",
+    });
+    addTrackSource({
+      trackId: one,
+      service: "youtube-music",
+      externalId: "yt1",
+      url: "https://music.youtube.com/watch?v=yt1",
+    });
+    // Unknown services, unsafe URLs and rows without a URL are never offered;
+    // the safest interpretation is to fall back to a search for that provider.
+    addTrackSource({
+      trackId: one,
+      service: "mystery",
+      externalId: "x1",
+      url: "https://example.com/x1",
+    });
+    addTrackSource({
+      trackId: one,
+      service: "soundcloud",
+      externalId: "sc1",
+      url: "javascript:alert(1)",
+    });
+    addTrackSource({
+      trackId: one,
+      service: "lastfm",
+      externalId: "lf1",
+      url: null,
+    });
+
+    addPlay(one, start + hour);
+
+    const track = october().topTracks[0];
+
+    // The existing fields stay as they were, so an older client still works.
+    expect(track).toMatchObject({
+      trackId: "t1",
+      service: "spotify",
+      externalUrl: "https://open.spotify.com/track/sp1",
+      isrc: "GB55B1100082",
+    });
+    expect(track?.links).toHaveLength(3);
+    expect(track?.links).toEqual(
+      expect.arrayContaining([
+        { service: "spotify", url: "https://open.spotify.com/track/sp1" },
+        { service: "apple-music", url: "https://music.apple.com/song/am1" },
+        {
+          service: "youtube-music",
+          url: "https://music.youtube.com/watch?v=yt1",
+        },
+      ]),
+    );
+  });
+
+  it("reports no ISRC and no links when the store never saw them", () => {
+    const { one } = seedTwoTracks();
+
+    addPlay(one, start + hour);
+
+    const track = october().topTracks[0];
+
+    expect(track?.isrc).toBeNull();
+    // The only stored source has no page, so the row falls back to a search.
+    expect(track?.links).toEqual([]);
   });
 
   it("counts only tracks first played inside the range as new", () => {

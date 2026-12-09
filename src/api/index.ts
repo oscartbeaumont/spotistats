@@ -54,6 +54,17 @@ export const RefreshResult = Schema.Struct({
 
 export type RefreshResult = typeof RefreshResult.Type;
 
+/** A stored page for an item on one provider, shared by tracks and artists. */
+const ProviderLink = Schema.Struct({
+  service: ServiceId,
+  url: Schema.String,
+});
+
+export type ProviderLink = typeof ProviderLink.Type;
+
+/** @deprecated Use `ProviderLink`; kept so existing imports keep working. */
+export type ArtistLink = ProviderLink;
+
 const TopTrack = Schema.Struct({
   trackId: Schema.String,
   name: Schema.String,
@@ -62,15 +73,15 @@ const TopTrack = Schema.Struct({
   externalUrl: Schema.NullOr(Schema.String),
   /** The service `externalUrl` came from, so a row knows whose link it is. */
   service: Schema.optional(Schema.NullOr(ServiceId)),
+  /** The recording's ISRC, when a provider reported one. */
+  isrc: Schema.optional(Schema.NullOr(Schema.String)),
+  /**
+   * Direct track pages the store has seen, one per provider. The overview
+   * keeps only the services the account is connected to.
+   */
+  links: Schema.optional(Schema.Array(ProviderLink)),
   listens: Schema.Finite,
 });
-
-const ArtistLink = Schema.Struct({
-  service: ServiceId,
-  url: Schema.String,
-});
-
-export type ArtistLink = typeof ArtistLink.Type;
 
 const TopArtist = Schema.Struct({
   name: Schema.String,
@@ -82,7 +93,7 @@ const TopArtist = Schema.Struct({
    * Direct artist pages the store has seen, one per provider. The overview
    * keeps only the services the account is connected to.
    */
-  links: Schema.optional(Schema.Array(ArtistLink)),
+  links: Schema.optional(Schema.Array(ProviderLink)),
   /** A cross-provider id, when a source ever reported one. */
   musicbrainzId: Schema.optional(Schema.NullOr(Schema.String)),
 });

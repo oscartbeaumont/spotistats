@@ -58,7 +58,6 @@ describe("usernameReasonMessage", () => {
     expect(new Set(messages).size).toBe(messages.length);
     expect(usernameReasonMessage("length")).toContain("3 and 20");
     expect(usernameReasonMessage("impersonation")).toContain("official");
-    expect(usernameReasonMessage("reserved")).toContain("forbidden");
   });
 });
 

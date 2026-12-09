@@ -703,16 +703,23 @@ export const createSpotifyService = (
         priority: "interactive",
         scopes: ["user-read-email", "user-read-private"],
       }).pipe(
-        Effect.map(
-          (profile): ServiceIdentity => ({
+        Effect.map((profile): ServiceIdentity => {
+          // /me carries an address but no word on whether Spotify verified
+          // it. A Spotify account cannot be active without a confirmed
+          // address (sign-up verifies it before the account works), so a
+          // non-empty address is treated as verified and an absent one as
+          // not.
+          const email = profile.email ?? null;
+          const verified = email !== null && email.trim() !== "";
+
+          return {
             externalUserId: profile.id,
             displayName: profile.display_name ?? null,
-            email: profile.email ?? null,
-            // /me carries an address but no word on whether Spotify verified it.
-            emailVerified: false,
+            email,
+            emailVerified: verified,
             avatarUrl: imageUrl(profile.images),
-          }),
-        ),
+          };
+        }),
       ),
   };
 

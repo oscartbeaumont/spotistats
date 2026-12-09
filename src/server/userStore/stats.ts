@@ -382,6 +382,9 @@ type TopTrackRow = {
   artists: string;
   imageUrl: string | null;
   externalUrl: string | null;
+  isrc: string | null;
+  /** A JSON array of `{ service, url }`, unfiltered; see `providerLinks`. */
+  links: string | null;
   listens: number;
 };
 
@@ -390,7 +393,7 @@ type TopArtistRow = {
   imageUrl: string | null;
   listens: number;
   tracks: number;
-  /** A JSON array of `{ service, url }`, unfiltered; see `artistLinks`. */
+  /** A JSON array of `{ service, url }`, unfiltered; see `providerLinks`. */
   links: string | null;
   musicbrainzId: string | null;
 };
@@ -483,6 +486,12 @@ const readTopTracks = (sql: Sql, range: Bounds) =>
           order by ${servicePriority("ts")}, ts.service limit 1) as trackId,
        (select ts.service from track_sources ts where ts.track_id = p.track_id
           order by ${servicePriority("ts")}, ts.service limit 1) as service,
+       -- Every provider that has seen this recording, so a row can open the
+       -- exact page anywhere instead of falling back to a search.
+       (select json_group_array(json_object('service', ts.service, 'url', ts.url))
+          from track_sources ts
+          where ts.track_id = p.track_id and ts.url is not null) as links,
+       t.isrc as isrc,
        count(*) as listens
      from plays p
      inner join tracks t on t.id = p.track_id
@@ -734,20 +743,21 @@ const trendSeries = (
   }));
 };
 
-interface ArtistLink {
+interface ProviderLink {
   readonly service: ServiceId;
   readonly url: string;
 }
 
 /**
- * Links stored for an artist, parsed from the JSON aggregate.
+ * Links stored for an item (an artist or a track), parsed from the JSON
+ * aggregate.
  *
  * SQLite cannot enforce either half of the contract, so a row is only offered
  * when its service is one this build knows and its URL is an absolute http(s)
  * link. The first URL per service wins; the client then keeps only the
  * services the account has actually connected.
  */
-const artistLinks = (value: string | null): readonly ArtistLink[] => {
+const providerLinks = (value: string | null): readonly ProviderLink[] => {
   if (value === null) return [];
 
   let parsed: unknown;
@@ -761,7 +771,7 @@ const artistLinks = (value: string | null): readonly ArtistLink[] => {
   if (!Array.isArray(parsed)) return [];
 
   const seen = new Set<ServiceId>();
-  const links: ArtistLink[] = [];
+  const links: ProviderLink[] = [];
 
   for (const entry of parsed) {
     if (typeof entry !== "object" || entry === null) continue;
@@ -825,6 +835,8 @@ function buildInsights(
       imageUrl: row.imageUrl,
       externalUrl: row.externalUrl,
       service: isServiceId(row.service) ? row.service : null,
+      isrc: row.isrc ?? null,
+      links: providerLinks(row.links),
       listens: row.listens,
     })),
     topArtists: rows.topArtists.map((row) => ({
@@ -832,7 +844,7 @@ function buildInsights(
       imageUrl: row.imageUrl,
       listens: row.listens,
       tracks: row.tracks,
-      links: artistLinks(row.links),
+      links: providerLinks(row.links),
       musicbrainzId: row.musicbrainzId,
     })),
     onePlayTracks: rows.onePlay?.count ?? 0,

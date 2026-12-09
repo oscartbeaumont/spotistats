@@ -215,6 +215,25 @@ html[data-page-enter] .page-enter > * {
     scale var(--dur-press) var(--ease-out);
 }
 
+/* A disabled control is completely inert. Tailwind's `disabled:` and
+   `aria-disabled:` utilities sit in a layer and lose to the unlayered
+   `.press` and `.ui-button` rules above, so the guards have to live here
+   too. Busy buttons are aria-disabled (the SDK keeps them focusable), which is
+   why both selectors are needed. */
+.press:disabled,
+.press:disabled:active,
+.press[aria-disabled="true"],
+.press[aria-disabled="true"]:active,
+.ui-button:disabled,
+.ui-button:disabled:active,
+.ui-button[aria-disabled="true"],
+.ui-button[aria-disabled="true"]:active {
+  pointer-events: none;
+  scale: none;
+  translate: none;
+  transition: none;
+}
+
 /* The now-playing equaliser, paused when nothing is playing. */
 @keyframes equalise {
   0%,
@@ -405,6 +424,9 @@ html[data-vt="page-forward"]::view-transition-group(page) {
 }
 
 @keyframes vt-fade-out {
+  from {
+    opacity: 1;
+  }
   to {
     opacity: 0;
   }
@@ -429,9 +451,12 @@ html[data-vt="page-forward"]::view-transition-old(page):only-child {
   animation: none;
 }
 
-/* The shared element that slides between tabs and segments. Both snapshots are
-   opaque; the new pill covers the old one while the group moves, so the pill
-   never dips to half opacity (and its tab label never greys out). */
+/* The shared element that slides between tabs and segments. The group morphs
+   from the old tab's box to the new one, and only the incoming snapshot paints:
+   leaving the outgoing one visible drew a second opaque pill at the old tab for
+   the whole slide (the "two boxes" on a page change). While the update callback
+   waits for a lazy route there is no new snapshot yet, so the old pill still
+   shows for that hold. */
 ::view-transition-group(nav-pill) {
   z-index: 1;
   animation-duration: var(--dur-enter);
@@ -443,8 +468,13 @@ html[data-vt="page-forward"]::view-transition-old(page):only-child {
   animation: none;
 }
 
-html[data-vt="page-forward"]::view-transition-old(nav-pill):only-child {
-  animation: vt-fade-out 160ms var(--ease-out) both;
+/* Only the incoming pill paints. Chromium does not match structural
+   pseudo-classes after a view-transition pseudo-element, so a conditional
+   `:not(:only-child)` rule is inert; hiding the outgoing snapshot
+   unconditionally is the only reliable way to avoid two boxes. A landing/app
+   change with no incoming pill simply drops the old one. */
+::view-transition-old(nav-pill) {
+  opacity: 0;
 }
 
 /* The landing's account slot. Its space is reserved from the first paint, so

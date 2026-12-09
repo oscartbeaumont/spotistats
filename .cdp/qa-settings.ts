@@ -336,7 +336,7 @@ export default {
           .waitFor();
 
         await field.fill("admin");
-        await page.getByText(/official|forbidden/i).waitFor();
+        await page.getByText(/official|reserved/i).waitFor();
 
         await field.fill("takenname");
         await page.getByText("That name is taken. Try another.").waitFor();

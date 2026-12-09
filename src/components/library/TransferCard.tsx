@@ -9,7 +9,23 @@ import { serviceLabel } from "~/ui/services";
 
 const Arrow = () => (
   <svg
-    class="size-4 shrink-0 text-mute"
+    class="size-4 shrink-0 text-white/70"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M5 12h14" />
+    <path d="m13 6 6 6-6 6" />
+  </svg>
+);
+
+const ArrowIcon = () => (
+  <svg
+    class="size-4"
     viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"
@@ -25,7 +41,7 @@ const Arrow = () => (
 
 function ServiceChip(props: { from: ServiceId | "archive"; label?: string }) {
   return (
-    <span class="inline-flex items-center gap-2 rounded-pill border border-line bg-paper py-1 pe-3 ps-1.5 text-small text-ink">
+    <span class="inline-flex min-w-0 items-center gap-2 rounded-pill bg-surface py-1 pe-3 ps-1.5 text-small text-ink">
       <Show
         when={props.from === "archive" ? null : props.from}
         fallback={
@@ -54,34 +70,42 @@ function ServiceChip(props: { from: ServiceId | "archive"; label?: string }) {
 }
 
 /**
- * The transfer entry point.
+ * The transfer entry point, and the Library's one primary action.
  *
  * The chips show the last run when there is one, because "Spotify → YouTube
- * Music, three days ago" is the most useful thing this card can say. With no
- * run yet they stay as an empty outline rather than inventing a pair.
+ * Music, three days ago" is the most useful thing this tile can say. With no
+ * run yet they stay as an empty outline rather than inventing a pair. With
+ * only one service connected the tile says how to get a second one; the
+ * wizard still opens, because an archive can be the source.
  */
-export function TransferCard(props: { jobs: () => readonly JobRecord[] }) {
+export function TransferCard(props: {
+  jobs: () => readonly JobRecord[];
+  /** Distinct services the account can use right now. */
+  connectedServices: number;
+}) {
   const summary = () => lastTransfer(props.jobs());
 
   return (
-    <section class="flex min-w-0 flex-col rounded-tile bg-surface p-pad">
-      <h2 class="text-card-title font-semibold text-ink">Transfer</h2>
-      <p class="mt-2 flex-1 text-body text-mute">
-        Move playlists, liked songs and saved albums between the services you
-        have connected.
+    <section class="flex h-full min-w-0 flex-col rounded-tile bg-cobalt p-pad text-white">
+      <h2 class="text-[1.375rem] font-bold leading-tight tracking-[-0.02em]">
+        Move your music
+      </h2>
+      <p class="mt-2 max-w-[48ch] text-body text-white/80">
+        Copy playlists, liked songs and saved albums from one service to
+        another.
       </p>
 
-      <div class="mt-4 flex flex-wrap items-center gap-2">
+      <div class="mt-5 flex flex-wrap items-center gap-2">
         <Show
           when={summary()}
           fallback={
             <>
-              <span class="inline-flex items-center rounded-pill border border-dashed border-line px-3 py-1.5 text-small text-mute">
-                Pick a source
+              <span class="inline-flex items-center rounded-pill border border-dashed border-white/50 px-3 py-1.5 text-small text-white/80">
+                From
               </span>
               <Arrow />
-              <span class="inline-flex items-center rounded-pill border border-dashed border-line px-3 py-1.5 text-small text-mute">
-                Pick a target
+              <span class="inline-flex items-center rounded-pill border border-dashed border-white/50 px-3 py-1.5 text-small text-white/80">
+                To
               </span>
             </>
           }
@@ -96,29 +120,32 @@ export function TransferCard(props: { jobs: () => readonly JobRecord[] }) {
         </Show>
       </div>
 
-      <div class="mt-4 flex flex-wrap items-center gap-3">
-        <a href="/library/transfer" class={buttonStyles("primary")}>
-          <svg
-            class="size-4"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M5 12h14" />
-            <path d="m13 6 6 6-6 6" />
-          </svg>
-          Choose what to move
+      <div class="mt-auto flex flex-wrap items-center gap-x-4 gap-y-3 pt-6">
+        <a
+          href="/library/transfer"
+          class={buttonStyles("inverse", "md", "w-full sm:w-auto")}
+        >
+          <ArrowIcon />
+          {summary() === null ? "Start a transfer" : "New transfer"}
         </a>
-        <Show when={summary()}>
-          {(last) => (
-            <span class="text-small text-mute">
-              Last transfer {relativeTime(last().at, Date.now())}
-            </span>
-          )}
+        <Show
+          when={props.connectedServices < 2}
+          fallback={
+            <Show when={summary()}>
+              {(last) => (
+                <span class="text-small text-white/80">
+                  Last one {relativeTime(last().at, Date.now())}
+                </span>
+              )}
+            </Show>
+          }
+        >
+          <a
+            href="/settings/connections"
+            class="text-small font-semibold text-white underline-offset-2 hover:underline"
+          >
+            Connect another service to move between them
+          </a>
         </Show>
       </div>
     </section>

@@ -105,7 +105,7 @@ export function BackupDialog(props: {
       props.onStarted(job);
       props.onOpenChange(false);
       toast("Backup started", {
-        description: `We're saving your ${serviceLabel(service)} library. The download appears in Recent jobs and stays available for 24 hours.`,
+        description: `We're saving your ${serviceLabel(service)} library. The download appears in Recent activity and stays available for 24 hours.`,
       });
     } catch (cause) {
       setError(apiFailureMessage(cause));

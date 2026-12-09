@@ -147,7 +147,7 @@ export function JobsCard(props: {
   return (
     <section class="min-w-0 rounded-tile bg-surface p-pad">
       <header class="flex items-center justify-between gap-4">
-        <h2 class="text-card-title font-semibold text-ink">Recent jobs</h2>
+        <h2 class="text-card-title font-semibold text-ink">Recent activity</h2>
       </header>
 
       <Show when={props.error}>
@@ -181,8 +181,8 @@ export function JobsCard(props: {
           fallback={
             <Show when={props.error === null}>
               <p class="mt-3 text-body text-mute">
-                No jobs yet. Backups, imports and transfers appear here while
-                they run, and stay listed after you close the tab.
+                Nothing yet. Transfers, backups and imports show up here while
+                they run, and stay after you close the tab.
               </p>
             </Show>
           }

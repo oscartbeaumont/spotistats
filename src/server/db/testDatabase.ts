@@ -34,6 +34,7 @@ const migrations = [
   "0007_marketing_emails.sql",
   "0008_contact_email.sql",
   "0009_default_contact_email.sql",
+  "0010_spotify_email_verified.sql",
 ] as const;
 
 export const createTestDatabase = (): TestDatabase => {

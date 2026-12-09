@@ -44,6 +44,8 @@ export function TopTracksTable(props: {
         artistNames: track.artistNames,
         service: track.service ?? null,
         externalUrl: track.externalUrl,
+        // Stored pages for other providers beat a title search for them.
+        links: track.links ?? null,
       },
       services(),
     );

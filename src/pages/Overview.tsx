@@ -213,12 +213,6 @@ function SignedInOverview() {
   const [refreshError, setRefreshError] = createSignal<string | null>(null);
   const [reload, setReload] = createSignal(0);
   /**
-   * Whether the first now-playing poll has answered. The Overview reserves the
-   * card's column until it has, so the headline does not rewrap when the card
-   * (or a "nothing playing" answer) first arrives.
-   */
-  const [nowPlayingSettled, setNowPlayingSettled] = createSignal(false);
-  /**
    * Whether the account has any plays at all. A range can be empty while the
    * account is not, so the empty copy needs the account-level answer. `null`
    * means it has not been checked yet.
@@ -511,8 +505,6 @@ function SignedInOverview() {
     // A failed poll keeps the last good card. Only a successful body can say
     // "nothing is playing".
     if (answer.ok) updateNowPlaying(answer.info);
-
-    setNowPlayingSettled(true);
   };
 
   /** The tab may be backgrounded and come back; poll at once when it does. */
@@ -599,10 +591,6 @@ function SignedInOverview() {
   });
 
   const busy = () => state().status === "loading" || refreshing();
-
-  /** Once the first poll says "nothing playing", the card's column collapses. */
-  const nowPlayingCollapsed = () =>
-    nowPlayingSettled() && nowPlaying() === null;
 
   return (
     <main class="page-enter mx-auto w-full max-w-[1440px] px-page pb-10 pt-3 md:pt-5">
@@ -727,7 +715,7 @@ function SignedInOverview() {
         <Show when={state().status !== "error"}>
           <div
             class={`order-1 md:col-span-2 xl:row-start-1 ${
-              nowPlayingCollapsed() ? "xl:col-span-4" : "xl:col-span-3"
+              nowPlaying() === null ? "xl:col-span-4" : "xl:col-span-3"
             }`}
           >
           <Show
@@ -774,37 +762,23 @@ function SignedInOverview() {
           </div>
         </Show>
 
-        {/* The card's cell is reserved until the first poll answers, so the
-            headline keeps its three columns and the tiles keep their row even
-            when the answer is "nothing playing". */}
-        <Show
-          when={
-            state().status !== "error" &&
-            (!nowPlayingSettled() || nowPlaying() !== null)
-          }
-        >
-          <div class="order-3 md:order-2 md:col-span-2 xl:order-none xl:col-span-1 xl:col-start-4 xl:row-start-1">
-            <Show
-              when={nowPlaying()}
-              fallback={
-                <div class="skeleton h-[165px] rounded-tile md:h-[177px]" />
-              }
-            >
-              {(info) => (
-                <div class="fade-in">
-                  <NowPlayingCard
-                    service={info().service}
-                    title={info().title}
-                    artist={info().artists.join(", ")}
-                    imageUrl={info().imageUrl}
-                    progressMs={info().progressMs ?? undefined}
-                    durationMs={info().durationMs ?? undefined}
-                    playing={info().isPlaying}
-                  />
-                </div>
-              )}
-            </Show>
-          </div>
+        {/* Nothing is drawn until a poll says something is playing: an empty
+            slot is better than a skeleton that may never fill. When the card
+            arrives it fades in, and the headline gives up its fourth column. */}
+        <Show when={state().status !== "error" ? nowPlaying() : null}>
+          {(info) => (
+            <div class="fade-in order-3 md:order-2 md:col-span-2 xl:order-none xl:col-span-1 xl:col-start-4 xl:row-start-1">
+              <NowPlayingCard
+                service={info().service}
+                title={info().title}
+                artist={info().artists.join(", ")}
+                imageUrl={info().imageUrl}
+                progressMs={info().progressMs ?? undefined}
+                durationMs={info().durationMs ?? undefined}
+                playing={info().isPlaying}
+              />
+            </div>
+          )}
         </Show>
 
         {/* The KPI cell is in the grid in every state: the skeleton keeps the

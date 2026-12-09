@@ -40,17 +40,19 @@ const UploadIcon = () => (
 );
 
 /**
- * Restoring a Spotistats archive (T21 upload, T20 transfer).
+ * Restoring a Spotistats archive (T21 upload, T20 transfer): a button that
+ * picks the file, then the dialog that chooses where it goes.
  *
  * The upload happens first and is validated by the worker, so the dialog can
  * show what the archive holds and what the chosen target can actually take
  * before a job exists. A category the target cannot write is named up front
  * rather than silently dropped by the workflow.
  */
-export function RestoreCard(props: {
+export function RestoreAction(props: {
   identities: readonly SessionIdentity[];
   config: Config;
   onStarted: (job: JobRecord) => void;
+  class?: string;
 }) {
   const [upload, setUpload] = createSignal<UploadResult | null>(null);
   const [selected, setSelected] = createSignal<ServiceId | null>(null);
@@ -161,7 +163,7 @@ export function RestoreCard(props: {
       props.onStarted(job);
       close();
       toast("Restore started", {
-        description: `Restoring your archive to ${serviceLabel(service)}. Follow progress in Recent jobs.`,
+        description: `Restoring your archive to ${serviceLabel(service)}. Follow progress in Recent activity.`,
       });
     } catch (cause) {
       setError(apiFailureMessage(cause));
@@ -171,12 +173,7 @@ export function RestoreCard(props: {
   };
 
   return (
-    <section class="flex min-w-0 flex-col rounded-tile bg-surface p-pad">
-      <h2 class="text-card-title font-semibold text-ink">Restore</h2>
-      <p class="mt-2 flex-1 text-body text-mute">
-        Upload a Spotistats archive and restore it to a connected service.
-      </p>
-
+    <div class={`min-w-0 ${props.class ?? ""}`}>
       <input
         ref={input}
         type="file"
@@ -194,13 +191,13 @@ export function RestoreCard(props: {
       />
 
       <Button
-        variant="secondary"
-        class="mt-4 w-full"
+        variant="ghost"
+        class="w-full"
         loading={uploading()}
         onClick={() => input?.click()}
       >
         <UploadIcon />
-        Upload a file
+        Restore a backup
       </Button>
 
       <Show when={error()}>
@@ -298,6 +295,6 @@ export function RestoreCard(props: {
           </Show>
         </DialogContent>
       </Dialog>
-    </section>
+    </div>
   );
 }
