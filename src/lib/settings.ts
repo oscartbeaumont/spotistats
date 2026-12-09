@@ -71,7 +71,7 @@ export function usernameReasonMessage(reason: UsernameReason): string {
     case "pattern":
       return "Don't start or end with a dot or underscore, or repeat them.";
     case "reserved":
-      return "That name is reserved. Try another.";
+      return "That name is on the forbidden list. Try another.";
     case "impersonation":
       return "That name looks official. Pick something personal instead.";
     case "profanity":

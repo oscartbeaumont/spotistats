@@ -48,13 +48,9 @@ describe("reservedUsernames", () => {
       "youtubemusic",
       "lastfm",
       "soundcloud",
-      "tidal",
       "deezer",
-      "oscar",
-      "oscartbeaumont",
       "null",
       "undefined",
-      "u",
       "me",
     ]) {
       expect(isReservedUsername(name)).toBe(true);

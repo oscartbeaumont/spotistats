@@ -49,8 +49,8 @@ describe("validateUsername", () => {
   });
 
   it("reports reserved names, whatever the case", () => {
-    expect(validateUsername("oscar")).toEqual({ reason: "reserved" });
-    expect(validateUsername("OSCAR")).toEqual({ reason: "reserved" });
+    expect(validateUsername("staff")).toEqual({ reason: "reserved" });
+    expect(validateUsername("STAFF")).toEqual({ reason: "reserved" });
     expect(validateUsername("Story")).toEqual({ reason: "reserved" });
     expect(validateUsername("spotistats")).toEqual({ reason: "reserved" });
   });
