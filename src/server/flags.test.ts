@@ -7,8 +7,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Api, type Config, FeatureKey, ServiceId } from "~/api";
 
 import { SessionGroupLive, withAccount } from "./api";
-import { Accounts } from "./db/accounts";
+import { Accounts, type Account } from "./db/accounts";
 import { Identities } from "./db/identities";
+import type { Session as SessionRow } from "./db/sessions";
 import {
   FLAG_DEFAULTS,
   FLAG_KEYS,
@@ -30,7 +31,7 @@ import { SyncQueue } from "./sync/scheduler";
 import { JobGroupLive } from "./jobs/api";
 import { JobHubs } from "./jobs/hub";
 import { Jobs } from "./jobs/jobs";
-import { Session } from "./session";
+import { Session, type SessionResolution } from "./session";
 import { UserStores } from "./userStore/client";
 import type { UserStore } from "./userStore/UserStore";
 import { TransferGroupTestLive } from "./handlers/testTransferGroup";
@@ -42,6 +43,27 @@ const userStores = Layer.succeed(UserStores, {
 });
 
 type BooleanEvaluator = NonNullable<FlagsSource["FLAGS"]>;
+
+/** The signed-in account a config request targets. */
+const account: Account = {
+  id: "account-1",
+  displayName: "Oscar",
+  avatarUrl: null,
+  timezone: "UTC",
+  createdAt: 1,
+  updatedAt: 1,
+  lastSeenAt: 1,
+  deletedAt: null,
+};
+
+const sessionRow: SessionRow = {
+  id: "hashed-token",
+  accountId: account.id,
+  createdAt: 1,
+  expiresAt: 2,
+  lastSeenAt: 1,
+  userAgent: null,
+};
 
 /** A Flagship double whose answer is derived from the flag key. */
 const fakeFlagship = (value: (key: string) => boolean): BooleanEvaluator => ({
@@ -285,7 +307,10 @@ describe("binding failures", () => {
   });
 });
 
-const handlerFor = (source: FlagsSource) => {
+const handlerFor = (
+  source: FlagsSource,
+  resolved: SessionResolution | null = null,
+) => {
   const apiLayer = HttpApiBuilder.layer(Api).pipe(
     Layer.provide(ConfigGroupLive(source)),
     Layer.provide(SessionGroupLive(source)),
@@ -316,7 +341,9 @@ const handlerFor = (source: FlagsSource) => {
     Layer.provide(
       Layer.mergeAll(
         Layer.mock(ProfileService, {}),
-        Layer.mock(Session, {}),
+        Layer.mock(Session, {
+          resolve: () => Effect.succeed(resolved),
+        }),
         Layer.mock(Identities, {}),
         Layer.mock(Jobs, {}),
         Layer.mock(Accounts, {}),
@@ -367,6 +394,43 @@ describe("GET /api/config", () => {
       await request("/api/config");
 
       expect(binding.getBooleanValue).toHaveBeenCalledTimes(FLAG_KEYS.length * 2);
+    } finally {
+      await dispose();
+    }
+  });
+
+  it("targets the signed-in account", async () => {
+    const binding = fakeFlagship(() => true);
+    const { dispose, request } = handlerFor({ FLAGS: binding }, {
+      account,
+      session: sessionRow,
+    });
+
+    try {
+      await request("/api/config");
+
+      expect(binding.getBooleanValue).toHaveBeenCalledWith(
+        "feature-public-profiles",
+        false,
+        { targetingKey: account.id },
+      );
+    } finally {
+      await dispose();
+    }
+  });
+
+  it("falls back to the anonymous key without a session", async () => {
+    const binding = fakeFlagship(() => true);
+    const { dispose, request } = handlerFor({ FLAGS: binding });
+
+    try {
+      await request("/api/config");
+
+      expect(binding.getBooleanValue).toHaveBeenCalledWith(
+        "feature-public-profiles",
+        false,
+        { targetingKey: "anonymous" },
+      );
     } finally {
       await dispose();
     }
