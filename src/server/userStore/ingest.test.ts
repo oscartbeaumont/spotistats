@@ -40,6 +40,17 @@ const lastfmTrack = (overrides: Partial<TrackRef> = {}): TrackRef => ({
   ...overrides,
 });
 
+const spotifyArtistRef = (overrides: {
+  readonly url?: string | null;
+  readonly imageUrl?: string | null;
+  readonly musicbrainzId?: string | null;
+} = {}) => ({
+  service: "spotify" as const,
+  id: "artist-1",
+  name: "M83",
+  ...overrides,
+});
+
 const play = (
   sourcePlayId: string,
   playedAtMs: number,
@@ -54,6 +65,24 @@ const count = (table: "plays" | "tracks" | "track_sources"): number =>
         count: number;
       }
     ).count,
+  );
+
+interface ArtistSourceRow {
+  name: string;
+  service: string;
+  externalId: string;
+  url: string | null;
+  imageUrl: string | null;
+  musicbrainzId: string | null;
+}
+
+const artistSources = (): readonly ArtistSourceRow[] =>
+  asRows<ArtistSourceRow>(
+    store.database
+      .prepare(
+        "select name, service, external_id as externalId, url, image_url as imageUrl, musicbrainz_id as musicbrainzId from artist_sources order by service, external_id",
+      )
+      .all(),
   );
 
 interface PlayRow {
@@ -83,6 +112,135 @@ describe("ingest", () => {
     expect(count("plays")).toBe(1);
     expect(count("tracks")).toBe(1);
     expect(plays()[0]).toMatchObject({ source: "spotify", duplicateOf: null });
+  });
+
+  it("stores the artist refs a provider reports", () => {
+    ingestPlays(store.sql, {
+      source: "spotify",
+      plays: [
+        play(
+          "sp-play-1",
+          start + 180_000,
+          spotifyTrack({
+            artistRefs: [
+              {
+                service: "spotify",
+                id: "artist-1",
+                name: "M83",
+                imageUrl: "https://i.scdn.co/image/a.jpg",
+                url: "https://open.spotify.com/artist/artist-1",
+              },
+            ],
+          }),
+        ),
+      ],
+    });
+
+    expect(artistSources()).toEqual([
+      {
+        name: "M83",
+        service: "spotify",
+        externalId: "artist-1",
+        url: "https://open.spotify.com/artist/artist-1",
+        imageUrl: "https://i.scdn.co/image/a.jpg",
+        musicbrainzId: null,
+      },
+    ]);
+  });
+
+  it("enriches a track first seen without artist refs", () => {
+    ingestPlays(store.sql, {
+      source: "lastfm",
+      plays: [play("lf-play-1", start + 30_000, lastfmTrack())],
+    });
+
+    expect(artistSources()).toEqual([]);
+
+    ingestPlays(store.sql, {
+      source: "spotify",
+      plays: [
+        play(
+          "sp-play-1",
+          start + 180_000,
+          spotifyTrack({
+            artistRefs: [
+              {
+                service: "spotify",
+                id: "artist-1",
+                name: "M83",
+                url: "https://open.spotify.com/artist/artist-1",
+              },
+            ],
+          }),
+        ),
+      ],
+    });
+
+    expect(artistSources()).toEqual([
+      {
+        name: "M83",
+        service: "spotify",
+        externalId: "artist-1",
+        url: "https://open.spotify.com/artist/artist-1",
+        imageUrl: null,
+        musicbrainzId: null,
+      },
+    ]);
+  });
+
+  it("keeps the best value when the same artist is reported again", () => {
+    ingestPlays(store.sql, {
+      source: "spotify",
+      plays: [
+        play(
+          "sp-play-1",
+          start,
+          spotifyTrack({ artistRefs: [spotifyArtistRef()] }),
+        ),
+      ],
+    });
+    ingestPlays(store.sql, {
+      source: "spotify",
+      plays: [
+        play(
+          "sp-play-2",
+          start + 360_000,
+          spotifyTrack({
+            artistRefs: [
+              spotifyArtistRef({
+                url: "https://open.spotify.com/artist/artist-1",
+                imageUrl: "https://i.scdn.co/image/a.jpg",
+                musicbrainzId: "mbid-1",
+              }),
+            ],
+          }),
+        ),
+      ],
+    });
+
+    expect(artistSources()[0]).toMatchObject({
+      url: "https://open.spotify.com/artist/artist-1",
+      imageUrl: "https://i.scdn.co/image/a.jpg",
+      musicbrainzId: "mbid-1",
+    });
+
+    // A later report without those fields must not erase them.
+    ingestPlays(store.sql, {
+      source: "spotify",
+      plays: [
+        play(
+          "sp-play-3",
+          start + 720_000,
+          spotifyTrack({ artistRefs: [spotifyArtistRef()] }),
+        ),
+      ],
+    });
+
+    expect(artistSources()[0]).toMatchObject({
+      url: "https://open.spotify.com/artist/artist-1",
+      imageUrl: "https://i.scdn.co/image/a.jpg",
+      musicbrainzId: "mbid-1",
+    });
   });
 
   it("normalises a Spotify end timestamp to the start of the track", () => {

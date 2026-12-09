@@ -152,6 +152,11 @@ const trackRef = (track: Track): TrackRef | null => {
 
   if (id === null || title === null) return null;
 
+  // The uploader is the only user-shaped artist SoundCloud puts on a track.
+  const uploader = track.user === undefined || track.user === null
+    ? null
+    : artistRef(track.user);
+
   return {
     service,
     id,
@@ -160,6 +165,7 @@ const trackRef = (track: Track): TrackRef | null => {
     isrc: nonEmpty(track.isrc) ?? nonEmpty(track.publisher_metadata?.isrc),
     title,
     artists: artistNames(track),
+    artistRefs: uploader === null ? undefined : [uploader],
     // SoundCloud has no album on a track; the uploader's "release" field is
     // free text, not a linked album.
     album: null,

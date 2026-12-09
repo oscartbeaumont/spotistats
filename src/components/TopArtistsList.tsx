@@ -89,7 +89,11 @@ export function TopArtistsList(props: {
               <li>
                 <OpenInMenu
                   targets={openInTargets(
-                    { kind: "artist", name: artist.name },
+                    {
+                      kind: "artist",
+                      name: artist.name,
+                      links: artist.links,
+                    },
                     services(),
                   )}
                   label={`Open ${artist.name}`}

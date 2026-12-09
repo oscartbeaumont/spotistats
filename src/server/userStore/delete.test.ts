@@ -141,6 +141,39 @@ describe("deleteAllHistory", () => {
     expect(readMeta(store.sql, "timezone")).toBe("Europe/London");
   });
 
+  it("clears stored artist refs", () => {
+    ingestPlays(store.sql, {
+      source: "spotify",
+      plays: [
+        {
+          track: {
+            ...track("spotify", "sp-1"),
+            artistRefs: [
+              {
+                service: "spotify",
+                id: "artist-1",
+                name: "M83",
+                url: "https://open.spotify.com/artist/artist-1",
+              },
+            ],
+          },
+          playedAtMs: start + 180_000,
+          precision: "exact",
+          sourcePlayId: "sp-1",
+        },
+      ],
+    });
+
+    expect(
+      store.database.prepare("select count(*) as count from artist_sources").get(),
+    ).toEqual({ count: 1 });
+
+    deleteAllHistory(store.sql);
+
+    expect(
+      store.database.prepare("select count(*) as count from artist_sources").get(),
+    ).toEqual({ count: 0 });
+  });
   it("leaves the store ready for new plays to arrive", () => {
     ingestPlays(store.sql, {
       source: "spotify",

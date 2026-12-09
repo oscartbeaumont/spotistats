@@ -607,6 +607,15 @@ describe("history", () => {
       id: "track-0",
       title: "Demo Track 0",
       artists: ["Demo Artist 0"],
+      artistRefs: [
+        {
+          service: "spotify",
+          id: "artist-0",
+          name: "Demo Artist 0",
+          imageUrl: "https://img.test/artist-0",
+          url: "https://open.spotify.com/artist/artist-0",
+        },
+      ],
       album: "Demo Album 0",
       durationMs: 210_000,
     });

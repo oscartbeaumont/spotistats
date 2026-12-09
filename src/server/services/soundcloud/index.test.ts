@@ -545,6 +545,16 @@ describe("library read", () => {
     // The uploader is the artist when SoundCloud omits metadata_artist.
     expect(pages[0]?.[1]?.track.isrc).toBe("OLD123");
     expect(pages[0]?.[1]?.track.artists).toEqual(["uploader"]);
+    // The uploader is also the artist ref, so a stats row can link to it.
+    expect(pages[0]?.[0]?.track.artistRefs).toEqual([
+      {
+        service: "soundcloud",
+        id: "soundcloud:users:1",
+        name: "ada",
+        imageUrl: "https://img.test/ada.jpg",
+        url: "https://soundcloud.com/ada",
+      },
+    ]);
   });
 
   it("keeps only albums from liked playlists", async () => {

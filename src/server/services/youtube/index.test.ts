@@ -213,6 +213,7 @@ interface PlaylistItemFixture {
   snippet: {
     title?: string;
     videoOwnerChannelTitle?: string;
+    videoOwnerChannelId?: string;
     publishedAt?: string;
     position?: number;
     thumbnails?: typeof thumbnails;
@@ -229,6 +230,7 @@ const playlistItem = (
   snippet: {
     title: `Demo Track ${index}`,
     videoOwnerChannelTitle: `Demo Artist ${index} - Topic`,
+    videoOwnerChannelId: `channel-${index}`,
     publishedAt: "2026-01-01T00:00:00Z",
     position: index,
     thumbnails,
@@ -672,6 +674,17 @@ describe("library reads", () => {
         title: "Demo Track 0",
         // The raw Topic channel, which T19 reads as the channel.
         artists: ["Demo Artist 0 - Topic"],
+        // The artist ref keeps that same display name so the stats join on
+        // name matches, while the id and URL make the link direct.
+        artistRefs: [
+          {
+            service: "youtube-music",
+            id: "channel-0",
+            name: "Demo Artist 0 - Topic",
+            imageUrl: null,
+            url: "https://www.youtube.com/channel/channel-0",
+          },
+        ],
         durationMs: null,
       },
     });

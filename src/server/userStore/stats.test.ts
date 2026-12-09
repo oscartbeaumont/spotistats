@@ -92,6 +92,25 @@ const addPlay = (
   return store.sql.exec<{ id: number }>("select last_insert_rowid() as id")[0]?.id ?? 0;
 };
 
+const addArtistSource = (options: {
+  readonly name: string;
+  readonly service: string;
+  readonly externalId: string;
+  readonly url?: string | null;
+  readonly imageUrl?: string | null;
+  readonly musicbrainzId?: string | null;
+}): void => {
+  store.sql.exec(
+    "insert into artist_sources (name, service, external_id, url, image_url, musicbrainz_id) values (?, ?, ?, ?, ?, ?)",
+    options.name,
+    options.service,
+    options.externalId,
+    options.url ?? null,
+    options.imageUrl ?? null,
+    options.musicbrainzId ?? null,
+  );
+};
+
 const october = (zone = "UTC", now = later) =>
   insights(
     store.sql,
@@ -214,6 +233,58 @@ describe("insights", () => {
       "spotify",
       "spotify",
     ]);
+  });
+
+  it("links top artists directly from stored refs, tolerating name case and spacing", () => {
+    const { one } = seedTwoTracks();
+
+    addPlay(one, start + 10 * hour);
+    addArtistSource({
+      name: "artist a",
+      service: "spotify",
+      externalId: "sp-artist",
+      url: "https://open.spotify.com/artist/sp-artist",
+      imageUrl: "https://i.scdn.co/image/a.jpg",
+      musicbrainzId: "mbid-1",
+    });
+    addArtistSource({
+      name: "  Artist A ",
+      service: "soundcloud",
+      externalId: "sc-artist",
+      url: "https://soundcloud.com/artist-a",
+    });
+    // An unknown service and an unsafe URL are never offered as links.
+    addArtistSource({
+      name: "Artist A",
+      service: "mystery",
+      externalId: "x",
+      url: "https://example.com/x",
+    });
+    addArtistSource({
+      name: "Artist A",
+      service: "apple-music",
+      externalId: "am-artist",
+      url: "javascript:alert(1)",
+    });
+
+    const artist = october().topArtists[0];
+
+    expect(artist).toMatchObject({
+      name: "Artist A",
+      listens: 1,
+      tracks: 1,
+      musicbrainzId: "mbid-1",
+    });
+    expect(artist?.links).toHaveLength(2);
+    expect(artist?.links).toEqual(
+      expect.arrayContaining([
+        {
+          service: "spotify",
+          url: "https://open.spotify.com/artist/sp-artist",
+        },
+        { service: "soundcloud", url: "https://soundcloud.com/artist-a" },
+      ]),
+    );
   });
 
   it("counts only tracks first played inside the range as new", () => {

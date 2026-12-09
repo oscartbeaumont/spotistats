@@ -2,6 +2,7 @@ import type {
   ListeningInsights,
   PublicSummary,
   PublicSummaryPeriod,
+  ServiceId,
   StatsRange,
   TopPage,
   WeeklyHistory,
@@ -14,6 +15,7 @@ import {
   monthKeysBetween,
   shiftMonth,
 } from "~/lib/insights";
+import { externalHref } from "~/lib/url";
 import { isoDayFromNumber, isoDayNumber, startOfWeek } from "~/lib/weeks";
 
 import { isServiceId } from "../services/model";
@@ -388,6 +390,9 @@ type TopArtistRow = {
   imageUrl: string | null;
   listens: number;
   tracks: number;
+  /** A JSON array of `{ service, url }`, unfiltered; see `artistLinks`. */
+  links: string | null;
+  musicbrainzId: string | null;
 };
 
 type CountRow = {
@@ -495,7 +500,15 @@ const readTopArtists = (sql: Sql, range: Bounds) =>
        a.name as name,
        max(t.image_url) as imageUrl,
        count(*) as listens,
-       count(distinct p.track_id) as tracks
+       count(distinct p.track_id) as tracks,
+       -- Names come from different providers, so casing and stray whitespace
+       -- must not hide a stored artist page from its stats row.
+       (select json_group_array(json_object('service', s.service, 'url', s.url))
+          from artist_sources s
+          where lower(trim(s.name)) = lower(trim(a.name)) and s.url is not null) as links,
+       (select max(s.musicbrainz_id)
+          from artist_sources s
+          where lower(trim(s.name)) = lower(trim(a.name))) as musicbrainzId
      from plays p
      inner join track_artists a on a.track_id = p.track_id
      inner join tracks t on t.id = p.track_id
@@ -721,6 +734,53 @@ const trendSeries = (
   }));
 };
 
+interface ArtistLink {
+  readonly service: ServiceId;
+  readonly url: string;
+}
+
+/**
+ * Links stored for an artist, parsed from the JSON aggregate.
+ *
+ * SQLite cannot enforce either half of the contract, so a row is only offered
+ * when its service is one this build knows and its URL is an absolute http(s)
+ * link. The first URL per service wins; the client then keeps only the
+ * services the account has actually connected.
+ */
+const artistLinks = (value: string | null): readonly ArtistLink[] => {
+  if (value === null) return [];
+
+  let parsed: unknown;
+
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    return [];
+  }
+
+  if (!Array.isArray(parsed)) return [];
+
+  const seen = new Set<ServiceId>();
+  const links: ArtistLink[] = [];
+
+  for (const entry of parsed) {
+    if (typeof entry !== "object" || entry === null) continue;
+
+    const { service, url } = entry as { service?: unknown; url?: unknown };
+
+    if (typeof service !== "string" || !isServiceId(service)) continue;
+
+    const safe = externalHref(typeof url === "string" ? url : null);
+
+    if (safe === undefined || seen.has(service)) continue;
+
+    seen.add(service);
+    links.push({ service, url: safe });
+  }
+
+  return links;
+};
+
 function buildInsights(
   rows: ListeningRows,
   zone: string,
@@ -772,6 +832,8 @@ function buildInsights(
       imageUrl: row.imageUrl,
       listens: row.listens,
       tracks: row.tracks,
+      links: artistLinks(row.links),
+      musicbrainzId: row.musicbrainzId,
     })),
     onePlayTracks: rows.onePlay?.count ?? 0,
     lateNightListens:

@@ -243,6 +243,11 @@ const trackRef = (track: Track): TrackRef | null => {
     isrc: track.external_ids?.isrc ?? null,
     title: track.name,
     artists: artistNames(track.artists),
+    artistRefs: (track.artists ?? []).flatMap((artist) => {
+      const ref = artistRef(artist);
+
+      return ref === null ? [] : [ref];
+    }),
     album: track.album?.name ?? null,
     durationMs: track.duration_ms ?? null,
     imageUrl: imageUrl(track.album?.images),

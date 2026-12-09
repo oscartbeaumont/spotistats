@@ -45,6 +45,23 @@ export const PlayPrecision = Schema.Literals(["exact", "approx"]);
 
 export type PlayPrecision = typeof PlayPrecision.Type;
 
+/** An artist as one service identifies it. */
+export const ArtistRef = Schema.Struct({
+  service: ServiceId,
+  id: Schema.String,
+  name: Schema.String,
+  imageUrl: Schema.optional(Schema.NullOr(Schema.String)),
+  url: Schema.optional(Schema.NullOr(Schema.String)),
+  /**
+   * MusicBrainz's artist id, when a source supplies it. No service in this
+   * build reports one yet; the field is here so a future cross-reference can
+   * fill it without another migration.
+   */
+  musicbrainzId: Schema.optional(Schema.NullOr(Schema.String)),
+});
+
+export type ArtistRef = typeof ArtistRef.Type;
+
 /** A track as one service identifies it. */
 export const TrackRef = Schema.Struct({
   service: ServiceId,
@@ -54,6 +71,11 @@ export const TrackRef = Schema.Struct({
   title: Schema.String,
   /** Display names, primary artist first. */
   artists: Schema.Array(Schema.String),
+  /**
+   * The same artists as service refs, when the provider reports ids. Providers
+   * without artist ids (Apple, Last.fm, file imports) leave it undefined.
+   */
+  artistRefs: Schema.optional(Schema.Array(ArtistRef)),
   album: Schema.optional(Schema.NullOr(Schema.String)),
   durationMs: Schema.optional(Schema.NullOr(Schema.Finite)),
   imageUrl: Schema.optional(Schema.NullOr(Schema.String)),
@@ -75,17 +97,6 @@ export const AlbumRef = Schema.Struct({
 });
 
 export type AlbumRef = typeof AlbumRef.Type;
-
-/** An artist as one service identifies it. */
-export const ArtistRef = Schema.Struct({
-  service: ServiceId,
-  id: Schema.String,
-  name: Schema.String,
-  imageUrl: Schema.optional(Schema.NullOr(Schema.String)),
-  url: Schema.optional(Schema.NullOr(Schema.String)),
-});
-
-export type ArtistRef = typeof ArtistRef.Type;
 
 /** A playlist as one service identifies it. */
 export const PlaylistRef = Schema.Struct({

@@ -62,6 +62,24 @@ export const migrations: readonly Migration[] = [
       "create index idx_plays_duplicate on plays(duplicate_of) where duplicate_of is not null",
     ],
   },
+  {
+    version: 2,
+    statements: [
+      // One row per artist as a provider identifies it. Tracks keep their
+      // display names in track_artists; this table is the cross-reference that
+      // lets a stats row link straight to the artist instead of searching.
+      `create table artist_sources (
+        name text not null,
+        service text not null,
+        external_id text not null,
+        url text,
+        image_url text,
+        musicbrainz_id text,
+        primary key (service, external_id)
+      )`,
+      "create index idx_artist_sources_name on artist_sources(name)",
+    ],
+  },
 ];
 
 const schemaVersionKey = "schema_version";

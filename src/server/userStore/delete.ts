@@ -96,4 +96,5 @@ export const deleteAllHistory = (sql: Sql): void =>
     sql.exec("delete from track_sources");
     sql.exec("delete from track_artists");
     sql.exec("delete from tracks");
+    sql.exec("delete from artist_sources");
   });

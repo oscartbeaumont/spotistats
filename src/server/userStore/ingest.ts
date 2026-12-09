@@ -2,6 +2,7 @@ import { normalise } from "~/lib/matching";
 
 import type { HistoryPlay, PlayPrecision, TrackRef } from "../services/model";
 import type { PlaySource } from "../services/model";
+import { isServiceId } from "../services/model";
 import { isDeleted } from "./query";
 import type { Sql } from "./sql";
 
@@ -127,6 +128,37 @@ const fillTrack = (sql: Sql, track: TrackRow, ref: TrackRef): TrackRow => {
   }
 
   return { id: track.id, durationMs, isrc };
+};
+
+/**
+ * Records the artist refs a provider reported, keyed by the provider's own id.
+ *
+ * The rows are account-wide rather than track-scoped on purpose: stats groups
+ * by artist name, and the same artist appears on many tracks. An upsert keeps
+ * re-ingesting idempotent, and `coalesce` lets a later, richer report (say a
+ * Spotify play after a file import) fill in a URL or image that was missing
+ * without a blank value ever overwriting a good one.
+ */
+const addArtistSources = (sql: Sql, track: TrackRef) => {
+  for (const artist of track.artistRefs ?? []) {
+    if (!isServiceId(artist.service) || artist.id.trim() === "") continue;
+
+    sql.exec(
+      `insert into artist_sources (name, service, external_id, url, image_url, musicbrainz_id)
+       values (?, ?, ?, ?, ?, ?)
+       on conflict(service, external_id) do update set
+         name = excluded.name,
+         url = coalesce(excluded.url, artist_sources.url),
+         image_url = coalesce(excluded.image_url, artist_sources.image_url),
+         musicbrainz_id = coalesce(excluded.musicbrainz_id, artist_sources.musicbrainz_id)`,
+      artist.name,
+      artist.service,
+      artist.id,
+      artist.url ?? null,
+      artist.imageUrl ?? null,
+      artist.musicbrainzId ?? null,
+    );
+  }
 };
 
 const addSourceRow = (sql: Sql, trackId: number, track: TrackRef) => {
@@ -373,6 +405,10 @@ export const ingestPlays = (sql: Sql, batch: IngestBatch): IngestResult => {
     let skipped = 0;
 
     for (const play of batch.plays) {
+      // Enrich even a play this store already has: a re-import can supply the
+      // artist refs a previous file did not carry.
+      addArtistSources(sql, play.track);
+
       const seen = sql.exec<IdRow>(
         "select id from plays where source = ? and source_play_id = ? limit 1",
         batch.source,

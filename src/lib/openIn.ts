@@ -10,6 +10,12 @@ import { externalHref } from "~/lib/url";
  * item's title and artists instead of a specific result.
  */
 
+/** A stored artist page on one provider. */
+export interface OpenInLink {
+  readonly service: ServiceId;
+  readonly url: string;
+}
+
 export interface OpenInItem {
   readonly kind: "track" | "artist";
   readonly name: string;
@@ -17,6 +23,8 @@ export interface OpenInItem {
   /** The provider the item's `externalUrl` belongs to, when known. */
   readonly service?: ServiceId | null;
   readonly externalUrl?: string | null;
+  /** Direct pages per provider; a match beats `externalUrl` and a search. */
+  readonly links?: readonly OpenInLink[] | null;
 }
 
 export interface OpenInTarget {
@@ -78,20 +86,31 @@ function orderedServices(
 /**
  * Every connected service this item can open in, in the app's order.
  *
- * A service gets the stored result URL only when that URL is a safe http(s)
- * link and belongs to the same service; everything else is a search, so a
- * Spotify result is never offered as an Apple Music link.
+ * A direct link for the service is preferred when stored, then the item's own
+ * result URL when it belongs to that service, then a search. Every candidate
+ * must be a safe http(s) link, so a Spotify result is never offered as an
+ * Apple Music link and a `javascript:` URL never leaves the page.
  */
 export function openInTargets(
   item: OpenInItem,
   services: readonly ServiceId[],
 ): readonly OpenInTarget[] {
   const query = openInQuery(item);
+  const direct = new Map<ServiceId, string>();
+
+  for (const link of item.links ?? []) {
+    const url = externalHref(link.url);
+
+    if (url !== undefined && !direct.has(link.service)) {
+      direct.set(link.service, url);
+    }
+  }
 
   return orderedServices(services).flatMap((service) => {
     const ownUrl =
       item.service === service ? externalHref(item.externalUrl) : undefined;
-    const url = ownUrl ?? serviceSearchUrl(service, query);
+    const url =
+      direct.get(service) ?? ownUrl ?? serviceSearchUrl(service, query);
 
     return url === undefined ? [] : [{ service, url }];
   });

@@ -65,12 +65,26 @@ const TopTrack = Schema.Struct({
   listens: Schema.Finite,
 });
 
+const ArtistLink = Schema.Struct({
+  service: ServiceId,
+  url: Schema.String,
+});
+
+export type ArtistLink = typeof ArtistLink.Type;
+
 const TopArtist = Schema.Struct({
   name: Schema.String,
   /** The artist's best track cover, when any track had one. */
   imageUrl: Schema.optional(Schema.NullOr(Schema.String)),
   listens: Schema.Finite,
   tracks: Schema.Finite,
+  /**
+   * Direct artist pages the store has seen, one per provider. The overview
+   * keeps only the services the account is connected to.
+   */
+  links: Schema.optional(Schema.Array(ArtistLink)),
+  /** A cross-provider id, when a source ever reported one. */
+  musicbrainzId: Schema.optional(Schema.NullOr(Schema.String)),
 });
 
 /**

@@ -75,6 +75,52 @@ describe("openInTargets", () => {
     ]);
   });
 
+  it("prefers a stored direct link for the connected provider", () => {
+    expect(
+      openInTargets(
+        {
+          kind: "artist",
+          name: "Aurora Vale",
+          links: [
+            {
+              service: "spotify",
+              url: "https://open.spotify.com/artist/abc",
+            },
+          ],
+        },
+        ["spotify", "apple-music"],
+      ),
+    ).toEqual([
+      {
+        service: "spotify",
+        url: "https://open.spotify.com/artist/abc",
+      },
+      {
+        service: "apple-music",
+        url: "https://music.apple.com/search?term=Aurora%20Vale",
+      },
+    ]);
+  });
+
+  it("ignores an unsafe direct link and falls back to searching", () => {
+    expect(
+      openInTargets(
+        {
+          kind: "artist",
+          name: "Aurora Vale",
+          links: [
+            { service: "spotify", url: "javascript:alert(1)" },
+          ],
+        },
+        ["spotify"],
+      ),
+    ).toEqual([
+      {
+        service: "spotify",
+        url: "https://open.spotify.com/search/Aurora%20Vale",
+      },
+    ]);
+  });
   it("falls back to a search for every other provider", () => {
     expect(openInTargets(track, ["spotify", "apple-music"])).toEqual([
       { service: "spotify", url: "https://open.spotify.com/track/abc" },

@@ -276,6 +276,9 @@ const playlistItemTrack = (item: PlaylistItemResource): TrackRef | null => {
   const channel = snippetText(
     item.snippet?.videoOwnerChannelTitle ?? item.snippet?.channelTitle,
   );
+  const channelId = snippetText(
+    item.snippet?.videoOwnerChannelId ?? item.snippet?.channelId,
+  );
 
   return {
     service: "youtube-music",
@@ -283,6 +286,23 @@ const playlistItemTrack = (item: PlaylistItemResource): TrackRef | null => {
     isrc: null,
     title,
     artists: channel === null ? [] : [channel],
+    // The channel is YouTube Music's artist id. The ref keeps the same display
+    // name as `artists` above (including any " - Topic" suffix) so the stats
+    // name join matches exactly; the id and URL are what make it direct.
+    artistRefs:
+      channelId === null
+        ? undefined
+        : [
+            {
+              service: "youtube-music",
+              id: channelId,
+              name: channel ?? channelId,
+              // A playlist item's thumbnails are the video's, not the
+              // channel's, so there is no honest artist image here.
+              imageUrl: null,
+              url: channelUrl(channelId),
+            },
+          ],
     album: null,
     // playlistItems does not return a duration; the matcher treats it as
     // unknown rather than spending a videos.list call per playlist read.
