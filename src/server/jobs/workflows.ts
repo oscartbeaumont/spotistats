@@ -30,20 +30,20 @@ export interface JobWorkflowSource {
   readonly TRANSFER: JobWorkflowNamespace;
   readonly BACKUP: JobWorkflowNamespace;
   readonly MERGE: JobWorkflowNamespace;
-  readonly MIGRATE_USER: JobWorkflowNamespace;
 }
 
 /**
  * Which workflow runs each job kind.
  *
  * A restore is a transfer whose source is an uploaded archive (ARCHITECTURE
- * §7.3), so it shares `TRANSFER`; a `migrate` job is admin-only and migrates
- * one legacy user.
+ * §7.3), so it shares `TRANSFER`. A `migrate` row can still exist from the
+ * cutover (the contract keeps decoding it), but no build starts one now, so it
+ * has no workflow.
  */
 const workflowFor = (
   source: JobWorkflowSource,
   kind: JobKind,
-): JobWorkflowNamespace => {
+): JobWorkflowNamespace | null => {
   switch (kind) {
     case "import":
       return source.HISTORY_IMPORT;
@@ -55,9 +55,15 @@ const workflowFor = (
     case "merge":
       return source.MERGE;
     case "migrate":
-      return source.MIGRATE_USER;
+      return null;
   }
 };
+
+/** The declared failure for a job kind this build no longer starts. */
+const noWorkflow = (kind: JobKind) =>
+  new JobWorkflowFailed({
+    message: `The ${kind} job kind is no longer supported.`,
+  });
 
 const alreadyStopped = (status: string): boolean =>
   status === "complete" ||
@@ -101,14 +107,21 @@ export const JobWorkflowsLive = (
 ): Layer.Layer<JobWorkflows> =>
   Layer.succeed(JobWorkflows, {
     start: (kind, instanceId, params) =>
-      Effect.tryPromise({
-        try: () =>
-          workflowFor(source, kind).create({ id: instanceId, params }),
-        catch: (cause) => failed(`Could not start the ${kind} workflow`, cause),
-      }).pipe(Effect.asVoid),
+      Effect.gen(function* () {
+        const namespace = workflowFor(source, kind);
+
+        if (namespace === null) return yield* noWorkflow(kind);
+
+        yield* Effect.tryPromise({
+          try: () => namespace.create({ id: instanceId, params }),
+          catch: (cause) => failed(`Could not start the ${kind} workflow`, cause),
+        });
+      }),
     terminate: (kind, instanceId) =>
       Effect.gen(function* () {
         const namespace = workflowFor(source, kind);
+
+        if (namespace === null) return;
 
         // `terminate()` rejects once the instance has finished, and a cancel
         // racing a successful finish is not an error. Asking first keeps the

@@ -154,8 +154,9 @@ const make = (options: JobsOptions = {}) =>
     /**
      * Null when the job does not exist or belongs to someone else.
      *
-     * A migration job belongs to the account it moved (T37), but it is the
-     * administrator's work: the account's own routes must not see or cancel it.
+     * A `migrate` row belongs to the account the cutover moved, but it was
+     * the administrator's work: the account's own routes must not see or
+     * cancel a historical row.
      */
     const owned = (accountId: string, id: string) =>
       store.byId(id).pipe(

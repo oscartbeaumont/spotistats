@@ -12,7 +12,7 @@ import {
   type WeeklyInsights,
 } from "~/api";
 
-import { AccountGroupLive, SessionGroupLive } from "../api";
+import { SessionGroupLive } from "../api";
 import { Accounts } from "../db/accounts";
 import { ImportGroupLive } from "../imports/api";
 import { JobGroupLive } from "../jobs/api";
@@ -33,9 +33,7 @@ import {
 import { ProfileService } from "../profiles";
 import { Identities } from "../db/identities";
 import { Session } from "../session";
-import { Spotify } from "../spotify";
 import { SyncQueue } from "../sync/scheduler";
-import { Tracking } from "../tracking";
 import { UserStores } from "../userStore/client";
 import type { UserStore } from "../userStore/UserStore";
 import { TransferGroupTestLive } from "./testTransferGroup";
@@ -123,7 +121,6 @@ const handlerFor = (
   rankings?: RankingsResolver,
 ) => {
   const apiLayer = HttpApiBuilder.layer(Api).pipe(
-    Layer.provide(AccountGroupLive),
     Layer.provide(ConfigGroupLive({})),
     Layer.provide(SessionGroupLive({})),
     Layer.provide(MergeGroupLive({ TOKEN_ENCRYPTION_KEY: "test-merge-secret" })),
@@ -141,8 +138,6 @@ const handlerFor = (
     Layer.provide(
       Layer.mergeAll(
         Layer.mock(ProfileService, {}),
-        Layer.mock(Spotify, {}),
-        Layer.mock(Tracking, {}),
         Layer.mock(Session, {}),
         Layer.mock(Identities, {}),
         Layer.mock(Jobs, {}),

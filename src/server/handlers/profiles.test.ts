@@ -8,7 +8,7 @@ import { Api, type ProfileView, UpstreamError } from "~/api";
 
 import type { ClaimUsernameResult, ProfileServiceShape } from "../profiles";
 
-import { AccountGroupLive, SessionGroupLive } from "../api";
+import { SessionGroupLive } from "../api";
 import { Accounts } from "../db/accounts";
 import { Identities, type Identity } from "../db/identities";
 import type { Job } from "../db/jobs";
@@ -20,9 +20,7 @@ import { Jobs } from "../jobs/jobs";
 import { ProfileService } from "../profiles";
 import { createRateLimiter, type RateLimiter } from "../rateLimit";
 import { Session } from "../session";
-import { Spotify } from "../spotify";
 import { SyncQueue } from "../sync/scheduler";
-import { Tracking } from "../tracking";
 import { UserStores } from "../userStore/client";
 import type { UserStore } from "../userStore/UserStore";
 import { ConfigGroupLive } from "./config";
@@ -101,7 +99,6 @@ const handlerFor = (
   limiter: RateLimiter = createRateLimiter({ limit: 20, windowMs: 60_000 }),
 ) => {
   const apiLayer = HttpApiBuilder.layer(Api).pipe(
-    Layer.provide(AccountGroupLive),
     Layer.provide(ConfigGroupLive(source)),
     Layer.provide(SessionGroupLive(source)),
     Layer.provide(MergeGroupLive({ TOKEN_ENCRYPTION_KEY: "test-merge-secret" })),
@@ -121,8 +118,6 @@ const handlerFor = (
     Layer.provide(
       Layer.mergeAll(
         Layer.succeed(ProfileService, service),
-        Layer.mock(Spotify, {}),
-        Layer.mock(Tracking, {}),
         Layer.mock(Session, {}),
         Layer.mock(Identities, {
           listByAccount: deletion.listByAccount,

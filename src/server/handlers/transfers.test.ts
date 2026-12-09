@@ -10,7 +10,7 @@ import { Api } from "~/api";
 import type { JobItem, JobItemInput } from "~/api/jobs";
 import { initialJobSnapshot } from "~/lib/jobs";
 
-import { AccountGroupLive, SessionGroupLive } from "../api";
+import { SessionGroupLive } from "../api";
 import { Accounts } from "../db/accounts";
 import { Identities } from "../db/identities";
 import { Sessions } from "../db/sessions";
@@ -23,10 +23,8 @@ import { ProfileGroupLive } from "./profiles";
 import { StatsGroupLive } from "./stats";
 import { ProfileService } from "../profiles";
 import { Session } from "../session";
-import { Spotify } from "../spotify";
 import { SqliteD1 } from "../sqliteD1";
 import { SyncQueue } from "../sync/scheduler";
-import { Tracking } from "../tracking";
 import { UserStores } from "../userStore/client";
 import type { UserStore } from "../userStore/UserStore";
 import { ImportGroupLive } from "../imports/api";
@@ -299,7 +297,6 @@ beforeEach(async () => {
   });
 
   const api = HttpApiBuilder.layer(Api).pipe(
-    Layer.provide(AccountGroupLive),
     Layer.provide(ConfigGroupLive({})),
     Layer.provide(SessionGroupLive({})),
     Layer.provide(
@@ -319,8 +316,6 @@ beforeEach(async () => {
     Layer.provide(
       Layer.mergeAll(
         Layer.mock(ProfileService, {}),
-        Layer.mock(Spotify, {}),
-        Layer.mock(Tracking, {}),
         Layer.succeed(SyncQueue, { enqueue: () => Effect.succeed(0) }),
         jobs,
         Layer.succeed(JobHubs, { forJob: () => hub }),

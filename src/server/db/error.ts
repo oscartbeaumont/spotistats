@@ -7,9 +7,8 @@ import { UpstreamError } from "~/api";
  *
  * Everything under `src/server/db` talks to D1, and D1 failures are upstream
  * failures as far as the API is concerned, so the repositories reuse the
- * declared `UpstreamError` that `insights.ts` and `tracking.ts` already
- * raise. Keeping one vocabulary means the HTTP layer maps every database
- * failure with one rule.
+ * declared `UpstreamError` the services already raise. Keeping one vocabulary
+ * means the HTTP layer maps every database failure with one rule.
  */
 export const databaseError =
   (message: string) => (cause: { readonly message: string }) =>

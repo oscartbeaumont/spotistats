@@ -20,17 +20,9 @@ const env = {
   // The browser no longer talks to Spotify; only the Worker holds the
   // credentials now.
   SPOTIFY_CLIENT_ID: bindings.text<string>("1107a25b98c041bb90c9063553e5f1a8"),
-  // The cutover switch: `off`, `on`, or `allow:<ip>[,<ip>]` to let an operator
-  // through while everyone else sees the holding page. Typed as a plain string
-  // so flipping it needs no code change, only a redeploy.
-  MAINTENANCE_MODE: bindings.text<string>("off"),
-  // The rebuild banner on the current UI. Empty hides it; changing the text
-  // shows it again to everyone who dismissed the old one.
-  ANNOUNCEMENT: bindings.text<string>(""),
   PUBLIC_ORIGIN: bindings.text<string>("https://spotistats.otbeaumont.me"),
 
   TOKEN_ENCRYPTION_KEY: bindings.secret(),
-  ADMIN_TOKEN: bindings.secret(),
   SPOTIFY_CLIENT_SECRET: bindings.secret(),
   APPLE_TEAM_ID: bindings.secret(),
   APPLE_KEY_ID: bindings.secret(),
@@ -80,16 +72,6 @@ const env = {
     exportName: "MergeAccountsWorkflow",
     name: workflowName("merge-accounts"),
   }),
-  LEGACY_MIGRATION: bindings.workflow({
-    worker: WORKER_NAME,
-    exportName: "LegacyMigrationWorkflow",
-    name: workflowName("legacy-migration"),
-  }),
-  MIGRATE_USER: bindings.workflow({
-    worker: WORKER_NAME,
-    exportName: "MigrateUserWorkflow",
-    name: workflowName("migrate-user"),
-  }),
   FILES: bindings.r2({ name: "spotistats-files" }),
   FLAGS: bindings.flagship({ id: FLAGSHIP_APP_ID }),
   SPOTISTATS_QUEUE: bindings.queue({
@@ -133,6 +115,11 @@ export default defineConfig(({ isPreview, mode }) => ({
         ],
     // Every class the Worker binds below, so `cf deploy` provisions it. Workflow
     // steps hold large library pages, and the default cap is too low for them.
+    //
+    // The cutover's coordinator and per-user workflows are gone rather than
+    // tombstoned: a Workflow export has no `state: "deleted"` form (only
+    // Durable Objects do), so removing the entry and the class is the whole
+    // retirement.
     exports: {
       UserStore: exports.durableObject({ storage: "sqlite" }),
       JobHub: exports.durableObject({ storage: "sqlite" }),
@@ -151,14 +138,6 @@ export default defineConfig(({ isPreview, mode }) => ({
       }),
       MergeAccountsWorkflow: exports.workflow({
         name: workflowName("merge-accounts"),
-        limits: { steps: 10_000 },
-      }),
-      LegacyMigrationWorkflow: exports.workflow({
-        name: workflowName("legacy-migration"),
-        limits: { steps: 10_000 },
-      }),
-      MigrateUserWorkflow: exports.workflow({
-        name: workflowName("migrate-user"),
         limits: { steps: 10_000 },
       }),
     },

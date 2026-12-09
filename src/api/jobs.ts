@@ -24,6 +24,11 @@ import { UpstreamError } from "./errors";
 /** A JSON value as stored in the repositories' `*_json` columns. */
 export type JobJson = Schema.Json;
 
+/**
+ * `migrate` is kept in the contract because D1 can still hold rows the
+ * cutover's admin workflow wrote. Nothing creates one now; the value stays so
+ * an old row still decodes instead of breaking the jobs list.
+ */
 export const JobKind = Schema.Literals([
   "import",
   "transfer",

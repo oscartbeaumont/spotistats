@@ -1,8 +1,6 @@
-import { env } from "cloudflare:workers";
-
 import { handleRequest } from "virtual:solid-ssr-handler";
 
-import { MaintenanceLive } from "./handler";
+import { WorkerServicesLive } from "./handler";
 import { createWorker } from "./worker";
 
 /**
@@ -19,9 +17,8 @@ import { createWorker } from "./worker";
  * them, so they are re-exported here even while their bodies are stubs.
  */
 export default createWorker({
-  services: MaintenanceLive,
+  services: WorkerServicesLive,
   handleRequest,
-  maintenanceMode: () => env.MAINTENANCE_MODE,
 });
 
 export { JobHub } from "./jobs/JobHub";
@@ -29,7 +26,5 @@ export { UpstreamLimiter } from "./limiter/UpstreamLimiter";
 export { UserStore } from "./userStore/UserStore";
 export { BackupWorkflow } from "./workflows/backup";
 export { HistoryImportWorkflow } from "./workflows/historyImport";
-export { LegacyMigrationWorkflow } from "./workflows/legacyMigration";
 export { MergeAccountsWorkflow } from "./workflows/MergeAccountsWorkflow";
-export { MigrateUserWorkflow } from "./workflows/migrateUser";
 export { TransferWorkflow } from "./workflows/transfer";

@@ -10,7 +10,7 @@ import { Api } from "~/api";
 import type { JobEvent } from "~/api/jobs";
 import { initialJobSnapshot } from "~/lib/jobs";
 
-import { AccountGroupLive, SessionGroupLive } from "../api";
+import { SessionGroupLive } from "../api";
 import { Accounts } from "../db/accounts";
 import { Identities } from "../db/identities";
 import { Sessions } from "../db/sessions";
@@ -22,10 +22,8 @@ import { ProfileGroupLive } from "../handlers/profiles";
 import { StatsGroupLive } from "../handlers/stats";
 import { ProfileService } from "../profiles";
 import { Session } from "../session";
-import { Spotify } from "../spotify";
 import { SqliteD1 } from "../sqliteD1";
 import { SyncQueue } from "../sync/scheduler";
-import { Tracking } from "../tracking";
 import type { IngestBatch } from "../userStore/ingest";
 import { UserStores } from "../userStore/client";
 import type { UserStore } from "../userStore/UserStore";
@@ -166,7 +164,6 @@ const build = async (featureFileImports: boolean, lastfmEnabled = true) => {
   });
 
   const api = HttpApiBuilder.layer(Api).pipe(
-    Layer.provide(AccountGroupLive),
     Layer.provide(ConfigGroupLive({})),
     Layer.provide(SessionGroupLive({})),
     Layer.provide(MergeGroupLive({ TOKEN_ENCRYPTION_KEY: "test-merge-secret" })),
@@ -195,8 +192,6 @@ const build = async (featureFileImports: boolean, lastfmEnabled = true) => {
     Layer.provide(
       Layer.mergeAll(
         Layer.mock(ProfileService, {}),
-        Layer.mock(Spotify, {}),
-        Layer.mock(Tracking, {}),
         // The Last.fm backfill route reads the account's connections, so the
         // repository is real here rather than a mock.
         Identities.layer.pipe(Layer.provide(database)),

@@ -98,7 +98,7 @@ describe("Jobs", () => {
     expect(limited.map((job) => job.kind)).toEqual(["backup"]);
   });
 
-  it("keeps admin-only migration jobs out of the account's list and counters", async () => {
+  it("keeps historical migration jobs out of the account's list and counters", async () => {
     const migration = await run((jobs) =>
       Effect.gen(function* () {
         const migration = yield* createJob(
@@ -139,32 +139,6 @@ describe("Jobs", () => {
     );
 
     expect(await run((jobs) => jobs.unseenCount("account-1"))).toBe(0);
-  });
-
-  it("creates an admin migration job even when the account is at its cap", async () => {
-    const migration = await run((jobs) =>
-      Effect.gen(function* () {
-        yield* createJob(jobs, newTransfer(), 0);
-        yield* createJob(jobs, newTransfer(), 0);
-
-        return yield* createJob(
-          jobs,
-          {
-            ...newTransfer(),
-            id: "migrate-at-cap",
-            kind: "migrate",
-          },
-          0,
-        );
-      }),
-    );
-
-    expect(migration.kind).toBe("migrate");
-    expect(migration.id).toBe("migrate-at-cap");
-
-    const active = await run((jobs) => jobs.activeCount("account-1"));
-
-    expect(active).toBe(2);
   });
 
   it("counts only the active jobs toward the two-job limit", async () => {

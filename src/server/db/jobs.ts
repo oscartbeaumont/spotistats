@@ -15,6 +15,11 @@ import { databaseError } from "./error";
  * `progress_json` and `result_json` are validated by Effect Schema per kind
  * before they are written here.
  */
+/**
+ * `migrate` is retained because the contract still decodes rows the cutover
+ * wrote; nothing creates one now, and the queries below hide them from the
+ * account.
+ */
 export type JobKind =
   | "import"
   | "transfer"
@@ -67,9 +72,9 @@ export interface NewJob {
   readonly kind: JobKind;
   readonly paramsJson: string;
   /**
-   * Supplied only by the legacy migration (T37), which derives the id from
-   * the run and the user so a retried step cannot create a second job row.
-   * Every other caller gets a ULID.
+   * Supplied by work whose request can be retried: the merge derives it from
+   * the signed offer, so a double submit creates one job. Every other caller
+   * gets a ULID.
    */
   readonly id?: string;
 }
@@ -147,16 +152,15 @@ const make = Effect.gen(function* () {
       SELECT
         ${input.id ?? ulid()}, ${input.accountId}, ${input.kind}, 'queued', ${input.paramsJson},
         NULL, NULL, NULL, NULL, 0, ${now}, ${now}, NULL
-      -- An admin migration (T37) is not the account's work and never counts
-      -- against its cap, nor is it refused by one.
-      WHERE ${input.kind} = 'migrate'
-         OR (
-           SELECT COUNT(*)
-           FROM jobs
-           WHERE account_id = ${input.accountId}
-             AND kind <> 'migrate'
-             AND status IN ('queued', 'running', 'needs_review', 'writing', 'waiting_quota')
-         ) < ${MAX_ACTIVE_JOBS}
+      -- Historical migrate rows are not the account's work, so they never
+      -- hold a slot against its cap.
+      WHERE (
+        SELECT COUNT(*)
+        FROM jobs
+        WHERE account_id = ${input.accountId}
+          AND kind <> 'migrate'
+          AND status IN ('queued', 'running', 'needs_review', 'writing', 'waiting_quota')
+      ) < ${MAX_ACTIVE_JOBS}
       ON CONFLICT (id) DO NOTHING
       RETURNING ${sql.literal(jobColumns)}
     `.pipe(
@@ -189,7 +193,8 @@ const make = Effect.gen(function* () {
       SELECT ${sql.literal(jobColumns)}
       FROM jobs
       WHERE account_id = ${accountId}
-        -- Migration jobs are admin-only (T37); the Library must never show one.
+        -- A historical migration row is not the account's work; the Library
+        -- must never show one.
         AND kind <> 'migrate'
       ORDER BY created_at DESC, id DESC
       LIMIT ${limit}
@@ -207,7 +212,8 @@ const make = Effect.gen(function* () {
       SELECT COUNT(*) AS count
       FROM jobs
       WHERE account_id = ${accountId}
-        -- A migrate job is the administrator's, not the account's (T37).
+        -- A historical migration row is the administrator's, not the
+        -- account's, so it never holds one of the two active slots.
         AND kind <> 'migrate'
         AND status IN ('queued', 'running', 'needs_review', 'writing', 'waiting_quota')
     `.pipe(
@@ -221,8 +227,8 @@ const make = Effect.gen(function* () {
       SELECT COUNT(*) AS count
       FROM jobs
       WHERE account_id = ${accountId}
-        -- The migration's own jobs finish many per account; they are not the
-        -- account's work and must not raise the Library badge (T37).
+        -- Historical migration jobs finished many per account; they are not
+        -- the account's work and must not raise the Library badge.
         AND kind <> 'migrate'
         AND result_seen = 0
         AND status IN ('succeeded', 'failed', 'cancelled')

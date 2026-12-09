@@ -3,7 +3,6 @@ import { Effect, Layer } from "effect";
 
 import { UpstreamError } from "~/api";
 
-import { createAdminHandler } from "./admin";
 import { createAuthHandler } from "./auth/routes";
 import { createBackupRoutes } from "./backups/routes";
 import { createAppleHandler } from "./handlers/apple";
@@ -208,11 +207,6 @@ export default createMiddleware(
     handleHistoryExport: historyExports.handle,
     handleNowPlaying,
     authHandler,
-    adminHandler: createAdminHandler({
-      db: env.DB,
-      adminToken: env.ADMIN_TOKEN,
-      legacyMigration: workerEnv.LEGACY_MIGRATION,
-    }),
     appleHandler: createAppleHandler({
       db: env.DB,
       flags: env,
@@ -249,9 +243,5 @@ export default createMiddleware(
     publicOrigin: env.PUBLIC_ORIGIN,
     isDevelopment,
     resolvePublicProfile,
-  },
-  {
-    maintenanceMode: () => env.MAINTENANCE_MODE,
-    announcement: () => env.ANNOUNCEMENT,
   },
 );

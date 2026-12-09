@@ -12,9 +12,8 @@ import { SqliteD1 } from "../sqliteD1";
  * An in-memory D1 database with the global schema applied.
  *
  * The repositories are only tested through the driver the Worker uses, so the
- * SQL is exactly what D1 would receive (the same reason `insights.test.ts`
- * runs on `node:sqlite`). Migrations are applied in order so the suite also
- * proves each migration stacks on the ones before it.
+ * SQL is exactly what D1 would receive. Migrations are applied in order so the
+ * suite also proves each migration stacks on the ones before it.
  */
 export interface TestDatabase {
   readonly database: DatabaseSync;
@@ -31,6 +30,7 @@ const migrations = [
   "0003_accounts.sql",
   "0004_usernames_active_unique.sql",
   "0005_legacy_migrations.sql",
+  "0006_drop_legacy.sql",
 ] as const;
 
 export const createTestDatabase = (): TestDatabase => {

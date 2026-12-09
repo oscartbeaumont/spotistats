@@ -21,7 +21,6 @@ import {
   readMeta,
   recent,
   setTimezone,
-  writeMeta,
   type Counts,
   type ExportOptions,
   type ExportPage,
@@ -67,8 +66,8 @@ export class UserStore extends DurableObject<Env> {
    * Records which account this store belongs to.
    *
    * The Durable Object's id is derived from the account id, but the id itself
-   * is opaque, so the operator-facing metadata (and the legacy migration)
-   * needs the readable value written once. Safe to repeat.
+   * is opaque, so the operator-facing metadata needs the readable value
+   * written once. Safe to repeat.
    */
   init(accountId: string): void {
     if (isDeleted(this.sql)) return;
@@ -134,25 +133,6 @@ export class UserStore extends DurableObject<Env> {
     if (isDeleted(this.sql)) return;
 
     setTimezone(this.sql, timezone);
-  }
-
-  /**
-   * Records that the legacy D1 history has been copied here (T37).
-   *
-   * The cutover's contract check (T41) reads this through the admin report:
-   * an account whose store does not carry the timestamp was never migrated,
-   * which is the one state the drop-legacy migration must not accept.
-   */
-  markLegacyMigrated(at: number): void {
-    if (isDeleted(this.sql)) return;
-
-    writeMeta(this.sql, "legacy_migrated_at", String(at));
-  }
-
-  legacyMigratedAt(): number | null {
-    const value = readMeta(this.sql, "legacy_migrated_at");
-
-    return value === null ? null : Number(value);
   }
 
   /*

@@ -12,7 +12,7 @@ Browser ── HTTPS ──> Worker (SSR + /api + /@user + OG)
   D1 (global)    UserStore DO      JobHub DO         Workflows        R2 FILES
   accounts,      one per account:  one per job:      import, transfer, uploads/ (7d)
   identities,    plays, tracks,    live progress     backup, merge,   backups/ (24h)
-  sessions,      stats queries     over WebSocket    legacy migration
+  sessions,      stats queries     over WebSocket
   usernames,
   profiles, jobs,       UpstreamLimiter DO (one per service): rate limits + daily quotas
   match cache           Flagship FLAGS: service and feature flags
@@ -35,8 +35,6 @@ Browser ── HTTPS ──> Worker (SSR + /api + /@user + OG)
 | `TRANSFER` | Workflow `TransferWorkflow` | Match → review → write |
 | `BACKUP` | Workflow `BackupWorkflow` | Library → archive in R2 |
 | `MERGE` | Workflow `MergeAccountsWorkflow` | Account merge |
-| `LEGACY_MIGRATION` | Workflow `LegacyMigrationWorkflow` | One-off cutover migration coordinator |
-| `MIGRATE_USER` | Workflow `MigrateUserWorkflow` | One legacy user per instance, started by the coordinator |
 | `FILES` | R2 bucket `spotistats-files` | `uploads/` (lifecycle 7 days), `backups/` (lifecycle 1 day) |
 | `FLAGS` | Flagship, app `spotistats` | Section 9 |
 | `SPOTISTATS_QUEUE` | Queue (existing `spotistats`) | Sync fan-out, renamed from `SPOTIFY_SYNC_QUEUE` |
@@ -45,13 +43,13 @@ Browser ── HTTPS ──> Worker (SSR + /api + /@user + OG)
 
 Workflow exports set `limits: { steps: 10000 }`; the default step cap is too low for large libraries.
 
-Secrets (set by Oscar in P0.4 and the service issues): `TOKEN_ENCRYPTION_KEY` (32 random bytes, base64), `ADMIN_TOKEN`, `SPOTIFY_CLIENT_SECRET`, `APPLE_*`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `LASTFM_API_KEY`, `LASTFM_SHARED_SECRET`, `SOUNDCLOUD_CLIENT_ID`, `SOUNDCLOUD_CLIENT_SECRET`. Plain text vars: `SPOTIFY_CLIENT_ID` (replaces `VITE_SPOTIFY_CLIENT_ID`; the browser no longer talks to Spotify), `MAINTENANCE_MODE` (`"on"`/`"off"`), `PUBLIC_ORIGIN` (`https://spotistats.otbeaumont.me`).
+Secrets (set by Oscar in P0.4 and the service issues): `TOKEN_ENCRYPTION_KEY` (32 random bytes, base64), `SPOTIFY_CLIENT_SECRET`, `APPLE_*`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `LASTFM_API_KEY`, `LASTFM_SHARED_SECRET`, `SOUNDCLOUD_CLIENT_ID`, `SOUNDCLOUD_CLIENT_SECRET`. Plain text vars: `SPOTIFY_CLIENT_ID` (the browser no longer talks to Spotify), `PUBLIC_ORIGIN` (`https://spotistats.otbeaumont.me`).
 
 Preview deploys keep no triggers (as today). OAuth only works on the production origin and on `localhost` redirect URIs registered per service; previews show the signed-out pages and fixture-driven QA.
 
 ## 3. Global data (D1)
 
-New migration `migrations/0003_accounts.sql`. Legacy `spotify_*` tables stay untouched until T41.
+New migration `migrations/0003_accounts.sql`. The cutover's drop migration, `0006_drop_legacy.sql`, removes the pre-rebuild `spotify_*` tables once every account has been moved; nothing in this schema depends on them.
 
 ```sql
 create table accounts (
@@ -140,7 +138,7 @@ create table profiles (
 create table jobs (
   id text primary key,                 -- ULID
   account_id text not null references accounts(id) on delete cascade,
-  kind text not null,                  -- 'import' | 'transfer' | 'backup' | 'restore' | 'merge' | 'migrate' (admin only)
+  kind text not null,                  -- 'import' | 'transfer' | 'backup' | 'restore' | 'merge'
   status text not null,                -- 'queued' | 'running' | 'needs_review' | 'writing' | 'waiting_quota' | 'succeeded' | 'failed' | 'cancelled'
   params_json text not null,           -- validated by Effect Schema per kind
   progress_json text,                  -- last snapshot, mirrors JobHub
@@ -176,7 +174,7 @@ The SQL logic lives in pure modules that take a minimal `Sql` interface (`exec(q
 ### Schema (UserStore migration v1)
 
 ```sql
-create table meta (key text primary key, value text not null); -- schema_version, account_id, timezone, legacy_migrated_at
+create table meta (key text primary key, value text not null); -- schema_version, account_id, timezone
 
 create table tracks (
   id integer primary key,
@@ -469,7 +467,6 @@ The client gets flags through `GET /api/config` (and SSR) as `{ services: { [id]
 - WebSocket upgrades check the session and that the job belongs to the account.
 - Uploads are capped at 100 MB, stored per account and never served back except through authenticated routes.
 - Rate limiting by IP for `/api/auth/*/start` and `/api/usernames/*/available`: Workers rate-limit binding, 20/min.
-- The admin endpoints (`/api/admin/*`) need `Authorization: Bearer <ADMIN_TOKEN>` and exist only for the migration.
 
 ## 11. Public profiles and images
 
@@ -517,11 +514,10 @@ GET    /api/profile                       PUT /api/profile
 POST   /api/profile/username              GET /api/usernames/:name/available
 GET    /api/me/card.png
 POST   /api/account/merge                 DELETE /api/account
-POST   /api/admin/migrations/legacy       GET /api/admin/migrations/legacy/:id
 Public: GET /@:username   GET /@:username/og.png   GET /og.png
 ```
 
-Removed: every `discovery*` endpoint and the `/api/account/stats/*` paths (replaced by `/api/stats/*`).
+Removed: every `discovery*` endpoint and the `/api/account/stats/*` paths (replaced by `/api/stats/*`), plus the one-off cutover's `/api/admin/*` routes.
 
 ## 13. Frontend structure
 

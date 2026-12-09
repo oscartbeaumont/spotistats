@@ -1,4 +1,4 @@
-import type { InsightsRange, ListeningInsights, StatsRange } from "~/api";
+import type { ListeningInsights, StatsRange } from "~/api";
 
 import {
   busiestIndex,
@@ -26,11 +26,17 @@ export const storyPaper = "var(--color-paper)";
 export const storyWhite = "var(--color-surface)";
 
 /**
- * The story speaks in the overview's range names, plus a year. The legacy
- * insights API has no one-year range, and the story needs a label for it, so
+ * The story speaks in the overview's older range names, plus a year: the
+ * stats API has no one-year preset, and the story needs a label for it, so
  * this is a superset rather than a second enum.
  */
-export type StoryRange = InsightsRange | "year";
+export type StoryRange =
+  | "all"
+  | "week"
+  | "month"
+  | "sixMonths"
+  | "custom"
+  | "year";
 
 /** The overview's range, as the story labels it. */
 export function storyRangeFromStats(range: StatsRange): StoryRange {

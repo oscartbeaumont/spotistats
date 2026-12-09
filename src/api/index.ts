@@ -31,40 +31,6 @@ export {
  * types on the client are derived from the same schemas the server encodes.
  */
 
-const RecentListen = Schema.Struct({
-  playedAt: Schema.String,
-  playedAtMs: Schema.Finite,
-  name: Schema.String,
-  albumName: Schema.NullOr(Schema.String),
-  artistNames: Schema.NullOr(Schema.String),
-  imageUrl: Schema.NullOr(Schema.String),
-  externalUrl: Schema.NullOr(Schema.String),
-});
-
-export const TrackingStatus = Schema.Struct({
-  enabled: Schema.Boolean,
-  consentedAt: Schema.NullOr(Schema.Finite),
-  /** When the stored Spotify authorization lapses; refresh tokens last six months. */
-  authorizationExpiresAt: Schema.NullOr(Schema.Finite),
-  lastReadAt: Schema.NullOr(Schema.Finite),
-  disabledAt: Schema.NullOr(Schema.Finite),
-  lastPlayedAtMs: Schema.NullOr(Schema.Finite),
-  lastSuccessAt: Schema.NullOr(Schema.Finite),
-  lastError: Schema.NullOr(Schema.String),
-  listenCount: Schema.Finite,
-  recent: Schema.Array(RecentListen),
-});
-
-export type TrackingStatus = typeof TrackingStatus.Type;
-
-/** Cheap, non-mutating access check used by the overview's weekly mode. */
-export const WeeklyAccess = Schema.Struct({
-  enabled: Schema.Boolean,
-  firstPlayedAtMs: Schema.NullOr(Schema.Finite),
-});
-
-export type WeeklyAccess = typeof WeeklyAccess.Type;
-
 export const WeeklySummary = Schema.Struct({
   weekStart: Schema.String,
   listens: Schema.Finite,
@@ -81,12 +47,6 @@ export const WeeklyHistory = Schema.Struct({
 });
 
 export type WeeklyHistory = typeof WeeklyHistory.Type;
-
-export interface WeeklyHistoryQuery {
-  readonly tzOffset: number;
-  readonly page: number;
-  readonly limit: number;
-}
 
 export const RefreshResult = Schema.Struct({
   queued: Schema.Boolean,
@@ -108,23 +68,6 @@ const TopArtist = Schema.Struct({
   listens: Schema.Finite,
   tracks: Schema.Finite,
 });
-
-export const InsightsRange = Schema.Literals([
-  "all",
-  "week",
-  "month",
-  "sixMonths",
-  "custom",
-]);
-
-export type InsightsRange = typeof InsightsRange.Type;
-
-export interface InsightsQuery {
-  readonly tzOffset: number;
-  readonly range: InsightsRange;
-  readonly fromMs: number | null;
-  readonly toMs: number | null;
-}
 
 /**
  * The equal-length period before the requested one, for the overview's deltas
@@ -199,7 +142,7 @@ export const ListeningInsights = Schema.Struct({
   busiestDay: Schema.NullOr(
     Schema.Struct({ date: Schema.String, listens: Schema.Finite }),
   ),
-  /** Absent for all-time reads and for the legacy Spotify-only endpoint. */
+  /** Absent for all-time reads, which have no equal-length period before them. */
   previous: Schema.optional(PreviousInsights),
 });
 
@@ -214,32 +157,6 @@ export const WeeklyInsights = Schema.Struct({
 
 export type WeeklyInsights = typeof WeeklyInsights.Type;
 
-const ExportedListen = Schema.Struct({
-  id: Schema.String,
-  playedAt: Schema.String,
-  playedAtMs: Schema.Finite,
-  trackId: Schema.String,
-  trackName: Schema.String,
-  artistNames: Schema.NullOr(Schema.String),
-  albumName: Schema.NullOr(Schema.String),
-  durationMs: Schema.NullOr(Schema.Finite),
-  contextType: Schema.NullOr(Schema.String),
-  contextUri: Schema.NullOr(Schema.String),
-  externalUrl: Schema.NullOr(Schema.String),
-});
-
-/** Everything Spotistats stores about a user's listening history. */
-export const ListeningExport = Schema.Struct({
-  exportedAt: Schema.Finite,
-  spotifyUserId: Schema.String,
-  listenCount: Schema.Finite,
-  listens: Schema.Array(ExportedListen),
-});
-
-export type ListeningExport = typeof ListeningExport.Type;
-
-export type ExportedListen = typeof ExportedListen.Type;
-
 /** A CSV response is sent as text so a large export never becomes a JSON tree. */
 const Csv = HttpApiSchema.asText({ contentType: "text/csv; charset=utf-8" })(
   Schema.String,
@@ -247,92 +164,11 @@ const Csv = HttpApiSchema.asText({ contentType: "text/csv; charset=utf-8" })(
 
 export { UpstreamError } from "./errors";
 
-const trackingErrors = [
-  HttpApiError.Unauthorized,
-  HttpApiSchema.status(502)(UpstreamError),
-] as const;
-
-const weeklyErrors = [
-  ...trackingErrors,
-  HttpApiError.Forbidden,
-  HttpApiError.BadRequest,
-] as const;
-
 const WeekStart = Schema.String.check(
   Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/),
 );
 
-const bearer = { authorization: Schema.optional(Schema.String) } as const;
-
 const del = HttpApiEndpoint.make("DELETE");
-
-export const AccountGroup = HttpApiGroup.make("account").add(
-  HttpApiEndpoint.get("status", "/api/account/stats", {
-    headers: bearer,
-    success: TrackingStatus,
-    error: trackingErrors,
-  }),
-  HttpApiEndpoint.get("weeklyAccess", "/api/account/stats/weeks/access", {
-    headers: bearer,
-    success: WeeklyAccess,
-    error: trackingErrors,
-  }),
-  HttpApiEndpoint.get("weeklyHistory", "/api/account/stats/weeks", {
-    headers: bearer,
-    query: {
-      tzOffset: Schema.optional(Schema.FiniteFromString),
-      page: Schema.optional(Schema.FiniteFromString),
-      limit: Schema.optional(Schema.FiniteFromString),
-    },
-    success: WeeklyHistory,
-    error: weeklyErrors,
-  }),
-  HttpApiEndpoint.get("weeklyInsights", "/api/account/stats/weeks/:weekStart", {
-    headers: bearer,
-    params: { weekStart: WeekStart },
-    query: {
-      tzOffset: Schema.optional(Schema.FiniteFromString),
-    },
-    success: WeeklyInsights,
-    error: weeklyErrors,
-  }),
-  HttpApiEndpoint.get("insights", "/api/account/stats/insights", {
-    headers: bearer,
-    query: {
-      tzOffset: Schema.optional(Schema.FiniteFromString),
-      range: Schema.optional(InsightsRange),
-      fromMs: Schema.optional(Schema.FiniteFromString),
-      toMs: Schema.optional(Schema.FiniteFromString),
-    },
-    success: ListeningInsights,
-    error: trackingErrors,
-  }),
-  HttpApiEndpoint.get("exportJson", "/api/account/stats/export/json", {
-    headers: bearer,
-    success: ListeningExport,
-    error: trackingErrors,
-  }),
-  HttpApiEndpoint.get("exportCsv", "/api/account/stats/export/csv", {
-    headers: bearer,
-    success: Csv,
-    error: trackingErrors,
-  }),
-  HttpApiEndpoint.post("refresh", "/api/account/stats/refresh", {
-    headers: bearer,
-    success: RefreshResult,
-    error: trackingErrors,
-  }),
-  del("disable", "/api/account/stats", {
-    headers: bearer,
-    success: TrackingStatus,
-    error: trackingErrors,
-  }),
-  del("deleteData", "/api/account/stats/all", {
-    headers: bearer,
-    success: TrackingStatus,
-    error: trackingErrors,
-  }),
-);
 
 /** Feature flags that are not scoped to one music service (ARCHITECTURE §9). */
 export const FeatureKey = Schema.Literals([
@@ -1026,7 +862,6 @@ export const ConnectionsGroup = HttpApiGroup.make("connections").add(
 );
 
 export const Api = HttpApi.make("spotistats")
-  .add(AccountGroup)
   .add(MergeGroup)
   .add(ConfigGroup)
   .add(ProfileGroup)

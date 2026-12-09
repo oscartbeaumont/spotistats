@@ -5,7 +5,6 @@
  * the worker runtime, which reads the Cloudflare bindings.
  */
 
-import { announcementPath } from "../lib/announcement";
 import {
   isSignInPath,
   redirectFor,
@@ -14,13 +13,6 @@ import {
 } from "../lib/routes";
 import { isNotFoundPath } from "../lib/seo";
 import { parseAuthPath } from "./auth/routes";
-import {
-  isAssetRequest,
-  maintenanceAllows,
-  maintenanceApiResponse,
-  maintenancePageResponse,
-  parseMaintenanceMode,
-} from "./maintenance";
 
 /**
  * The page render's session, opaque to the middleware: it only needs to know
@@ -72,12 +64,6 @@ export interface MiddlewareRoutes {
   handleNowPlaying?(request: Request): Promise<Response | null>;
   /** `/api/auth/*`: the generic OAuth start and callback routes (T11). */
   authHandler(request: Request): Promise<Response>;
-  /**
-   * `/api/admin/*`: the cutover's `ADMIN_TOKEN` routes (T37). They run before
-   * the maintenance switch on purpose: MIGRATION.md runs the migration while
-   * the site is held, and the handler authenticates every request itself.
-   */
-  adminHandler(request: Request): Promise<Response>;
   /**
    * The Apple Music bridge (T15): `/api/apple/developer-token` and
    * `/api/connections/apple-music/music-token`. Raw handlers like the OAuth
@@ -211,17 +197,6 @@ function withSecurityHeaders(response: Response): Response {
   setHeader(response, "X-Frame-Options", "DENY");
 
   return response;
-}
-
-/** Per-request inputs the middleware reads from the Worker environment. */
-export interface MiddlewareOptions {
-  /**
-   * The raw `MAINTENANCE_MODE` var, read per request so a flipped switch needs
-   * no restart and a test can change it between calls.
-   */
-  maintenanceMode?: () => string | undefined;
-  /** The raw `ANNOUNCEMENT` var, empty when there is nothing to say. */
-  announcement?: () => string | undefined;
 }
 
 /**
@@ -362,27 +337,7 @@ function publicProfileFailedResponse(): Response {
 }
 
 /**
- * The announcement the banner reads after hydration.
- *
- * It lives here rather than in the app's API because this build predates the
- * rebuilt contract's `GET /api/config`; the redesign replaces both.
- */
-function announcementResponse(value: string | undefined): Response {
-  return new Response(
-    JSON.stringify({ announcement: (value ?? "").trim() }),
-    {
-      headers: {
-        "Cache-Control": "public, max-age=300",
-        "Content-Type": "application/json; charset=utf-8",
-      },
-    },
-  );
-}
-
-/**
  * Routes handled here, in order:
- * - the maintenance switch, when it is on
- * - `/announcement.json` — the rebuild banner's text.
  * - A cross-site mutating `/api/*` request — a plain 403 before anything runs.
  * - `/account/stats/login` — a 301 to `/signin`, for the old flow's bookmarks.
  * - `/api/auth/*` and `/account/stats/callback` — the generic OAuth start and
@@ -399,10 +354,7 @@ function announcementResponse(value: string | undefined): Response {
  * never served as an indexable soft 404. Keep this list in step with the
  * routes the app expects the server to own.
  */
-export function createMiddleware(
-  routes: MiddlewareRoutes,
-  options: MiddlewareOptions = {},
-) {
+export function createMiddleware(routes: MiddlewareRoutes) {
   return async function middleware(
     event: MiddlewareEvent,
     next: () => Promise<Response>,
@@ -412,47 +364,11 @@ export function createMiddleware(
     // absolute one. The base keeps both shapes working.
     const pathname = new URL(request.url, "http://localhost").pathname;
 
-    // The migration's admin routes come before the maintenance switch: the
-    // cutover runs while the site is held, and their bearer token is the only
-    // credential they accept (MIGRATION.md steps 10 to 12).
-    if (pathname === "/api/admin" || pathname.startsWith("/api/admin/")) {
-      const response = await routes.adminHandler(request);
-
-      setHeader(response, "Cache-Control", "no-store");
-
-      return withSecurityHeaders(response);
-    }
-
-    // The switch comes first so a cutover holds every route, including the
-    // OAuth handshake, the PostHog proxy and the API. Static assets pass
-    // through: they are served before the Worker and the holding page needs
-    // none of them.
-    const maintenance = parseMaintenanceMode(options.maintenanceMode?.());
-
-    if (
-      maintenance.active &&
-      !isAssetRequest(pathname) &&
-      !maintenanceAllows(maintenance, request.headers.get("CF-Connecting-IP"))
-    ) {
-      const held = pathname.startsWith("/api/")
-        ? maintenanceApiResponse()
-        : maintenancePageResponse();
-
-      return withSecurityHeaders(held);
-    }
-
     // The sitemap is generated rather than a static file so a published
-    // profile is discoverable without a deploy. It sits after the maintenance
-    // switch, which already lets `/sitemap.xml` through during a cutover.
+    // profile is discoverable without a deploy.
     const sitemap = routes.handleSitemap ? await routes.handleSitemap(request) : null;
 
     if (sitemap !== null) return withSecurityHeaders(sitemap);
-
-    if (pathname === announcementPath) {
-      const response = announcementResponse(options.announcement?.());
-
-      return withSecurityHeaders(response);
-    }
 
     // Development-only sign-in for the QA scenarios. It comes before the CSRF
     // check because a CDP request context sends no Origin, and it is absent

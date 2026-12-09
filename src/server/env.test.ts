@@ -40,13 +40,10 @@ describe("worker bindings", () => {
         "TRANSFER",
         "BACKUP",
         "MERGE",
-        "LEGACY_MIGRATION",
-        "MIGRATE_USER",
         "FILES",
         "FLAGS",
         "SPOTISTATS_QUEUE",
         "SPOTIFY_CLIENT_ID",
-        "MAINTENANCE_MODE",
         "PUBLIC_ORIGIN",
       ]),
     );
@@ -62,7 +59,6 @@ describe("worker bindings", () => {
     expect(secretNames(production)).toEqual(
       expect.arrayContaining([
         "TOKEN_ENCRYPTION_KEY",
-        "ADMIN_TOKEN",
         "SPOTIFY_CLIENT_SECRET",
         "GOOGLE_CLIENT_ID",
         "GOOGLE_CLIENT_SECRET",

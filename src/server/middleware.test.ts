@@ -9,14 +9,6 @@ const appleHandler = vi.fn(async () => new Response("{}", { status: 200 }));
 
 const apiHandler = vi.fn(async () => new Response("{}", { status: 200 }));
 
-const adminHandler = vi.fn(
-  async () =>
-    new Response("{}", {
-      status: 200,
-      headers: { "content-type": "application/json" },
-    }),
-);
-
 const handleJobLive = vi.fn(async (): Promise<Response | null> => null);
 
 const handleImage = vi.fn(async (): Promise<Response | null> => null);
@@ -42,7 +34,6 @@ const makeMiddleware = (
   createMiddleware({
     handleJobLive,
     authHandler,
-    adminHandler,
     appleHandler,
     handleImage,
     apiHandler,
@@ -70,42 +61,6 @@ const profileMiddleware = (page: PublicProfilePage) =>
 const middleware = makeMiddleware();
 
 beforeEach(() => vi.clearAllMocks());
-
-/** A middleware with the one var it reads from the Worker environment. */
-const withMaintenance = (mode: string) =>
-  createMiddleware(
-    {
-      handleJobLive,
-      authHandler,
-      adminHandler,
-      appleHandler,
-      handleImage,
-      apiHandler,
-      isPostHogPath: () => false,
-      proxyPostHog,
-      publicOrigin: productionOrigin,
-      isDevelopment: false,
-    },
-    { maintenanceMode: () => mode },
-  );
-
-/** A middleware that publishes `announcement` as the banner text. */
-const withAnnouncement = (announcement: string | undefined) =>
-  createMiddleware(
-    {
-      handleJobLive,
-      authHandler,
-      adminHandler,
-      appleHandler,
-      handleImage,
-      apiHandler,
-      isPostHogPath: () => false,
-      proxyPostHog,
-      publicOrigin: productionOrigin,
-      isDevelopment: false,
-    },
-    { announcement: () => announcement },
-  );
 
 const renderedBody = '<!doctype html><main><h1>NOT FOUND</h1></main>';
 
@@ -576,164 +531,6 @@ describe("retired stats OAuth routes", () => {
   });
 });
 
-describe("maintenance mode", () => {
-  const held = withMaintenance("on");
-
-  it("holds every page behind a static 503 that needs no app JavaScript", async () => {
-    const { response, next } = await call("/account", { handler: held });
-
-    expect(response.status).toBe(503);
-    expect(response.headers.get("Retry-After")).toBe("3600");
-    expect(response.headers.get("Cache-Control")).toBe("no-store");
-    expect(response.headers.get("content-type")).toBe("text/html; charset=utf-8");
-    expect(await response.text()).not.toContain("<script");
-    expect(next).not.toHaveBeenCalled();
-    expectSecurityHeaders(response.headers);
-  });
-
-  it("holds the OAuth routes too, so no handshake starts mid-cutover", async () => {
-    for (const path of [
-      "/account/stats/login",
-      "/account/stats/callback",
-      "/api/auth/spotify/start",
-    ]) {
-      const { response } = await call(path, { handler: held });
-      expect(response.status, path).toBe(503);
-    }
-
-    expect(authHandler).not.toHaveBeenCalled();
-  });
-
-  it("answers every API route with the same 503 JSON", async () => {
-    const { response, next } = await call("/api/account/profile", {
-      handler: held,
-    });
-
-    expect(response.status).toBe(503);
-    expect(response.headers.get("Retry-After")).toBe("3600");
-    expect(response.headers.get("content-type")).toBe(
-      "application/json; charset=utf-8",
-    );
-    expect(await response.json()).toMatchObject({ error: "maintenance" });
-    expect(next).not.toHaveBeenCalled();
-    expect(apiHandler).not.toHaveBeenCalled();
-  });
-
-  it("lets the allow-listed address through and holds every other one", async () => {
-    const allowListed = withMaintenance("allow:203.0.113.7");
-
-    const allowed = await call("/privacy", {
-      handler: allowListed,
-      headers: { "CF-Connecting-IP": "203.0.113.7" },
-    });
-    expect(allowed.response.status).toBe(200);
-    expect(allowed.next).toHaveBeenCalledOnce();
-
-    const blocked = await call("/privacy", {
-      handler: allowListed,
-      headers: { "CF-Connecting-IP": "203.0.113.8" },
-    });
-    expect(blocked.response.status).toBe(503);
-    expect(blocked.next).not.toHaveBeenCalled();
-
-    // A request with no platform header (a direct-to-Worker call) has no
-    // address to match, so it is held with everyone else.
-    const anonymous = await call("/privacy", { handler: allowListed });
-    expect(anonymous.response.status).toBe(503);
-  });
-
-  it("lets the allow-listed address reach the API as well", async () => {
-    const { response, next } = await call("/api/account/profile", {
-      handler: withMaintenance("allow:203.0.113.7"),
-      headers: { "CF-Connecting-IP": "203.0.113.7" },
-    });
-
-    expect(response.status).toBe(200);
-    expect(apiHandler).toHaveBeenCalledOnce();
-    expect(next).not.toHaveBeenCalled();
-  });
-
-  it("keeps the migration's admin routes reachable while the site is held", async () => {
-    const started = await call("/api/admin/migrations/legacy", {
-      method: "POST",
-      handler: held,
-      headers: { Authorization: "Bearer test-token" },
-    });
-
-    expect(started.response.status).toBe(200);
-    expect(adminHandler).toHaveBeenCalledOnce();
-    expect(apiHandler).not.toHaveBeenCalled();
-
-    const polled = await call("/api/admin/migrations/legacy/abc", {
-      handler: held,
-      headers: { Authorization: "Bearer test-token" },
-    });
-
-    expect(polled.response.status).toBe(200);
-    expect(adminHandler).toHaveBeenCalledTimes(2);
-  });
-
-  it("runs the admin routes before the CSRF origin check", async () => {
-    // The runbook calls these with curl, which sends no Origin. The bearer
-    // token is the credential, and the admin handler enforces it.
-    const { response } = await call("/api/admin/migrations/legacy", {
-      method: "POST",
-      handler: held,
-      headers: { Authorization: "Bearer test-token" },
-    });
-
-    expect(response.status).toBe(200);
-    expect(adminHandler).toHaveBeenCalledOnce();
-  });
-
-  it("keeps serving static files while the site is held", async () => {
-    const { response } = await call("/assets/spotify-abc.js.map", {
-      handler: held,
-    });
-
-    expect(response.status).toBe(404);
-  });
-
-  it("serves the app for off, unset and unrecognised values", async () => {
-    for (const mode of ["off", "", "onn"]) {
-      const { response } = await call("/", { handler: withMaintenance(mode) });
-      expect(response.status, mode).toBe(200);
-    }
-  });
-});
-describe("announcement", () => {
-  it("publishes the trimmed var for the banner", async () => {
-    const { response, next } = await call("/announcement.json", {
-      handler: withAnnouncement("  Rebuild on Tuesday.  "),
-    });
-
-    expect(response.status).toBe(200);
-    expect(response.headers.get("content-type")).toBe(
-      "application/json; charset=utf-8",
-    );
-    expect(await response.json()).toEqual({
-      announcement: "Rebuild on Tuesday.",
-    });
-    expect(next).not.toHaveBeenCalled();
-  });
-
-  it("publishes an empty announcement when the var is unset", async () => {
-    for (const value of [undefined, "", "   "]) {
-      const { response } = await call("/announcement.json", {
-        handler: withAnnouncement(value),
-      });
-      expect(await response.json(), String(value)).toEqual({ announcement: "" });
-    }
-  });
-
-  it("is held like every other route while the site is down", async () => {
-    const { response } = await call("/announcement.json", {
-      handler: withMaintenance("on"),
-    });
-
-    expect(response.status).toBe(503);
-  });
-});
 describe("legacy redirects", () => {
   // ARCHITECTURE §13: the old addresses are real 301s so search results and
   // bookmarks land on the new page without losing their ranking.

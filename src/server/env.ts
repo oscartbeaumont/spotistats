@@ -30,8 +30,6 @@ export interface Env {
   readonly TRANSFER: Workflow<unknown>;
   readonly BACKUP: Workflow<unknown>;
   readonly MERGE: Workflow<unknown>;
-  readonly LEGACY_MIGRATION: Workflow<unknown>;
-  readonly MIGRATE_USER: Workflow<unknown>;
 
   /** Uploads (7-day lifecycle) and backup archives (24-hour lifecycle). */
   readonly FILES: R2Bucket;
@@ -44,8 +42,6 @@ export interface Env {
 
   /** The Spotify application's public client id. */
   readonly SPOTIFY_CLIENT_ID: string;
-  /** `"on"` serves the maintenance page, `"off"` serves the app (T38). */
-  readonly MAINTENANCE_MODE: string;
   /** The canonical origin: OAuth redirects and the CSRF check use it. */
   readonly PUBLIC_ORIGIN: string;
 
@@ -63,7 +59,6 @@ export interface Env {
   readonly DEV_SESSION?: string;
 
   readonly TOKEN_ENCRYPTION_KEY: string;
-  readonly ADMIN_TOKEN: string;
   readonly SPOTIFY_CLIENT_SECRET: string;
   readonly APPLE_TEAM_ID: string;
   readonly APPLE_KEY_ID: string;

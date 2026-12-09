@@ -244,7 +244,7 @@ describe("story ranges", () => {
     expect(storyRangeFromStats("custom")).toBe("custom");
   });
 
-  it("labels the year range the legacy insights enum does not have", () => {
+  it("labels the year range the stats presets do not have", () => {
     expect(storyRangeLabel("year")).toBe("LAST YEAR");
     expect(storySummaryLabel("month")).toBe("YOUR 30 DAYS");
     expect(storySummaryLabel("year")).toBe("YOUR YEAR");

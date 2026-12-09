@@ -24,8 +24,8 @@ export interface Account {
   readonly lastSeenAt: number;
   /**
    * Set by a soft delete. `byId` filters these rows out, so a deleted account
-   * can never resolve a session; the timestamp survives for the sweep and the
-   * admin endpoints, which read the column directly.
+   * can never resolve a session; the timestamp survives for the sweep, which
+   * reads the column directly.
    */
   readonly deletedAt: number | null;
 }
@@ -145,7 +145,7 @@ const make = Effect.gen(function* () {
       Effect.map((rows) => rows.length > 0),
     );
 
-  /** A hard delete, for T41's contract; cascade removes everything owned. */
+  /** A hard delete; cascade removes everything the account owned. */
   const remove = (id: string) =>
     sql<{ id: string }>`
       DELETE FROM accounts WHERE id = ${id} RETURNING id

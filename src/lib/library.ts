@@ -156,7 +156,9 @@ export function jobTitle(job: JobRecord): string {
     case "merge":
       return "Account merge";
     case "migrate":
-      return "Legacy migration";
+      // A row from the finished cutover; the account's own list never shows
+      // one, but the contract still decodes it.
+      return "Migration";
   }
 }
 

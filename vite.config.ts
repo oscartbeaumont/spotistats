@@ -15,10 +15,6 @@ import solid from "@solidjs/vite-plugin";
 import { Option, Schema } from "effect";
 import { defineConfig, type Plugin } from "vite";
 
-// The Cloudflare build does not always have this set, but it is public.
-if (!process.env?.VITE_SPOTIFY_CLIENT_ID)
-  process.env.VITE_SPOTIFY_CLIENT_ID = "1107a25b98c041bb90c9063553e5f1a8";
-
 /**
  * Where the Solid plugin looks for a client manifest it can bake into the
  * server bundle. The name is the plugin's convention, not this project's.

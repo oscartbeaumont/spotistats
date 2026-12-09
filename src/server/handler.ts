@@ -5,7 +5,7 @@ import { HttpApiBuilder } from "effect/http-api";
 
 import { Api, UpstreamError } from "~/api";
 
-import { AccountGroupLive, SessionGroupLive, withAccount } from "./api";
+import { SessionGroupLive, withAccount } from "./api";
 
 export { sessionView } from "./api";
 import { DatabaseLive } from "./db";
@@ -38,34 +38,23 @@ import { musicServices } from "./services";
 import { MusicServices } from "./services/registry";
 import { IdentityTokens } from "./services/tokens";
 import { Session } from "./session";
-import { SpotifyLive } from "./spotify";
 import { SyncConsumer } from "./sync/consumer";
 import { DailyMaintenance } from "./sync/daily";
 import { queueBinding, SyncQueueLive, SyncScheduler } from "./sync/scheduler";
-import { TrackingLive } from "./tracking";
 import { UserStoresLive } from "./userStore/client";
 
 /**
  * The Effect runtime for the worker.
  *
- * `ServicesLive` provides the database, Spotify and tracking services for the
- * queue and cron handlers. `apiHandler` is the fetch-shaped handler for the
- * shared `HttpApi`. This is the only server module that reads the worker
- * bindings, so the services and their tests take their inputs explicitly.
+ * `ServicesLive` provides the database and the job services for the queue and
+ * cron handlers. `apiHandler` is the fetch-shaped handler for the shared
+ * `HttpApi`. This is the only server module that reads the worker bindings, so
+ * the services and their tests take their inputs explicitly.
  */
-
-/** The credentials SpotifyLive uses for its token endpoint. */
-const statsOAuthConfig = {
-  clientId: env.SPOTIFY_CLIENT_ID,
-  clientSecret: env.SPOTIFY_CLIENT_SECRET,
-} as const;
 
 const DatabaseLayer = DatabaseLive(env.DB);
 
-const PlatformLive = Layer.merge(
-  DatabaseLayer,
-  SpotifyLive(statsOAuthConfig),
-);
+const PlatformLive = DatabaseLayer;
 
 /**
  * The global repositories and the session service built on them. The session
@@ -100,7 +89,6 @@ const JobServicesLive = JobsLive({ bucket: workerEnv.FILES }).pipe(
 export const ServicesLive = Layer.mergeAll(
   PlatformLive,
   SessionLive,
-  TrackingLive(env.SPOTISTATS_QUEUE).pipe(Layer.provide(PlatformLive)),
   JobServicesLive,
   JobHubsLayer,
 );
@@ -232,10 +220,11 @@ const WorkerBase = Layer.mergeAll(ServicesLive, ProfileLive).pipe(
   Layer.provideMerge(EnvLive),
 );
 
-export const MaintenanceLive = SyncLayers.pipe(Layer.provideMerge(WorkerBase));
+export const WorkerServicesLive = SyncLayers.pipe(
+  Layer.provideMerge(WorkerBase),
+);
 
 const AppLive = HttpApiBuilder.layer(Api).pipe(
-  Layer.provideMerge(AccountGroupLive),
   Layer.provideMerge(ConfigGroupLive(env)),
   Layer.provideMerge(SessionGroupLive(env)),
   Layer.provideMerge(MergeGroupLive(workerEnv)),

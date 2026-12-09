@@ -56,7 +56,6 @@ cdp-report .cdp/qa-overview.ts --base-url http://localhost:5339 \
 | `qa-story` | Listening story: every slide, pause, swipe, reduced motion, custom range |
 | `qa-legal` | Privacy, security, terms |
 | `qa-404` | The 404 page signed in and signed out |
-| `qa-announcement` | The rebuild announcement banner |
 | `qa-navigation` | Shell, routing, view transitions, keyboard, sign-out failure |
 | `qa-motion` | Motion catalogue, reduced motion, tablet grid, 200% text |
 | `qa-design-system` | The `/__ui` gallery |

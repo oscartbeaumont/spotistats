@@ -45,17 +45,14 @@ const daily: DailyMaintenanceShape = {
   }),
 };
 
-/** A worker whose `MAINTENANCE_MODE` var reads `mode`. */
-const workerWithMaintenance = (mode: string) =>
-  createWorker({
-    services: Layer.mergeAll(
-      Layer.succeed(SyncConsumer, consumer),
-      Layer.succeed(SyncScheduler, scheduler),
-      Layer.succeed(DailyMaintenance, daily),
-    ),
-    handleRequest: async () => new Response(null, { status: 204 }),
-    maintenanceMode: () => mode,
-  });
+const worker = createWorker({
+  services: Layer.mergeAll(
+    Layer.succeed(SyncConsumer, consumer),
+    Layer.succeed(SyncScheduler, scheduler),
+    Layer.succeed(DailyMaintenance, daily),
+  ),
+  handleRequest: async () => new Response(null, { status: 204 }),
+});
 
 /** One cron trigger; `scheduled` receives one per configured schedule. */
 const cron = (schedule: string): ScheduledController => ({
@@ -63,8 +60,6 @@ const cron = (schedule: string): ScheduledController => ({
   scheduledTime: 0,
   noRetry: () => {},
 });
-
-const worker = workerWithMaintenance("off");
 
 beforeEach(() => {
   sync.mockReset();
@@ -167,37 +162,4 @@ it("runs the nightly sweep on the daily cron only", async () => {
 
   expect(sweeps).toBe(1);
   expect(enqueues).toBe(0);
-});
-
-it("does no cron work while the site is held", async () => {
-  // Enqueueing during a cutover would start syncs against a database that is
-  // being exported, so the cron has to sit the window out.
-  await workerWithMaintenance("on").scheduled(cron("*/15 * * * *"));
-  await workerWithMaintenance("on").scheduled(cron(dailyMaintenanceCron));
-
-  expect(enqueues).toBe(0);
-  expect(sweeps).toBe(0);
-});
-
-it("hands queue messages back instead of syncing while the site is held", async () => {
-  // Returning without retrying would acknowledge the message and lose the
-  // sync, so every message has to be reported for a later attempt.
-  const held = identityMessage("held");
-
-  await workerWithMaintenance("on").queue(batchOf(held));
-
-  expect(held.retry).toHaveBeenCalledOnce();
-  expect(held.ack).not.toHaveBeenCalled();
-  expect(sync).not.toHaveBeenCalled();
-});
-
-it("drains the queue as usual while the site is up", async () => {
-  // A switch that only held the queue and not the cron (or the reverse) would
-  // leave the sync loop half-running, so the off case is pinned too.
-  const queued = identityMessage("drained");
-
-  await worker.queue(batchOf(queued));
-
-  expect(sync).toHaveBeenCalledWith("drained");
-  expect(queued.retry).not.toHaveBeenCalled();
 });

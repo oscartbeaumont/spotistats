@@ -9,7 +9,6 @@ import {
   sessionExpired,
 } from "~/client/bootstrap";
 import { useSession } from "~/client/session";
-import { Announcement } from "~/components/Announcement";
 import { AppError } from "~/components/AppError";
 import { Seo } from "~/components/Seo";
 import { AppShell } from "~/layout/AppShell";
@@ -305,7 +304,6 @@ export function RootLayout(props: { children?: JSX.Element }) {
                     when={path() === "/" && !signedIn()}
                     fallback={
                       <PublicLayout>
-                        <Announcement />
                         <Errored
                           fallback={(error, reset) => (
                             <AppError error={error()} reset={reset} />
@@ -321,7 +319,6 @@ export function RootLayout(props: { children?: JSX.Element }) {
                     {/* The landing page owns its chrome: its nav links to its
                         sections, which the quiet public shell has no room
                         for. */}
-                    <Announcement />
                     <Errored
                       fallback={(error, reset) => (
                         <AppError error={error()} reset={reset} />
@@ -333,7 +330,6 @@ export function RootLayout(props: { children?: JSX.Element }) {
                 }
               >
                 <AppShell>
-                  <Announcement />
                   <Errored
                     fallback={(error, reset) => (
                       <AppError error={error()} reset={reset} />
@@ -347,14 +343,11 @@ export function RootLayout(props: { children?: JSX.Element }) {
           >
             {/* Redirecting; the sign-in screen is the honest thing to show. */}
             <PublicLayout>
-              <Announcement />
               <SignInPage />
             </PublicLayout>
           </Show>
         }
       >
-        {/* A bare page (the story) owns the viewport, so the in-flow
-            announcement banner would push it out of the screen. */}
         <Errored
           fallback={(error, reset) => <AppError error={error()} reset={reset} />}
         >

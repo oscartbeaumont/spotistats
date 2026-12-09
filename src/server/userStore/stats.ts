@@ -21,8 +21,9 @@ import { parseArtists } from "./query";
 import type { Sql, SqlValue } from "./sql";
 
 /**
- * Stats over one account's plays, ported from the D1 queries in
- * `src/server/insights.ts` (ARCHITECTURE §4 → Stats queries).
+ * Stats over one account's plays: the queries that used to run against the
+ * global D1 database now run beside the data (ARCHITECTURE §4 → Stats
+ * queries).
  *
  * Two things change with the port. Duplicate reports of one listen are filtered
  * out (`duplicate_of is null`), and local days, hours and weeks come from the

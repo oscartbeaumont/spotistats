@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Api, type Config, FeatureKey, ServiceId } from "~/api";
 
-import { AccountGroupLive, SessionGroupLive, withAccount } from "./api";
+import { SessionGroupLive, withAccount } from "./api";
 import { Accounts } from "./db/accounts";
 import { Identities } from "./db/identities";
 import {
@@ -31,8 +31,6 @@ import { JobGroupLive } from "./jobs/api";
 import { JobHubs } from "./jobs/hub";
 import { Jobs } from "./jobs/jobs";
 import { Session } from "./session";
-import { Spotify } from "./spotify";
-import { Tracking } from "./tracking";
 import { UserStores } from "./userStore/client";
 import type { UserStore } from "./userStore/UserStore";
 import { TransferGroupTestLive } from "./handlers/testTransferGroup";
@@ -289,7 +287,6 @@ describe("binding failures", () => {
 
 const handlerFor = (source: FlagsSource) => {
   const apiLayer = HttpApiBuilder.layer(Api).pipe(
-    Layer.provide(AccountGroupLive),
     Layer.provide(ConfigGroupLive(source)),
     Layer.provide(SessionGroupLive(source)),
     Layer.provide(MergeGroupLive({ TOKEN_ENCRYPTION_KEY: "test-merge-secret" })),
@@ -319,8 +316,6 @@ const handlerFor = (source: FlagsSource) => {
     Layer.provide(
       Layer.mergeAll(
         Layer.mock(ProfileService, {}),
-        Layer.mock(Spotify, {}),
-        Layer.mock(Tracking, {}),
         Layer.mock(Session, {}),
         Layer.mock(Identities, {}),
         Layer.mock(Jobs, {}),

@@ -4,9 +4,9 @@ import { HttpRouter, HttpServer } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { Api, type WeeklyAccess } from "~/api";
+import { Api } from "~/api";
 
-import { AccountGroupLive, SessionGroupLive, withAccount } from "./api";
+import { SessionGroupLive, withAccount } from "./api";
 import { Accounts, type Account } from "./db/accounts";
 import { Identities, type Identity } from "./db/identities";
 import type { Session as SessionRow } from "./db/sessions";
@@ -27,8 +27,6 @@ import {
   type SessionRequest,
   type SessionResolution,
 } from "./session";
-import { Spotify, type SpotifyProfile } from "./spotify";
-import { Tracking } from "./tracking";
 import { UserStores } from "./userStore/client";
 import type { UserStore } from "./userStore/UserStore";
 import { TransferGroupTestLive } from "./handlers/testTransferGroup";
@@ -38,28 +36,6 @@ import { BackupGroupTestLive } from "./handlers/testBackupGroup";
 const userStores = Layer.succeed(UserStores, {
   forAccount: () => ({}) as DurableObjectStub<UserStore>,
 });
-
-const profile: SpotifyProfile = {
-  id: "owner",
-  display_name: "Demo",
-  email: "demo@example.com",
-  uri: "spotify:user:owner",
-  external_urls: { spotify: "https://open.spotify.com/user/owner" },
-  followers: { total: 0 },
-};
-
-const spotify = {
-  profile: vi.fn((_token: string) => Effect.succeed(profile)),
-};
-
-const tracking = {
-  weeklyAccess: vi.fn(
-    (_id: string): Effect.Effect<WeeklyAccess> =>
-      Effect.succeed({ enabled: true, firstPlayedAtMs: 1 }),
-  ),
-  weeklyHistory: vi.fn(() => Effect.succeed({ weeks: [], hasMore: false })),
-  weeklyInsights: vi.fn(() => Effect.die("not needed in this test")),
-};
 
 const account: Account = {
   id: "account-1",
@@ -142,7 +118,6 @@ const flagDefaults = {
 };
 
 const ApiLayer = HttpApiBuilder.layer(Api).pipe(
-  Layer.provide(AccountGroupLive),
   // The config and session groups need no bindings in this test; every flag
   // falls back to its default because no Flagship binding is provided.
   Layer.provide(ConfigGroupLive({})),
@@ -155,9 +130,9 @@ const ApiLayer = HttpApiBuilder.layer(Api).pipe(
   Layer.provide(
     ImportGroupLive({ FLAGS_OVERRIDE: '{"feature-file-imports":false}' }),
   ),
-  // These tests exercise the session and legacy Spotify routes; the stats
-  // handlers still need their group completed, so they take the same session
-  // resolver the worker uses and a store stub they never call.
+  // These tests exercise the session routes; the stats handlers still need
+  // their group completed, so they take the same session resolver the worker
+  // uses and a store stub they never call.
   Layer.provide(
     StatsGroupLive((request) =>
       withAccount(request, ({ account }) => Effect.succeed(account.id)),
@@ -179,8 +154,6 @@ const ApiLayer = HttpApiBuilder.layer(Api).pipe(
   Layer.provide(
     Layer.mergeAll(
       Layer.mock(ProfileService, {}),
-      Layer.mock(Spotify, spotify),
-      Layer.mock(Tracking, tracking),
       Layer.mock(Session, session),
       Layer.mock(Identities, identities),
       Layer.mock(Jobs, {}),
@@ -205,9 +178,6 @@ const handler = routedHandler as (request: Request) => Promise<Response>;
 
 beforeEach(() => {
   vi.clearAllMocks();
-  tracking.weeklyAccess.mockReturnValue(
-    Effect.succeed({ enabled: true, firstPlayedAtMs: 1 }),
-  );
   session.resolve.mockReturnValue(Effect.succeed(null));
   identities.listByAccount.mockReturnValue(Effect.succeed([]));
 });
@@ -221,9 +191,6 @@ const signedIn = () =>
 
 const call = (path: string, init: RequestInit = {}) =>
   handler(new Request(`http://spotistats.test${path}`, init));
-
-const request = (path: string) =>
-  call(path, { headers: { authorization: "Bearer demo-token" } });
 
 describe("session API", () => {
   it("returns the account, its connections and the flags", async () => {
@@ -331,74 +298,5 @@ describe("session API", () => {
     expect(response.status).toBe(204);
     expect(session.destroy).not.toHaveBeenCalled();
     expect(response.headers.get("set-cookie")).toContain("ss_session=");
-  });
-});
-
-describe("weekly stats API gate", () => {
-  it("returns 403 for history and detail when sync is disabled", async () => {
-    tracking.weeklyAccess.mockReturnValue(
-      Effect.succeed({ enabled: false, firstPlayedAtMs: 1 }),
-    );
-
-    const history = await request("/api/account/stats/weeks?tzOffset=0");
-    const detail = await request(
-      "/api/account/stats/weeks/2026-11-16?tzOffset=0",
-    );
-
-    expect(history.status).toBe(403);
-    expect(detail.status).toBe(403);
-    expect(tracking.weeklyHistory).not.toHaveBeenCalled();
-    expect(tracking.weeklyInsights).not.toHaveBeenCalled();
-  });
-
-  it("keeps the access check side-effect free and serves enabled history", async () => {
-    const response = await request("/api/account/stats/weeks?tzOffset=0&limit=12");
-
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ weeks: [], hasMore: false });
-    expect(tracking.weeklyAccess).toHaveBeenCalledWith("owner");
-    expect(tracking.weeklyHistory).toHaveBeenCalledWith("owner", {
-      tzOffset: 0,
-      page: 1,
-      limit: 12,
-    });
-  });
-
-  it("serves the static access route before the week parameter route", async () => {
-    const response = await request("/api/account/stats/weeks/access");
-
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ enabled: true, firstPlayedAtMs: 1 });
-    expect(tracking.weeklyAccess).toHaveBeenCalledWith("owner");
-    expect(tracking.weeklyInsights).not.toHaveBeenCalled();
-  });
-
-  it.each(["0", "1.5", "1e308"])(
-    "clamps invalid history page %s to the first page",
-    async (page) => {
-      const response = await request(
-        `/api/account/stats/weeks?tzOffset=0&page=${page}`,
-      );
-
-      expect(response.status).toBe(200);
-      expect(tracking.weeklyHistory).toHaveBeenCalledWith("owner", {
-        tzOffset: 0,
-        page: 1,
-        limit: 12,
-      });
-    },
-  );
-
-  it("rejects invalid and future week bounds", async () => {
-    const invalid = await request(
-      "/api/account/stats/weeks/2026-11-17?tzOffset=0",
-    );
-    const future = await request(
-      "/api/account/stats/weeks/2999-01-05?tzOffset=0",
-    );
-
-    expect(invalid.status).toBe(400);
-    expect(future.status).toBe(400);
-    expect(tracking.weeklyInsights).not.toHaveBeenCalled();
   });
 });

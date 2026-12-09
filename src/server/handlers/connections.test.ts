@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Api, type Connection, type ConnectionsView } from "~/api";
 
-import { AccountGroupLive, SessionGroupLive } from "../api";
+import { SessionGroupLive } from "../api";
 import { Accounts } from "../db/accounts";
 import { Identities, type Identity } from "../db/identities";
 import { ConfigGroupLive } from "../handlers/config";
@@ -20,9 +20,7 @@ import { Jobs } from "../jobs/jobs";
 import { ProfileService } from "../profiles";
 import { createRateLimiter } from "../rateLimit";
 import { Session } from "../session";
-import { Spotify } from "../spotify";
 import { SyncQueue } from "../sync/scheduler";
-import { Tracking } from "../tracking";
 import { UserStores } from "../userStore/client";
 import type { UserStore } from "../userStore/UserStore";
 import { ConnectionsGroupLive } from "./connections";
@@ -109,7 +107,6 @@ const handlerFor = (options: {
   });
 
   const api = HttpApiBuilder.layer(Api).pipe(
-    Layer.provide(AccountGroupLive),
     Layer.provide(ConfigGroupLive({})),
     Layer.provide(SessionGroupLive({})),
     Layer.provide(MergeGroupLive({ TOKEN_ENCRYPTION_KEY: "test-merge-secret" })),
@@ -133,8 +130,6 @@ const handlerFor = (options: {
     Layer.provide(
       Layer.mergeAll(
         Layer.mock(ProfileService, {}),
-        Layer.mock(Spotify, {}),
-        Layer.mock(Tracking, {}),
         Layer.mock(Session, {}),
         Layer.mock(Identities, { byId, listByAccount, setHistorySync, remove }),
         Layer.mock(Jobs, {}),

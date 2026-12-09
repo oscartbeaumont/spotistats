@@ -10,7 +10,7 @@ import { Api } from "~/api";
 import type { JobEvent } from "~/api/jobs";
 import { initialJobSnapshot } from "~/lib/jobs";
 
-import { AccountGroupLive, SessionGroupLive } from "../api";
+import { SessionGroupLive } from "../api";
 import { createMergeOffer, mergeOfferLifetimeMs } from "../auth/mergeOffer";
 import { Accounts } from "../db/accounts";
 import { Identities } from "../db/identities";
@@ -31,10 +31,8 @@ import { JobsLive } from "../jobs/jobs";
 import { JobWorkflows, type JobWorkflowsShape } from "../jobs/workflows";
 import { ProfileService } from "../profiles";
 import { Session } from "../session";
-import { Spotify } from "../spotify";
 import { SqliteD1 } from "../sqliteD1";
 import { SyncQueue } from "../sync/scheduler";
-import { Tracking } from "../tracking";
 import { UserStores } from "../userStore/client";
 import type { UserStore } from "../userStore/UserStore";
 
@@ -144,7 +142,6 @@ const build = async () => {
   );
 
   const api = HttpApiBuilder.layer(Api).pipe(
-    Layer.provide(AccountGroupLive),
     Layer.provide(ConfigGroupLive({})),
     Layer.provide(SessionGroupLive({})),
     Layer.provide(MergeGroupLive({ TOKEN_ENCRYPTION_KEY: secret })),
@@ -168,8 +165,6 @@ const build = async () => {
     Layer.provide(
       Layer.mergeAll(
         Layer.mock(ProfileService, {}),
-        Layer.mock(Spotify, {}),
-        Layer.mock(Tracking, {}),
         Accounts.layer.pipe(Layer.provide(database)),
         Identities.layer.pipe(Layer.provide(database)),
         Profiles.layer.pipe(Layer.provide(database)),

@@ -5,7 +5,6 @@
 # gitignored and must never be committed.
 
 TOKEN_ENCRYPTION_KEY=
-ADMIN_TOKEN=
 SPOTIFY_CLIENT_SECRET=
 APPLE_TEAM_ID=
 APPLE_KEY_ID=

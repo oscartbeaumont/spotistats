@@ -47,14 +47,13 @@ export interface SourceCount {
 }
 
 export interface Counts {
-  /** Every row, duplicates included: the migration's verification count. */
+  /** Every row, duplicates included. */
   readonly plays: number;
   /** Plays that count as listens, which is what stats use. */
   readonly canonicalPlays: number;
   /**
-   * The canonical plays' track durations, without a time window. The legacy
-   * migration compares this with the old tables (T37); an `insights` read
-   * would cap the comparison at "now" and miss a clock-skewed row.
+   * The canonical plays' track durations, without a time window: an
+   * `insights` read would cap the total at "now" and miss a clock-skewed row.
    */
   readonly listeningMs: number;
   readonly tracks: number;
