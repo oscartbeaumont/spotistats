@@ -2,6 +2,7 @@ import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
 import type { Config, ServiceId } from "~/api";
 import type { JobRecord } from "~/api/jobs";
+import { capture } from "~/client/analytics";
 import { api, apiFailureMessage } from "~/client/api";
 import { useSession } from "~/client/session";
 import { serviceSummary } from "~/lib/library";
@@ -127,6 +128,8 @@ export default function LibraryPage() {
   };
 
   onSettled(() => {
+    if (snapshot() !== null) capture("library_viewed", {});
+
     void reloadJobs();
   });
 

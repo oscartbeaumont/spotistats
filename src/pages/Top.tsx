@@ -22,6 +22,7 @@ import type {
   TopListSource,
   TopPage,
 } from "~/api";
+import { capture } from "~/client/analytics";
 import { api, apiFailureMessage } from "~/client/api";
 import { useSession } from "~/client/session";
 import { CoverImage } from "~/components/CoverImage";
@@ -440,6 +441,14 @@ export default function TopMusicPage() {
         TopRange,
         TopListSource,
       ];
+
+      // One event per list the person opens. A tab, range or source change is
+      // a new view; reloading the same view is not.
+      capture("top_viewed", {
+        kind: nextKind,
+        range: nextRange,
+        source: nextSource,
+      });
 
       void loadFirst({
         kind: nextKind,

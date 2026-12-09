@@ -11,6 +11,7 @@ import {
   isUnparseableScriptError,
   isUpstreamOutage,
   shouldDropEvent,
+  syncCompletedProperties,
 } from "./analytics";
 
 const origin = "https://spotistats.otbeaumont.me";
@@ -37,6 +38,33 @@ const exception = (
     ...properties,
     $exception_list: [{ stacktrace: { frames } }],
   },
+});
+
+describe("syncCompletedProperties", () => {
+  it("reports a first sync when the account had no plays before", () => {
+    expect(syncCompletedProperties({ plays: 120, everPlayed: false })).toEqual({
+      firstSync: true,
+      plays: 120,
+    });
+
+    // The first load has not asked whether the account ever played yet.
+    expect(syncCompletedProperties({ plays: 120, everPlayed: null })).toEqual({
+      firstSync: true,
+      plays: 120,
+    });
+  });
+
+  it("reports a later sync when the account already had plays", () => {
+    expect(syncCompletedProperties({ plays: 120, everPlayed: true })).toEqual({
+      firstSync: false,
+      plays: 120,
+    });
+  });
+
+  it("does not report an empty answer as a completed sync", () => {
+    expect(syncCompletedProperties({ plays: 0, everPlayed: false })).toBeNull();
+    expect(syncCompletedProperties({ plays: 0, everPlayed: true })).toBeNull();
+  });
 });
 
 describe("isInjectedScriptError", () => {

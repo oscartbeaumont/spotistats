@@ -16,6 +16,7 @@ import type {
   WeeklyHistory,
   WeeklyInsights,
 } from "~/api";
+import { capture, syncCompletedProperties } from "~/client/analytics";
 import { api, apiFailureMessage } from "~/client/api";
 import {
   fetchNowPlaying,
@@ -68,6 +69,7 @@ import { buttonStyles } from "~/ui/Button";
 import { DateRangeControl } from "~/ui/DateRangeControl";
 import { Segmented } from "~/ui/Segmented";
 import { Tile } from "~/ui/Tile";
+import { toast } from "~/ui/Toast";
 
 /** What the page has to draw, whichever range produced it. */
 interface OverviewView {
@@ -86,6 +88,13 @@ type OverviewState =
   | { readonly status: "error"; readonly message: string };
 
 const pollIntervalMs = 15_000;
+
+/**
+ * How often the empty overview checks whether the first sync has landed any
+ * plays. The sync runs from the worker's queue; while the page is open this is
+ * the only way the value moment becomes visible without a reload.
+ */
+const firstSyncPollIntervalMs = 30_000;
 
 /** The local day a range opens on, so custom dates match the reader's day. */
 const today = () => localDay(Date.now(), browserTimezoneOffset());
@@ -465,6 +474,16 @@ function SignedInOverview() {
   let loadGeneration = 0;
   let pollTimer: number | undefined;
 
+  // The dashboard's value moment, recorded once per range the person opens.
+  // The server render never runs an effect, and a re-render with the same
+  // range does not repeat it.
+  createEffect(
+    () => range(),
+    (selected) => {
+      capture("overview_viewed", { range: selected });
+    },
+  );
+
   // Solid 2 splits an effect into a tracked compute and a runner; only the
   // URL's range inputs belong to the compute, because everything `load`
   // touches (its own state, the week list) would re-trigger itself. A custom
@@ -507,6 +526,47 @@ function SignedInOverview() {
     if (answer.ok) updateNowPlaying(answer.info);
   };
 
+  let syncPollTimer: number | undefined;
+  let checkingFirstSync = false;
+
+  /**
+   * Waits for the account's first sync while the page is showing the empty
+   * first-run state. The worker writes the plays; this notices them, records
+   * the value moment, and reloads so the person sees their numbers instead of
+   * a page that still says "waiting".
+   */
+  const pollFirstSync = async () => {
+    if (disposed || checkingFirstSync) return;
+    if (document.visibilityState !== "visible") return;
+    if (state().status !== "ready" || !historyOn() || !nothingYet()) return;
+
+    checkingFirstSync = true;
+
+    try {
+      const all = await api.insights({ range: "all" });
+
+      if (disposed) return;
+
+      const synced = syncCompletedProperties({
+        plays: all.totals.listens,
+        everPlayed: everPlayed(),
+      });
+
+      if (synced === null) return;
+
+      setEverPlayed(true);
+      capture("sync_completed", synced);
+      setReload((value) => value + 1);
+      toast("Your stats are ready", {
+        description: `${all.totals.listens.toLocaleString()} plays are now in your overview.`,
+      });
+    } catch {
+      // The empty state keeps waiting; the next tick tries again.
+    } finally {
+      checkingFirstSync = false;
+    }
+  };
+
   /** The tab may be backgrounded and come back; poll at once when it does. */
   const onVisibilityChange = (event: Event) => {
     if (
@@ -514,12 +574,19 @@ function SignedInOverview() {
       event.target.visibilityState === "visible"
     ) {
       void poll();
+      void pollFirstSync();
     }
   };
 
   onSettled(() => {
     void poll();
     pollTimer = window.setInterval(() => void poll(), pollIntervalMs);
+
+    syncPollTimer = window.setInterval(
+      () => void pollFirstSync(),
+      firstSyncPollIntervalMs,
+    );
+
     document.addEventListener("visibilitychange", onVisibilityChange);
   });
 
@@ -528,6 +595,7 @@ function SignedInOverview() {
     pollController.abort();
 
     if (pollTimer !== undefined) window.clearInterval(pollTimer);
+    if (syncPollTimer !== undefined) window.clearInterval(syncPollTimer);
 
     document.removeEventListener("visibilitychange", onVisibilityChange);
 
