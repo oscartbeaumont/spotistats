@@ -74,7 +74,7 @@ export function LastfmCard(props: {
 
       props.onStarted(job);
       toast("Last.fm backfill started", {
-        description: "The pages are read oldest first and appear in Recent jobs.",
+        description: "We read your scrobbles oldest first. Follow progress in Recent jobs.",
       });
     } catch (cause) {
       setError(apiFailureMessage(cause));
@@ -106,8 +106,8 @@ export function LastfmCard(props: {
             when={backfill()}
             fallback={
               <p class="mt-2 text-body text-mute">
-                Last.fm has the scrobbles from before you joined. Add them to
-                your history without a file.
+                Import the scrobbles Last.fm recorded before you joined. No
+                file needed.
               </p>
             }
           >
@@ -128,7 +128,7 @@ export function LastfmCard(props: {
                         </>
                       }
                     >
-                      The last backfill stopped. Try again; it resumes where it
+                      The last backfill stopped. Try again to pick up where it
                       left off.
                     </Show>
                   }

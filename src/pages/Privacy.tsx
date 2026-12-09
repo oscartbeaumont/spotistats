@@ -1,15 +1,27 @@
-import { LegalLayout, legalLink, type LegalSection } from "~/components/LegalLayout";
+import { For } from "solid-js";
+
+import { LegalLayout, legalLink, legalList, type LegalSection } from "~/components/LegalLayout";
+import { retentionRows } from "~/lib/privacy";
 
 const githubIssues = "https://github.com/oscartbeaumont/spotistats/issues";
 
+/** Opens an external reference in a new tab. */
+function External(props: { href: string; children: string }) {
+  return (
+    <a class={legalLink} href={props.href} target="_blank" rel="noopener noreferrer">
+      {props.children}
+    </a>
+  );
+}
+
 /**
- * The privacy policy for the rebuilt app.
+ * The privacy policy.
  *
  * Keep the copy in step with what actually runs: the session cookie in
- * `src/server/session.ts`, the token sealing in `src/server/crypto.ts`, the
- * per-account store in `src/server/userStore`, the R2 lifecycle in
- * `cloudflare.config.ts`, and the YouTube API Services terms the YouTube
- * integration has to disclose.
+ * `src/server/session.ts`, the per-account store in `src/server/userStore`,
+ * the R2 lifecycle in `cloudflare.config.ts`, analytics in
+ * `src/client/analytics.ts`, and the YouTube API Services terms the YouTube
+ * integration has to disclose. Retention periods live in `src/lib/privacy.ts`.
  */
 export default function PrivacyPage() {
   const sections: LegalSection[] = [
@@ -19,23 +31,70 @@ export default function PrivacyPage() {
       body: (
         <>
           <p>
-            <strong>Your account.</strong> The music service you signed in
-            with, the name, email address and avatar that service gives us, and
-            the username you choose.
+            <strong>Account information.</strong> When you sign in, the music
+            service you use gives us your name, email address, avatar and an
+            account identifier. We also store the username you choose, your
+            settings, and whether the provider verified that email address.
           </p>
           <p>
-            <strong>Your plays.</strong> The track, artist, album, the service
-            that reported it, and when you listened. A file import can also
-            include how long you played the track.
+            <strong>Connected services.</strong> For each service you connect,
+            we store the account identifier it gives us and the access tokens
+            needed to read from it, and write to it when you ask us to.
           </p>
           <p>
-            <strong>Product analytics.</strong> Anonymous page views, button
-            presses and error reports through PostHog. Playlist names and track
-            names are never sent.
+            <strong>Listening history.</strong> If you turn on history for a
+            service, we store each play: the track, artist and album, the
+            service that reported it, and when you listened. Imported files can
+            also include how long you played each track.
           </p>
           <p>
-            We do not collect advertising identifiers, we do not build an
-            advertising profile, and we do not sell anything to anyone.
+            <strong>Library data.</strong> Playlists, liked songs, saved albums
+            and followed artists, read so we can show them to you and move them
+            between services when you ask.
+          </p>
+          <p>
+            <strong>Uploads and backups.</strong> Files you upload to restore a
+            backup, and the backup archives you ask us to generate.
+          </p>
+          <p>
+            <strong>Usage and error data.</strong> Pages viewed, actions taken
+            in the app, error reports, and basic device and browser information.
+            See <a class={legalLink} href="#cookies-and-local-storage">Cookies and local storage</a>.
+          </p>
+          <p>
+            We do not collect advertising identifiers, build advertising
+            profiles, or sell personal information.
+          </p>
+        </>
+      ),
+    },
+    {
+      id: "how-we-use-it",
+      title: "How we use it",
+      body: (
+        <>
+          <p>We use this information to:</p>
+          <ul class={legalList}>
+            <li>sign you in and keep your account secure;</li>
+            <li>
+              sync, store and show your listening history and statistics;
+            </li>
+            <li>
+              copy playlists and likes between services when you ask us to;
+            </li>
+            <li>show your public page, if you turn it on;</li>
+            <li>
+              contact you about your account, and send optional product emails
+              if you leave that setting on;
+            </li>
+            <li>understand how the app is used and fix problems.</li>
+          </ul>
+          <p>
+            We process your data to provide the service you signed up for, and
+            for our legitimate interest in keeping it secure and working well.
+            Optional product emails can be turned off at any time in Settings.
+            We only send them to an address a linked provider has verified; an
+            unverified custom address is not used for marketing.
           </p>
         </>
       ),
@@ -46,35 +105,40 @@ export default function PrivacyPage() {
       body: (
         <>
           <p>
-            <strong>Spotify:</strong> recently played tracks, playlists, liked
-            songs, saved albums and followed artists. Spotify's API only returns
-            your last 50 plays, so a file import fills in the rest.
+            History sync is off until you turn it on for a service. What we can
+            read depends on each service:
           </p>
+          <ul class={legalList}>
+            <li>
+              <strong>Spotify:</strong> recently played tracks, playlists, liked
+              songs, saved albums and followed artists. Spotify only returns
+              your last 50 plays, so older history comes from a file import.
+            </li>
+            <li>
+              <strong>Apple Music:</strong> your library, once you grant
+              MusicKit access. Apple does not timestamp recent plays, so recent
+              history is approximate; the Play Activity file gives exact
+              history.
+            </li>
+            <li>
+              <strong>YouTube Music:</strong> playlists, likes and
+              subscriptions. Watch history comes from a Google Takeout file,
+              because YouTube has no listening-history API.
+            </li>
+            <li>
+              <strong>Last.fm:</strong> scrobbles, loved tracks and top lists,
+              back to when your Last.fm account began.
+            </li>
+            <li>
+              <strong>SoundCloud:</strong> likes, playlists and followings.
+              SoundCloud does not provide listening history.
+            </li>
+          </ul>
           <p>
-            <strong>Apple Music:</strong> the same library when you grant
-            MusicKit access. Recent history from Apple is approximate, because
-            Apple does not timestamp it; the Play Activity file gives exact
-            history.
-          </p>
-          <p>
-            <strong>YouTube Music:</strong> playlists, likes and subscriptions,
-            plus a Google Takeout file for your watch history. YouTube has no
-            listening-history API.
-          </p>
-          <p>
-            <strong>Last.fm:</strong> your scrobbles, loved tracks and top
-            lists, including everything since your Last.fm account began.
-          </p>
-          <p>
-            <strong>SoundCloud:</strong> likes, playlists and followings.
-            SoundCloud does not provide listening history.
-          </p>
-          <p>
-            You can turn history syncing off for any connection in Settings →
-            Connections. That stops new plays being read; it does not delete
-            what we already have. Syncing also pauses automatically after six
-            months without a visit; nothing is deleted, and it starts again when
-            you come back.
+            You can turn history sync off for any connection in Settings →
+            Connections. This stops new plays being read but does not delete
+            plays already stored. Sync also pauses after six months without a
+            visit and resumes when you return; nothing is deleted.
           </p>
         </>
       ),
@@ -85,14 +149,14 @@ export default function PrivacyPage() {
       body: (
         <>
           <p>
-            We accept Spotify's extended streaming history, Apple Music's Play
-            Activity CSV, a YouTube Takeout watch history, a Spotistats archive,
-            and a generic CSV or JSON file.
+            You can import Spotify extended streaming history, an Apple Music
+            Play Activity CSV, a YouTube Takeout watch history, a Spotistats
+            archive, or a generic CSV or JSON file.
           </p>
           <p>
-            These files are read in your browser whenever the format allows it;
-            only the parsed plays are sent to us. A file you upload to restore a
-            backup goes to private storage and is deleted after 7 days.
+            Where the format allows, the file is read in your browser and only
+            the plays it contains are sent to us. A file uploaded to restore a
+            backup is kept in private storage and deleted after 7 days.
           </p>
         </>
       ),
@@ -103,19 +167,18 @@ export default function PrivacyPage() {
       body: (
         <>
           <p>
-            Account, connection and profile records live in Cloudflare D1. Plays
-            and the tracks you have played live in a private per-account store
-            (a Cloudflare Durable Object) that only your account can reach.
-            Backups and uploads live in Cloudflare R2.
+            Spotistats runs on Cloudflare. Your account and settings, your
+            listening history, and your uploads and backups are stored on
+            Cloudflare's infrastructure. Each person's listening history is
+            kept in its own separate store.
           </p>
           <p>
-            Access and refresh tokens are encrypted with AES-256-GCM before they
-            are stored, using a key held as a Worker secret. The database never
-            holds a readable token.
-          </p>
-          <p>
-            The session cookie is HttpOnly, Secure and SameSite=Lax, and the
-            server stores only a hash of it. We set no tracking cookies.
+            Data is encrypted in transit and at rest, and the tokens for your
+            connected services are encrypted before they are stored. Our{" "}
+            <a class={legalLink} href="/security">
+              security policy
+            </a>{" "}
+            explains this in more detail.
           </p>
         </>
       ),
@@ -126,15 +189,48 @@ export default function PrivacyPage() {
       body: (
         <>
           <p>
-            A public page is opt-in and off by default. When it is on, anyone
-            with the link can see your display name, username, avatar if you
-            enabled it, your totals, current and longest streak, top artists and
-            top tracks.
+            Your public page is off by default. If you turn it on, anyone with
+            the link can see your display name and username, plus whichever of
+            these you choose to show: your avatar, your totals and streaks, your
+            top artists and your top tracks.
           </p>
           <p>
-            It never shows timestamps, recent plays, now playing, your email or
-            the names of your linked service accounts. Turning it off takes
-            effect immediately and the link returns 404.
+            It never shows individual plays or their times, what you are
+            playing now, your email address, or your connected accounts. When
+            you turn it off, the page stops being available straight away.
+          </p>
+        </>
+      ),
+    },
+    {
+      id: "sharing",
+      title: "Who we share it with",
+      body: (
+        <>
+          <p>
+            We do not sell or rent your personal information. We share it only
+            with the providers that help us run the service, and only as needed
+            for that:
+          </p>
+          <ul class={legalList}>
+            <li>
+              <strong>Cloudflare</strong> hosts the app and stores all account
+              data, listening history, uploads and backups.
+            </li>
+            <li>
+              <strong>PostHog</strong> receives usage and error data. Requests
+              are routed through our own domain first.
+            </li>
+            <li>
+              <strong>The music services you connect</strong> receive the
+              requests needed to read your data or make the changes you ask
+              for, such as creating a playlist.
+            </li>
+          </ul>
+          <p>
+            We may also disclose information if the law requires it. These
+            providers may process data outside your country, including in the
+            United States.
           </p>
         </>
       ),
@@ -145,15 +241,38 @@ export default function PrivacyPage() {
       body: (
         <>
           <p>
-            A backup you generate is downloadable for 24 hours, then deleted.
-            The app tells you when the download link expires, and you can keep
-            the archive yourself for as long as you like.
+            A backup you generate can be downloaded for 24 hours and is then
+            deleted. The app shows when the link expires. Once downloaded, the
+            archive is yours to keep.
           </p>
           <p>
-            Restore uploads are deleted after 7 days. A transfer job keeps a
-            snapshot of the tracks it matched so a retry does not have to read
-            the source again; deleting the job or your account removes it.
+            Restore uploads are deleted after 7 days. A transfer keeps a record
+            of the tracks it matched so it can be retried without reading the
+            source again; deleting the transfer or your account removes it.
           </p>
+        </>
+      ),
+    },
+    {
+      id: "what-we-keep",
+      title: "What we keep, and for how long",
+      body: (
+        <>
+          <p>
+            We keep account data and listening history for as long as you have
+            an account, unless you delete it sooner. Other records are kept for
+            the periods below.
+          </p>
+          <dl class="divide-y divide-line rounded-control border border-line bg-surface px-4">
+            <For each={retentionRows}>
+              {(row) => (
+                <div class="flex flex-wrap items-baseline justify-between gap-2 py-3">
+                  <dt class="text-body text-mute">{row.what}</dt>
+                  <dd class="text-body text-ink">{row.keptFor}</dd>
+                </div>
+              )}
+            </For>
+          </dl>
         </>
       ),
     },
@@ -163,89 +282,113 @@ export default function PrivacyPage() {
       body: (
         <>
           <p>
-            Spotistats uses YouTube API Services. By connecting YouTube Music
+            Spotistats uses YouTube API Services. By connecting YouTube Music,
             you agree to the{" "}
-            <a
-              class={legalLink}
-              href="https://www.youtube.com/t/terms"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              YouTube Terms of Service
-            </a>{" "}
-            and the{" "}
-            <a
-              class={legalLink}
-              href="https://policies.google.com/privacy"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Google Privacy Policy
-            </a>
-            .
+            <External href="https://www.youtube.com/t/terms">YouTube Terms of Service</External>{" "}
+            and acknowledge the{" "}
+            <External href="https://policies.google.com/privacy">Google Privacy Policy</External>.
+          </p>
+          <p>
+            We use YouTube data only to show your own statistics and to create
+            the playlists and likes you ask for. We do not share it with anyone
+            else.
           </p>
           <p>
             You can revoke our access to your Google account at any time at{" "}
-            <a
-              class={legalLink}
-              href="https://myaccount.google.com/permissions"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
+            <External href="https://myaccount.google.com/permissions">
               myaccount.google.com/permissions
-            </a>
-            . Revoking stops any future reads; delete the connection's history
-            in Settings if you want the plays we already have to go too.
-          </p>
-          <p>
-            We store YouTube data only to show your own stats and to write the
-            playlists and likes you ask for. We do not share it with anyone
-            else.
-          </p>
-        </>
-      ),
-    },
-    {
-      id: "no-ai",
-      title: "No AI",
-      body: (
-        <>
-          <p>
-            We do not send your listening history, library or imported files to
-            any AI service, and we do not train models on your data.
-          </p>
-          <p>
-            Track matching is deterministic: ISRC where both services have it,
-            then normalised title, artist and duration comparisons. You review
-            the uncertain matches before anything is written.
+            </External>
+            . Revoking access stops future reads. To remove plays already
+            stored, delete that connection's history in Settings.
           </p>
         </>
       ),
     },
     {
       id: "deleting-your-data",
-      title: "Deleting your data",
+      title: "Your choices and rights",
       body: (
         <>
           <p>
-            Settings → Data deletes your account, plays, playlists, public page
-            and connections immediately. Your username is held for 30 days so it
-            cannot be taken over, then freed.
+            <strong>Delete your account.</strong> Settings → Data deletes your
+            account, plays, playlists, public page and connections. Deletion
+            starts as soon as you confirm, and any remaining copies are removed
+            within 24 hours. Your username is reserved for 30 days so no one
+            else can claim it, then released.
           </p>
           <p>
-            You can export everything first as JSON or CSV. If you want a copy of
-            what we hold, or have a question about this policy,{" "}
-            <a
-              class={legalLink}
-              href={githubIssues}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              open an issue on GitHub
-            </a>
-            .
+            <strong>Clear your history.</strong> You can remove every stored
+            play without closing your account. Your connections stay in place,
+            so syncing continues into a fresh history.
+          </p>
+          <p>
+            <strong>Export your data.</strong> You can download your history as
+            JSON or CSV at any time.
+          </p>
+          <p>
+            Depending on where you live, you may also have the right to access,
+            correct or restrict the use of your personal information, or to
+            object to how it is used. To make a request, see{" "}
+            <a class={legalLink} href="#contact">Contact</a>.
           </p>
         </>
+      ),
+    },
+    {
+      id: "cookies-and-local-storage",
+      title: "Cookies and local storage",
+      body: (
+        <>
+          <p>
+            We set one cookie to keep you signed in. It cannot be read by
+            scripts on the page and is only sent over secure connections.
+          </p>
+          <p>
+            Our analytics, provided by PostHog, store an identifier in your
+            browser so visits can be counted and errors traced. When you are
+            signed in, this is linked to your account.
+          </p>
+          <p>
+            The app also uses your browser's local storage for small
+            preferences, such as the service you last signed in with. We do not
+            use advertising or cross-site tracking cookies.
+          </p>
+        </>
+      ),
+    },
+    {
+      id: "children",
+      title: "Children",
+      body: (
+        <p>
+          Spotistats is not directed at children. You must be old enough to
+          hold an account with the music service you sign in with. If you
+          believe a child has given us personal information, contact us and we
+          will delete it.
+        </p>
+      ),
+    },
+    {
+      id: "changes",
+      title: "Changes to this policy",
+      body: (
+        <p>
+          We may update this policy as the service changes. The date at the top
+          shows when it was last revised. If a change significantly affects how
+          we use your data, we will make it clear in the app.
+        </p>
+      ),
+    },
+    {
+      id: "contact",
+      title: "Contact",
+      body: (
+        <p>
+          For questions about this policy or to make a privacy request,{" "}
+          <External href={githubIssues}>open an issue on GitHub</External>. Do
+          not include personal information in a public issue; we will arrange a
+          private way to continue if needed.
+        </p>
       ),
     },
   ];
@@ -253,16 +396,15 @@ export default function PrivacyPage() {
   return (
     <LegalLayout
       title="Privacy policy"
-      updated="8 December 2026"
+      updated="9 December 2026"
       intro={
         <p>
-          Spotistats keeps a copy of your listening history so you can see it,
-          move it and delete it. This page explains exactly what we hold, why,
-          and how to get rid of it.
+          Spotistats keeps a copy of your listening history so you can view it,
+          move it and delete it. This policy explains what we collect, why we
+          collect it, who we share it with, and the choices you have.
         </p>
       }
       sections={sections}
-      draft="This text needs Oscar's review before cutover."
     />
   );
 }

@@ -10,7 +10,9 @@ import {
   storyMonthName,
   listeningTimeHeadline,
   statsRangeFromParam,
+  storyPath,
   storyRangeDays,
+  weekStartFromParam,
   storyRangeFromStats,
   storyRangeLabel,
   storyShareLabel,
@@ -221,6 +223,16 @@ describe("buildStoryCards", () => {
     expect(kinds(buildStoryCards(short, "month"))).not.toContain("streak");
   });
 
+  it("labels a named week without changing its numbers", () => {
+    const cards = buildStoryCards(makeInsights(), "week", {
+      rangeLabel: "WEEK OF 30 NOV – 6 DEC, 2026",
+    });
+    const intro = cards[0] as Extract<StoryCard, { kind: "intro" }>;
+
+    expect(intro.rangeLabel).toBe("WEEK OF 30 NOV – 6 DEC, 2026");
+    expect(intro.listens).toBe(100);
+  });
+
   it("keeps the hours card and finds the peak hour", () => {
     const cards = buildStoryCards(makeInsights(), "month");
     const hours = cards.find((card) => card.kind === "hours") as Extract<
@@ -229,7 +241,7 @@ describe("buildStoryCards", () => {
     >;
 
     expect(hours.peakHour).toBe(21);
-    expect(hours.lateNightText).toBe("12 plays after midnight — night owl");
+    expect(hours.lateNightText).toBe("12 plays between 10pm and 5am");
   });
 });
 
@@ -335,15 +347,72 @@ describe("storyShareLabel", () => {
     expect(storyShareLabel("month")).toBe("Share your month");
     expect(storyShareLabel("sixMonths")).toBe("Share your 6 months");
     expect(storyShareLabel("year")).toBe("Share your year");
-    expect(storyShareLabel("custom")).toBe("Share your story");
-    expect(storyShareLabel("all")).toBe("Share your story");
+    expect(storyShareLabel("custom")).toBe("Share your Rewind");
+    expect(storyShareLabel("all")).toBe("Share your Rewind");
+  });
+});
+
+describe("storyPath", () => {
+  it("names the Rewind route and keeps the range", () => {
+    expect(storyPath("30d", undefined, undefined)).toBe("/rewind?range=30d");
+    expect(storyPath("7d", undefined, undefined)).toBe("/rewind?range=7d");
+    expect(storyPath("all", undefined, undefined)).toBe("/rewind?range=all");
+  });
+
+  it("keeps a custom range's dates so the link opens the same window", () => {
+    expect(storyPath("custom", "2026-11-09", "2026-12-08")).toBe(
+      "/rewind?range=custom&from=2026-11-09&to=2026-12-08",
+    );
+  });
+
+  it("omits a partial custom window", () => {
+    expect(storyPath("custom", "2026-11-09", undefined)).toBe(
+      "/rewind?range=custom",
+    );
+  });
+
+  it("only asks for playback when the caller opts in", () => {
+    expect(storyPath("30d", undefined, undefined, { play: true })).toBe(
+      "/rewind?range=30d&play=1",
+    );
+    expect(storyPath("custom", "2026-11-09", "2026-12-08", { play: true })).toBe(
+      "/rewind?range=custom&from=2026-11-09&to=2026-12-08&play=1",
+    );
+  });
+
+  it("carries the selected week for the 7-day range", () => {
+    expect(storyPath("7d", undefined, undefined, { week: "2026-11-30" })).toBe(
+      "/rewind?range=7d&week=2026-11-30",
+    );
+    expect(
+      storyPath("7d", undefined, undefined, { week: "2026-11-30", play: true }),
+    ).toBe("/rewind?range=7d&week=2026-11-30&play=1");
+  });
+
+  it("ignores a week that is not a Monday, and weeks on other ranges", () => {
+    expect(storyPath("7d", undefined, undefined, { week: "2026-12-02" })).toBe(
+      "/rewind?range=7d",
+    );
+    expect(storyPath("30d", undefined, undefined, { week: "2026-11-30" })).toBe(
+      "/rewind?range=30d",
+    );
+  });
+});
+
+describe("weekStartFromParam", () => {
+  it("accepts a real Monday and rejects everything else", () => {
+    expect(weekStartFromParam("2026-11-30")).toBe("2026-11-30");
+    expect(weekStartFromParam("2026-12-02")).toBeUndefined();
+    expect(weekStartFromParam("2026-02-30")).toBeUndefined();
+    expect(weekStartFromParam("nonsense")).toBeUndefined();
+    expect(weekStartFromParam(undefined)).toBeUndefined();
   });
 });
 
 describe("storyShareUrl", () => {
-  it("publishes the plain range", () => {
+  it("publishes the plain range without forcing playback", () => {
     expect(storyShareUrl("https://spotistats.test", "30d", undefined, undefined)).toBe(
-      "https://spotistats.test/story?range=30d",
+      "https://spotistats.test/rewind?range=30d",
     );
   });
 
@@ -351,13 +420,25 @@ describe("storyShareUrl", () => {
     expect(
       storyShareUrl("https://spotistats.test", "custom", "2026-11-09", "2026-12-08"),
     ).toBe(
-      "https://spotistats.test/story?range=custom&from=2026-11-09&to=2026-12-08",
+      "https://spotistats.test/rewind?range=custom&from=2026-11-09&to=2026-12-08",
     );
   });
 
   it("omits a partial custom window", () => {
     expect(
       storyShareUrl("https://spotistats.test", "custom", "2026-11-09", undefined),
-    ).toBe("https://spotistats.test/story?range=custom");
+    ).toBe("https://spotistats.test/rewind?range=custom");
+  });
+
+  it("carries the selected week so a shared week opens the same week", () => {
+    expect(
+      storyShareUrl(
+        "https://spotistats.test",
+        "7d",
+        undefined,
+        undefined,
+        "2026-11-30",
+      ),
+    ).toBe("https://spotistats.test/rewind?range=7d&week=2026-11-30");
   });
 });

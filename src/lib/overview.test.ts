@@ -2,13 +2,19 @@ import { describe, expect, it } from "vitest";
 
 import {
   averagePlayMinutes,
+  customRangeFromParams,
+  defaultOverviewRange,
   formatHours,
   hourWord,
+  isoDayParam,
+  overviewRangeFromParam,
+  overviewSearchParams,
   peakHour,
   percentChange,
   periodPhrase,
   periodWord,
   previousPeriodLabel,
+  shiftIsoDay,
   streakSeries,
   streakStart,
   topArtistName,
@@ -23,12 +29,89 @@ describe("overview periods", () => {
     expect(periodWord("6m")).toBe("six months");
     expect(periodWord("1y")).toBe("year");
     expect(periodWord("all")).toBe("all time");
+    expect(periodWord("custom")).toBe("period");
   });
 
   it("uses a phrase that reads in a sentence", () => {
     expect(periodPhrase("30d")).toBe("this month");
     expect(periodPhrase("6m")).toBe("over six months");
     expect(periodPhrase("all")).toBe("in total");
+    expect(periodPhrase("custom")).toBe("in this range");
+  });
+});
+
+describe("overview URL state", () => {
+  it("reads every range and falls back to the default month", () => {
+    expect(overviewRangeFromParam("7d")).toBe("7d");
+    expect(overviewRangeFromParam("30d")).toBe("30d");
+    expect(overviewRangeFromParam("6m")).toBe("6m");
+    expect(overviewRangeFromParam("1y")).toBe("1y");
+    expect(overviewRangeFromParam("all")).toBe("all");
+    expect(overviewRangeFromParam("custom")).toBe("custom");
+    expect(overviewRangeFromParam(undefined)).toBe(defaultOverviewRange);
+    expect(overviewRangeFromParam("nonsense")).toBe(defaultOverviewRange);
+  });
+
+  it("accepts only real ISO days", () => {
+    expect(isoDayParam("2026-12-09")).toBe("2026-12-09");
+    expect(isoDayParam("2026-02-31")).toBeUndefined();
+    expect(isoDayParam("09/12/2026")).toBeUndefined();
+    expect(isoDayParam(undefined)).toBeUndefined();
+  });
+
+  it("moves a day across month and year boundaries", () => {
+    expect(shiftIsoDay("2026-12-09", -29)).toBe("2026-11-10");
+    expect(shiftIsoDay("2026-01-01", -1)).toBe("2025-12-31");
+    expect(shiftIsoDay("2026-02-28", 1)).toBe("2026-03-01");
+  });
+
+  it("resolves an incomplete or reversed custom range", () => {
+    expect(customRangeFromParams(undefined, undefined, "2026-12-09")).toEqual({
+      from: "2026-11-10",
+      to: "2026-12-09",
+    });
+    expect(
+      customRangeFromParams("2026-11-01", "2026-11-30", "2026-12-09"),
+    ).toEqual({ from: "2026-11-01", to: "2026-11-30" });
+    expect(
+      customRangeFromParams("2026-11-30", "2026-11-01", "2026-12-09"),
+    ).toEqual({ from: "2026-11-01", to: "2026-11-30" });
+  });
+
+  it("writes a clean URL, leaving the default range and week out", () => {
+    expect(overviewSearchParams({ range: "30d" })).toEqual({
+      range: undefined,
+      from: undefined,
+      to: undefined,
+      week: undefined,
+    });
+    expect(overviewSearchParams({ range: "1y" })).toEqual({
+      range: "1y",
+      from: undefined,
+      to: undefined,
+      week: undefined,
+    });
+    expect(
+      overviewSearchParams({
+        range: "custom",
+        from: "2026-11-01",
+        to: "2026-11-30",
+        week: "2026-11-24",
+      }),
+    ).toEqual({
+      range: "custom",
+      from: "2026-11-01",
+      to: "2026-11-30",
+      week: undefined,
+    });
+    expect(
+      overviewSearchParams({ range: "7d", week: "2026-11-24" }),
+    ).toEqual({
+      range: "7d",
+      from: undefined,
+      to: undefined,
+      week: "2026-11-24",
+    });
   });
 });
 

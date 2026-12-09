@@ -140,7 +140,7 @@ export async function signIn(
     },
   );
 
-  await page.goto(options.at ?? "/");
+  await page.goto(options.at ?? "/overview");
 
   return username;
 }

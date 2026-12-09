@@ -51,8 +51,8 @@ export interface SiteCard {
 
 /** The site card matches the P0.1 reference frame exactly. */
 export const siteCard: SiteCard = {
-  headline: ["Your listening,", "kept and explained."],
-  body: "Every play you have ever made, in one place you own. Weekly numbers, a story every month, and a library you can export.",
+  headline: ["Keep a full history", "of your listening."],
+  body: "Every play you have ever made, in one place you own. Weekly numbers, a Rewind for any period, and a library you can export.",
   tiles: [
     { tone: "cobalt", value: "1,734", label: "listens" },
     { tone: "coral", value: "83.9h", label: "hours" },

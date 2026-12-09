@@ -13,7 +13,7 @@ export function LandingFooter() {
             <LogoLockup size={26} />
           </a>
           <p class="text-small text-mute">
-            Independent, and not affiliated with any streaming service.
+            Not affiliated with Spotify or any other streaming service.
           </p>
         </div>
 
@@ -26,9 +26,6 @@ export function LandingFooter() {
           </a>
           <a href="/terms" class="link-slide hover:text-ink">
             Terms
-          </a>
-          <a href="/#faq" class="link-slide hover:text-ink">
-            FAQ
           </a>
           <a
             href="https://github.com/oscartbeaumont/spotistats"

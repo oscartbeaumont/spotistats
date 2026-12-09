@@ -11,9 +11,11 @@ import SignInPage from "./pages/SignIn";
 /**
  * Routes are loaded on demand. Only the route for the current URL enters the
  * server render and the first client chunk, so heavy pages stay out of the
- * initial graph. The home page and sign-in are eager because every request
- * lands on one of them.
+ * initial graph. The landing page and sign-in are eager because every
+ * signed-out request lands on one of them; the signed-in overview is lazy.
  */
+
+const OverviewPage = lazy(() => import("./pages/Overview"));
 
 const TopPage = lazy(() => import("./pages/Top"));
 
@@ -27,7 +29,7 @@ const SettingsPage = lazy(() => import("./pages/Settings"));
 
 const MergeAccountsPage = lazy(() => import("./pages/MergeAccounts"));
 
-const StoryPage = lazy(() => import("./pages/Story"));
+const RewindPage = lazy(() => import("./pages/Rewind"));
 
 const TermsPage = lazy(() => import("./pages/Terms"));
 
@@ -50,6 +52,7 @@ const devRoutes = import.meta.env.DEV
 /** Every static app path must name a page, and every page must be reachable. */
 const pages: Record<AppPath, Component> = {
   "/": HomePage,
+  "/overview": OverviewPage,
   "/signin": SignInPage,
   "/top/tracks": TopPage,
   "/top/artists": TopPage,
@@ -61,7 +64,7 @@ const pages: Record<AppPath, Component> = {
   "/settings/connections": SettingsPage,
   "/settings/connections/merge": MergeAccountsPage,
   "/settings/data": SettingsPage,
-  "/story": StoryPage,
+  "/rewind": RewindPage,
   "/terms": TermsPage,
   "/privacy": PrivacyPage,
   "/security": SecurityPage,

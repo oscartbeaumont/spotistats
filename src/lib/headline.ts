@@ -22,7 +22,7 @@ export const noDataHeadline = "Your listening history starts here.";
 
 /** The account is connected but every service has history switched off. */
 export const historyOffHeadline =
-  "Turn on history to see your month in numbers.";
+  "Turn on history to start counting your plays.";
 
 export interface HeadlineInput {
   /** Listening time in milliseconds. */
@@ -67,9 +67,9 @@ export function headlineCandidates(input: HeadlineInput): string[] {
     input.change !== null &&
     Math.abs(input.change) >= 10
   ) {
-    const louder = input.change > 0 ? "louder" : "quieter";
+    const more = input.change > 0 ? "More" : "Fewer";
     candidates.push(
-      `A ${louder} ${comparisonNoun(input.range)} than the last, and ${artist} led it.`,
+      `${more} plays than the previous ${comparisonNoun(input.range)}, mostly ${artist}.`,
     );
   }
 

@@ -6,9 +6,9 @@ import { signIn } from "./fixtures.ts";
  * QA: search and answer-engine metadata.
  *
  * Checks what a crawler receives before any JavaScript runs: the server-rendered
- * head, the JSON-LD graph, the crawler files, and the visible FAQ that the
- * FAQPage node claims. A public profile is checked too, because it is the one
- * page whose tags come from the database.
+ * head, the JSON-LD graph, the crawler files, and the signed-in overview's
+ * noindex. A public profile is checked too, because it is the one page whose
+ * tags come from the database.
  */
 
 interface Head {
@@ -112,10 +112,9 @@ export default {
             assert.ok(head.graph.includes(type), `${path} ${type}`);
           }
 
-          if (path === "/") {
-            assert.ok(head.graph.includes("FAQPage"), "the landing FAQ");
-          } else {
-            assert.ok(!head.graph.includes("FAQPage"), `${path} has no visible FAQ`);
+          assert.ok(!head.graph.includes("FAQPage"), `${path} has no FAQ`);
+
+          if (path !== "/") {
             assert.ok(head.graph.includes("BreadcrumbList"), `${path} breadcrumb`);
           }
         }
@@ -128,17 +127,17 @@ export default {
       },
     },
     {
-      name: "the FAQ structured data matches the visible questions",
+      name: "the overview is noindex and no page claims an FAQ",
       run: async (page: any) => {
-        await page.goto("/");
+        const response = await page.goto("/overview");
 
+        assert.equal(response?.status(), 200);
         const head = await readHead(page);
-        const visible = await page.evaluate(() =>
-          [...document.querySelectorAll("#faq h3")].map((node) => node.textContent ?? ""),
-        );
 
-        assert.ok(visible.length > 0, "the FAQ section must be visible");
-        assert.deepEqual([...head.faqQuestions].sort(), [...visible].sort());
+        assert.equal(head.canonical, `${origin}/overview`);
+        assert.match(head.robots ?? "", /^noindex/);
+        assert.ok(!head.graph.includes("FAQPage"));
+        assert.equal(head.h1Count, 1);
       },
     },
     {

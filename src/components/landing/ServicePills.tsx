@@ -85,8 +85,8 @@ export function ServicePills(props: { enabled: readonly ServiceId[] }) {
                 id="landing-services"
                 class="text-[1.0625rem] font-bold tracking-[-0.02em] text-ink"
               >
-                <span class="md:hidden">Works with what you already use</span>
-                <span class="hidden md:inline">Bring the services you listen on</span>
+                <span class="md:hidden">Supported services</span>
+                <span class="hidden md:inline">Supported services</span>
               </h2>
               <p class="mt-1 hidden text-[0.875rem] text-mute md:block">
                 {servicesSummary(props.enabled)}

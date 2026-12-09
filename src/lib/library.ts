@@ -52,7 +52,7 @@ export const jobStatusLabels: Record<JobStatus, string> = {
   running: "Running",
   needs_review: "Needs review",
   writing: "Writing",
-  waiting_quota: "Waiting",
+  waiting_quota: "Paused",
   succeeded: "Done",
   failed: "Failed",
   cancelled: "Cancelled",

@@ -397,6 +397,7 @@ describe("sign-in", () => {
       externalUserId: "soundcloud:users:1",
       displayName: "ada",
       email: "ada@example.com",
+      emailVerified: false,
       avatarUrl: "https://img.test/ada.jpg",
     });
   });

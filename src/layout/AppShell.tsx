@@ -1,28 +1,16 @@
-import { useLocation, useNavigate } from "@solidjs/router";
-import {
-  Menu,
-  MenuContent,
-  MenuItem,
-  MenuSeparator,
-  MenuTrigger,
-} from "@ui-sdk/solid/menu";
-import { Predicate } from "effect";
-import { For, onSettled, Show } from "solid-js";
+import { useLocation } from "@solidjs/router";
+import { For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 
-import { api, apiFailureMessage } from "~/client/api";
-import { captureError, resetAnalytics } from "~/client/analytics";
 import { nowPlaying, nowPlayingVisible } from "~/client/nowPlaying";
-import { loadProfileUsername, profileUsername } from "~/client/profile";
 import { useSession } from "~/client/session";
+import { unseenCount } from "~/client/unseen";
+import { AccountMenu } from "~/components/AccountMenu";
 import { MiniPlayer } from "~/components/MiniPlayer";
 import { SkipLink } from "~/components/SkipLink";
 import { UnseenJobs } from "~/components/UnseenJobs";
-import { unseenCount } from "~/client/unseen";
-import { Avatar } from "~/ui/Avatar";
 import { LogoLockup } from "~/ui/Logo";
 import { ServiceIcon } from "~/ui/ServiceIcon";
-import { toast } from "~/ui/Toast";
 
 /**
  * The signed-in chrome: a top bar on desktop, a top bar plus a tab bar on a
@@ -67,16 +55,9 @@ const SettingsIcon = () => (
   </svg>
 );
 
-const SearchIcon = () => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="size-4" aria-hidden="true">
-    <circle cx="11" cy="11" r="7" />
-    <path d="m20 20-3.5-3.5" />
-  </svg>
-);
-
 /** The desktop tabs, in the order DESIGN.md lists them. */
 const desktopTabs: ReadonlyArray<Omit<Tab, "icon">> = [
-  { href: "/", label: "Overview", section: "overview" },
+  { href: "/overview", label: "Overview", section: "overview" },
   { href: "/top/tracks", label: "Top music", section: "top" },
   { href: "/library", label: "Library", section: "library" },
   { href: "/settings", label: "Settings", section: "settings" },
@@ -86,7 +67,7 @@ const desktopTabs: ReadonlyArray<Omit<Tab, "icon">> = [
 const mobileTabs: ReadonlyArray<Tab> = [
   // Thunks, not elements: module-level JSX would be built outside a render
   // (and outside the server's hydration context) before any page exists.
-  { href: "/", label: "Overview", section: "overview", icon: () => <HomeIcon /> },
+  { href: "/overview", label: "Overview", section: "overview", icon: () => <HomeIcon /> },
   { href: "/top/tracks", label: "Top", section: "top", icon: () => <TrendIcon /> },
   { href: "/library", label: "Library", section: "library", icon: () => <LibraryIcon /> },
   { href: "/settings", label: "Settings", section: "settings", icon: () => <SettingsIcon /> },
@@ -94,7 +75,7 @@ const mobileTabs: ReadonlyArray<Tab> = [
 
 /** Which tab a URL belongs to; a job or transfer page stays in Library. */
 function sectionFor(pathname: string): string {
-  if (pathname === "/") return "overview";
+  if (pathname === "/overview") return "overview";
   if (pathname.startsWith("/top")) return "top";
   if (pathname.startsWith("/library")) return "library";
   if (pathname.startsWith("/settings")) return "settings";
@@ -116,110 +97,6 @@ export function syncedLabel(lastSyncAt: number | null | undefined, now = Date.no
   if (hours < 24) return `synced ${hours}h ago`;
 
   return `synced ${Math.round(hours / 24)}d ago`;
-}
-
-/**
- * The avatar menu: Settings, the public profile when the account has a
- * username, and Sign out. The account itself is the trigger.
- */
-function AccountMenu() {
-  const session = useSession();
-  const navigate = useNavigate();
-
-  // The public profile is opt-in; the item appears only once there is a name
-  // to open. One cached read serves both the desktop and the phone menu.
-  onSettled(() => {
-    void loadProfileUsername();
-  });
-
-  const account = () => {
-    const state = session.state();
-
-    return state.status === "signed-in" ? state.data.account : null;
-  };
-
-  const signOut = async () => {
-    try {
-      await api.logout();
-    } catch (error) {
-      // A 401 means the cookie is already gone, so the client may sign out.
-      // Anything else (a dropped connection, a 5xx) leaves the HttpOnly cookie
-      // valid: clearing the UI would only pretend, and the next visit would
-      // still be signed in.
-      if (!Predicate.isTagged(error, "Unauthorized")) {
-        captureError(error);
-        toast("Couldn't sign you out", {
-          description: apiFailureMessage(error),
-        });
-
-        return;
-      }
-    }
-
-    resetAnalytics();
-    session.clear();
-    navigate("/");
-  };
-
-  return (
-    <Show when={account()}>
-      {(value) => (
-        <Menu
-          onAction={(action) => {
-            if (action === "signout") void signOut();
-          }}
-        >
-          <MenuTrigger
-            aria-label={`Account menu for ${value().displayName}`}
-            class="grid size-11 shrink-0 place-items-center rounded-pill border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
-          >
-            <Avatar
-              name={value().displayName}
-              src={value().avatarUrl}
-              size="sm"
-            />
-          </MenuTrigger>
-          <MenuContent class="min-w-56 rounded-tile border border-line bg-surface p-1.5 font-sans text-body shadow-[0_18px_40px_rgb(18_18_18_/_0.16)]">
-            <p class="px-3 py-2 text-small text-mute">{value().displayName}</p>
-            <MenuSeparator class="my-1 h-px bg-line" />
-            <MenuItem
-              value="settings"
-              class="no-underline cursor-pointer rounded-control px-3 py-2 outline-none data-highlighted:bg-prev"
-              render={(props) => (
-                <a {...props} href="/settings">
-                  Settings
-                </a>
-              )}
-            >
-              Settings
-            </MenuItem>
-            <Show when={profileUsername()}>
-              {(name) => (
-                <MenuItem
-                  value="profile"
-                  class="no-underline cursor-pointer rounded-control px-3 py-2 outline-none data-highlighted:bg-prev"
-                  render={(props) => (
-                    <a {...props} href={`/@${name()}`}>
-                      Your profile
-                    </a>
-                  )}
-                >
-                  Your profile
-                </MenuItem>
-              )}
-            </Show>
-            <MenuSeparator class="my-1 h-px bg-line" />
-            <MenuItem
-              value="signout"
-              class="no-underline cursor-pointer rounded-control px-3 py-2 text-down outline-none data-highlighted:bg-down-bg"
-            >
-              Sign out
-            </MenuItem>
-          </MenuContent>
-        </Menu>
-      )}
-    </Show>
-  );
 }
 
 /** The sources link: what is connected, and how fresh the last sync is. */
@@ -262,28 +139,6 @@ function SourcesChip() {
       </Show>
       <span>{label()}</span>
     </a>
-  );
-}
-
-/** The search field, a placeholder until the command palette lands. */
-function SearchButton() {
-  return (
-    <button
-      type="button"
-      aria-label="Search, jump or run a command (coming soon)"
-      onClick={() =>
-        toast("Search is coming soon", {
-          description: "For now, use the tabs to move around.",
-        })
-      }
-      class="hidden min-h-10 w-72 items-center gap-2 rounded-control border border-line bg-surface px-3 py-2 text-left text-small text-mute transition-colors duration-[var(--dur-hover)] hover:border-mute/40 hover:text-ink lg:flex"
-    >
-      <SearchIcon />
-      <span class="flex-1 truncate">Search, jump or run…</span>
-      <kbd class="rounded-[5px] border border-line bg-paper px-1.5 font-mono text-mono-data text-mute">
-        ⌘K
-      </kbd>
-    </button>
   );
 }
 
@@ -374,7 +229,7 @@ export function AppShell(props: { children?: JSX.Element }) {
       <SkipLink />
       <header class="app-chrome-desktop sticky top-0 z-40 hidden border-b border-line bg-paper/95 pt-[var(--safe-top)] backdrop-blur-sm md:block">
         <div class="mx-auto flex min-h-[72px] w-full max-w-[1440px] items-center gap-6 px-page">
-          <a href="/" aria-label="Spotistats home" class="no-underline shrink-0">
+          <a href="/overview" aria-label="Spotistats home" class="no-underline shrink-0">
             <LogoLockup size={34} />
           </a>
           <nav aria-label="Main" class="flex items-center gap-1">
@@ -385,7 +240,6 @@ export function AppShell(props: { children?: JSX.Element }) {
             </For>
           </nav>
           <div class="ml-auto flex items-center gap-2.5">
-            <SearchButton />
             <SourcesChip />
             <AccountMenu />
           </div>
@@ -394,7 +248,7 @@ export function AppShell(props: { children?: JSX.Element }) {
 
       {/* The phone's top bar keeps only the wordmark and the avatar. */}
       <header class="app-chrome-mobile sticky top-0 z-40 flex min-h-14 items-center justify-between border-b border-line bg-paper/95 px-page pt-[var(--safe-top)] backdrop-blur-sm md:hidden">
-        <a href="/" aria-label="Spotistats home" class="no-underline">
+        <a href="/overview" aria-label="Spotistats home" class="no-underline">
           <LogoLockup size={26} />
         </a>
         <Show
@@ -402,7 +256,7 @@ export function AppShell(props: { children?: JSX.Element }) {
           fallback={<AccountMenu />}
         >
           <a
-            href={focusedCancel() ?? "/"}
+            href={focusedCancel() ?? "/overview"}
             class="no-underline text-small text-mute transition-colors duration-[var(--dur-hover)] hover:text-ink"
           >
             Cancel

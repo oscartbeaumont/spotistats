@@ -1,41 +1,20 @@
-import { For, Show } from "solid-js";
+import { Show } from "solid-js";
 
 import type { ServiceId } from "~/api";
-import { capture } from "~/client/analytics";
-import {
-  authStartPath,
-  ctaLabel,
-  landingServices,
-  needsServicePicker,
-} from "~/lib/landing";
+import { useSession } from "~/client/session";
+import { ctaLabel } from "~/lib/landing";
 import { buttonStyles } from "~/ui/Button";
-import { Dialog, DialogContent, DialogTrigger } from "~/ui/Dialog";
-import { ServiceIcon } from "~/ui/ServiceIcon";
 
 import { ArrowRightIcon } from "./Icons";
-
-/** The browser's IANA zone; the account's days and hours are local to it. */
-function browserTimezone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  } catch {
-    return "UTC";
-  }
-}
-
-/** Leaves the page for a service's OAuth flow, carrying the browser zone. */
-function beginSignIn(service: ServiceId): void {
-  capture("login_started", { source: "landing" });
-  window.location.assign(authStartPath(service, browserTimezone()));
-}
+import { SignInDialog } from "./SignInDialog";
 
 /**
  * The two primary calls to action.
  *
- * One live service goes straight to sign-in, named ("Connect Spotify"). A
- * choice of services opens a picker first; each item starts that service's
- * OAuth flow with the browser's timezone, so the new account is local from the
- * first sync. The sample account is always one click away.
+ * Both open the same sign-in dialog, named for the service when Spotify is the
+ * only one live ("Connect Spotify") and "Get started" when there is a choice.
+ * The sample account is always one click away. A signed-in visitor gets a
+ * link to their overview instead of a second sign-in.
  */
 export function StartActions(props: {
   enabled: readonly ServiceId[];
@@ -45,69 +24,45 @@ export function StartActions(props: {
   sampleLink?: boolean;
   class?: string;
 }) {
+  const session = useSession();
   const tone = () => props.tone ?? "paper";
   const label = () => ctaLabel(props.enabled);
   const primaryClass = () =>
     buttonStyles(tone() === "cobalt" ? "inverse" : "primary", "lg");
 
   return (
-    <div class={`flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center ${props.class ?? ""}`}>
+    <div
+      class={`flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center ${props.class ?? ""}`}
+    >
       <Show
-        when={needsServicePicker(props.enabled)}
+        when={session.signedIn()}
         fallback={
-          <a
-            href="/signin"
-            class={primaryClass()}
-            onClick={() => capture("login_started", { source: "landing" })}
-          >
-            {label()}
-            <ArrowRightIcon class="size-4" />
-          </a>
+          <SignInDialog
+            enabled={props.enabled}
+            trigger={(triggerProps) => (
+              <button {...triggerProps} type="button" class={primaryClass()}>
+                {label()}
+                <ArrowRightIcon class="size-4" />
+              </button>
+            )}
+          />
         }
       >
-        <Dialog>
-          <DialogTrigger variant={tone() === "cobalt" ? "inverse" : "primary"} size="lg">
-            {label()}
-            <ArrowRightIcon class="size-4" />
-          </DialogTrigger>
-          <DialogContent
-            title="Choose a service"
-            description="Sign in with the service you already use. You can connect the rest later in Settings."
-          >
-            <ul class="grid gap-2">
-              <For each={landingServices(props.enabled).filter((service) => service.enabled)}>
-                {(service) => (
-                  <li>
-                    <button
-                      type="button"
-                      onClick={() => beginSignIn(service.id)}
-                      class="flex w-full items-center gap-3 rounded-control border border-line bg-surface p-3 text-left transition-colors duration-[var(--dur-hover)] hover:bg-prev/50"
-                    >
-                      <ServiceIcon service={service.id} tone="solid" />
-                      <span class="min-w-0 flex-1">
-                        <span class="block text-body font-semibold text-ink">
-                          {service.name}
-                        </span>
-                        <span class="block text-small text-mute">
-                          {service.description}
-                        </span>
-                      </span>
-                      <ArrowRightIcon class="size-4 shrink-0 text-mute" />
-                    </button>
-                  </li>
-                )}
-              </For>
-            </ul>
-          </DialogContent>
-        </Dialog>
+        <a href="/overview" class={primaryClass()}>
+          Open your overview
+          <ArrowRightIcon class="size-4" />
+        </a>
       </Show>
 
       <Show when={props.sampleLink ?? true}>
         <a
-          href="/?sample=1"
-          class={buttonStyles(tone() === "cobalt" ? "inverse-outline" : "secondary", "lg")}
+          href="/overview?sample=1"
+          class={buttonStyles(
+            tone() === "cobalt" ? "inverse-outline" : "secondary",
+            "lg",
+          )}
         >
-          Explore a sample account
+          Try without an account
         </a>
       </Show>
     </div>

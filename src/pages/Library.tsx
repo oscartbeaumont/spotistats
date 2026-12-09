@@ -140,7 +140,7 @@ export default function LibraryPage() {
               when={identities().length > 0}
               fallback="Nothing is connected yet. Connect a service to import your history."
             >
-              Everything we have kept for you, and everything you can do with it.
+              Back up your music and export your listening history.
             </Show>
           </p>
         </div>
@@ -157,7 +157,7 @@ export default function LibraryPage() {
         when={snapshot()}
         fallback={
           <p class="mt-8 text-body text-mute">
-            Sign in to see the library you have kept.
+            Sign in to see your library.
           </p>
         }
       >
@@ -184,8 +184,8 @@ export default function LibraryPage() {
                 Back up a service
               </h2>
               <p class="mt-2 flex-1 text-body text-mute">
-                A zip file of every playlist and saved track, ready to restore
-                later.
+                Download a zip of every playlist and saved track. You can
+                restore it later.
               </p>
               <Show
                 when={canBackup()}
@@ -285,7 +285,7 @@ function EmptyLibrary(props: {
     },
     {
       title: "Back up",
-      body: "Download everything as a zip you can restore later.",
+      body: "Download your playlists and saved tracks as a zip you can restore later.",
     },
     {
       title: "Import history",
@@ -300,8 +300,8 @@ function EmptyLibrary(props: {
           Connect a service
         </h2>
         <p class="mt-1 text-body text-mute">
-          Pick the service your listening lives in. You can connect more than
-          one and move music between them.
+          Pick the service you listen on. You can connect more than one and
+          move music between them.
         </p>
 
         <ul class="mt-2">

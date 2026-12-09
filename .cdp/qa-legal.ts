@@ -30,8 +30,12 @@ export default {
           1,
           "the public header is not doubled",
         );
-        assert.equal(await contentsLinks(page), 9);
-        await page.getByText("Draft for review").waitFor();
+        assert.equal(await contentsLinks(page), 15);
+        assert.equal(
+          await page.getByText("Draft for review").count(),
+          0,
+          "the privacy policy is not marked as a draft",
+        );
         await page.getByRole("heading", { name: "YouTube API Services" }).waitFor();
 
         const hrefs = await page
@@ -56,21 +60,22 @@ export default {
 
         if (!desktop) {
           await details.locator("summary").click();
-          await page.getByText("Contents · 9 sections").waitFor();
+          await page.getByText("Contents · 15 sections").waitFor();
           await assertNoHorizontalOverflow(page, "privacy phone");
         }
       },
     },
     {
-      name: "the security policy covers sessions and token encryption",
+      name: "the security policy describes the hosting and encryption model",
       run: async (page: any) => {
         await page.goto("/security");
         await page.getByRole("heading", { name: "Security policy", level: 1 }).waitFor();
         const text = await page.locator("main").innerText();
 
-        assert.match(text, /ss_session/);
-        assert.match(text, /AES-256-GCM/);
-        assert.match(text, /SHA-256/);
+        assert.match(text, /Cloudflare/);
+        assert.match(text, /partitioned by account/);
+        assert.match(text, /encrypted at rest/);
+        assert.doesNotMatch(text, /SOC 2|ISO 27001/);
         assert.equal(await contentsLinks(page), 5);
         await assertNoHorizontalOverflow(page, "security");
       },

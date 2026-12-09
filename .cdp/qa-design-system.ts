@@ -90,7 +90,7 @@ export default {
           };
 
           return {
-            primary: find("Play your month"),
+            primary: find("Rewind"),
             secondary: find("Export"),
             danger: find("Delete account"),
             loading: find("Loading"),
@@ -117,18 +117,18 @@ export default {
     {
       name: "keyboard focus draws a 2px cobalt ring",
       run: async (page: any) => {
-        await page.getByRole("button", { name: "Play your month" }).focus();
+        await page.getByRole("button", { name: "Rewind" }).focus();
         await page.keyboard.press("Tab");
         await page.keyboard.press("Shift+Tab");
 
         let ring = await focusRing(page);
 
-        for (let attempt = 0; attempt < 40 && !ring.text.includes("Play your month"); attempt += 1) {
+        for (let attempt = 0; attempt < 40 && !ring.text.includes("Rewind"); attempt += 1) {
           await page.keyboard.press("Tab");
           ring = await focusRing(page);
         }
 
-        assert.match(ring.text, /Play your month/);
+        assert.match(ring.text, /Rewind/);
         assert.equal(ring.width, "2px");
         assert.equal(ring.offset, "2px");
         assert.match(ring.colour, /rgb\(47, 75, 255\)/);

@@ -62,6 +62,12 @@ export interface MiddlewareRoutes {
    * stays hidden.
    */
   handleNowPlaying?(request: Request): Promise<Response | null>;
+  /**
+   * `GET /api/spotify/playback-token` (T35). Optional like now-playing: a
+   * worker without it still serves every page, and Rewind simply cannot start
+   * playback.
+   */
+  handlePlaybackToken?(request: Request): Promise<Response | null>;
   /** `/api/auth/*`: the generic OAuth start and callback routes (T11). */
   authHandler(request: Request): Promise<Response>;
   /**
@@ -93,8 +99,9 @@ export interface MiddlewareRoutes {
   proxyPostHog(request: Request): Promise<Response>;
   /**
    * The session behind the request, or `null`. The page render needs it before
-   * the HTML is written so `/` can server-render the landing page or the
-   * overview, and a protected page can redirect without a flash.
+   * the HTML is written so `/` server-renders the landing page and `/overview`
+   * renders the sample or the dashboard without a flash, and a protected page
+   * can redirect without one.
    *
    * A rejected promise means the lookup itself failed (the database or the
    * flags service); that is not the same as "signed out" and must not send a
@@ -509,6 +516,16 @@ export function createMiddleware(routes: MiddlewareRoutes) {
         return withSecurityHeaders(nowPlaying);
       }
 
+      const playbackToken = routes.handlePlaybackToken
+        ? await routes.handlePlaybackToken(request)
+        : null;
+
+      if (playbackToken !== null) {
+        setHeader(playbackToken, "Cache-Control", "no-store");
+
+        return withSecurityHeaders(playbackToken);
+      }
+
       const live = await routes.handleJobLive(request);
 
       if (live !== null) {
@@ -620,7 +637,7 @@ export function createMiddleware(routes: MiddlewareRoutes) {
       return withSecurityHeaders(
         new Response(null, {
           status: 302,
-          headers: { location: "/", "cache-control": "no-store" },
+          headers: { location: "/overview", "cache-control": "no-store" },
         }),
       );
     }

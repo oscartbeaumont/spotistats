@@ -567,6 +567,7 @@ describe("auth", () => {
       externalUserId: "cdp-demo",
       displayName: "Demo listener",
       email: null,
+      emailVerified: false,
       avatarUrl: null,
     });
   });

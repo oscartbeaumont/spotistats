@@ -22,9 +22,9 @@ const inkButton =
   "no-underline inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-control bg-ink px-4 text-small font-semibold text-white transition-colors duration-[var(--dur-hover)] hover:bg-ink/90";
 
 /**
- * The chrome for signed-out pages: the landing page, sign-in, the policies,
- * a public profile and the 404. It is deliberately quieter than the app shell
- * so the page itself is the thing you look at.
+ * The chrome for public pages: sign-in, the sample overview, the policies, a
+ * public profile and the 404. It is deliberately quieter than the app shell so
+ * the page itself is the thing you look at. The landing draws its own nav.
  *
  * Four pages have their own header in the reference. Sign-in is the one
  * public page with somewhere to go back to and no reason to link the policies
@@ -68,7 +68,7 @@ export function PublicLayout(props: { children?: JSX.Element }) {
                   when={!session.signedIn()}
                   fallback={
                     <a
-                      href="/"
+                      href="/overview"
                       class="no-underline font-semibold text-ink transition-colors duration-[var(--dur-hover)] hover:text-mute"
                     >
                       Your overview
@@ -107,24 +107,6 @@ export function PublicLayout(props: { children?: JSX.Element }) {
                 }
               >
                 <div class="flex min-w-0 items-center gap-2">
-                  <a
-                    href="/"
-                    aria-label="Back to home"
-                    class="no-underline text-ink md:hidden"
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      class="size-5"
-                      aria-hidden="true"
-                    >
-                      <path d="m15 5-7 7 7 7" />
-                    </svg>
-                  </a>
                   <a href="/" aria-label="Spotistats home" class="no-underline">
                     <LogoWordmark size={34} />
                   </a>
@@ -149,15 +131,12 @@ export function PublicLayout(props: { children?: JSX.Element }) {
                   }
                 >
                   <span class="text-small text-mute md:hidden">{legalName()}</span>
-                  <a href="/" class={navLink + " hidden md:inline"}>
-                    Back to home
-                  </a>
                 </Show>
               </nav>
             </div>
           </Match>
 
-          {/* Sign-in, the landing house style and every other public page. */}
+          {/* Sign-in, the sample overview and every other public page. */}
           <Match when={true}>
             <div class="mx-auto flex w-full max-w-[1440px] items-center justify-between gap-4 px-page py-4">
               <a href="/" aria-label="Spotistats home" class="no-underline">
@@ -165,40 +144,31 @@ export function PublicLayout(props: { children?: JSX.Element }) {
                     public page keeps the tiled lockup. */}
                 {signIn() ? <LogoWordmark size={34} /> : <LogoLockup size={34} />}
               </a>
-              <nav aria-label="Site" class="flex items-center gap-5 text-small">
-                {signIn() ? (
+              <Show when={!signIn()}>
+                <nav aria-label="Site" class="flex items-center gap-5 text-small">
+                  {/* The policy links repeat in the footer, which keeps the
+                      header on one row at 390 where the sign-in button is the
+                      one action. */}
                   <a
-                    href="/"
-                    class="no-underline text-mute transition-colors duration-[var(--dur-hover)] hover:text-ink"
+                    href="/privacy"
+                    class="no-underline hidden text-mute transition-colors duration-[var(--dur-hover)] hover:text-ink sm:inline"
                   >
-                    Back <span class="hidden sm:inline">to home</span>
+                    Privacy
                   </a>
-                ) : (
-                  <>
-                    {/* The policy links repeat in the footer, which keeps the
-                        header on one row at 390 where the sign-in button is the
-                        one action. */}
-                    <a
-                      href="/privacy"
-                      class="no-underline hidden text-mute transition-colors duration-[var(--dur-hover)] hover:text-ink sm:inline"
-                    >
-                      Privacy
-                    </a>
-                    <a
-                      href="/terms"
-                      class="no-underline hidden text-mute transition-colors duration-[var(--dur-hover)] hover:text-ink sm:inline"
-                    >
-                      Terms
-                    </a>
-                    <a
-                      href="/signin"
-                      class="no-underline whitespace-nowrap rounded-control border border-line bg-surface px-3.5 py-2 font-semibold text-ink transition-colors duration-[var(--dur-hover)] hover:border-mute/40"
-                    >
-                      Sign in
-                    </a>
-                  </>
-                )}
-              </nav>
+                  <a
+                    href="/terms"
+                    class="no-underline hidden text-mute transition-colors duration-[var(--dur-hover)] hover:text-ink sm:inline"
+                  >
+                    Terms
+                  </a>
+                  <a
+                    href="/signin"
+                    class="no-underline whitespace-nowrap rounded-control border border-line bg-surface px-3.5 py-2 font-semibold text-ink transition-colors duration-[var(--dur-hover)] hover:border-mute/40"
+                  >
+                    Sign in
+                  </a>
+                </nav>
+              </Show>
             </div>
           </Match>
         </Switch>

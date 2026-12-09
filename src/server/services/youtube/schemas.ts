@@ -236,6 +236,7 @@ export const UserInfo = Schema.Struct({
   sub: Schema.String,
   name: Schema.optional(Schema.NullOr(Schema.String)),
   email: Schema.optional(Schema.NullOr(Schema.String)),
+  verified_email: Schema.optional(Schema.NullOr(Schema.Boolean)),
   picture: Schema.optional(Schema.NullOr(Schema.String)),
 });
 

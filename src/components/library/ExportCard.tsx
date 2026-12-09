@@ -33,7 +33,7 @@ export function ExportCard() {
     <section class="min-w-0 rounded-tile bg-surface p-pad">
       <h2 class="text-card-title font-semibold text-ink">Export your plays</h2>
       <p class="mt-2 text-body text-mute">
-        Every play, as JSON or CSV. Yours to keep, no expiry.
+        Download every play as JSON or CSV.
       </p>
 
       <div class="mt-4 flex gap-2">

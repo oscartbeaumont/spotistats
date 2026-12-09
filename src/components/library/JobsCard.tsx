@@ -181,8 +181,8 @@ export function JobsCard(props: {
           fallback={
             <Show when={props.error === null}>
               <p class="mt-3 text-body text-mute">
-                Nothing has run yet. Backups, imports and transfers appear here
-                while they work, and stay after you close the tab.
+                No jobs yet. Backups, imports and transfers appear here while
+                they run, and stay listed after you close the tab.
               </p>
             </Show>
           }

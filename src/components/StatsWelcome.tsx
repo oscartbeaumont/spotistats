@@ -11,14 +11,14 @@ export function StatsWelcome(props: { historyOn: boolean; class?: string }) {
   const steps = () =>
     props.historyOn
       ? [
-          "Your connection is on and history consent is recorded",
-          "Play something in your music service",
-          "Come back here: your first chart appears within a minute",
+          "History is on for a connected service",
+          "Play something on that service",
+          "Check back after the next sync",
         ]
       : [
           "Open Settings → Connections",
-          "Choose a service and turn on History sync",
-          "Come back here: your first chart appears within a minute",
+          "Turn on history for a service",
+          "Check back after the next sync",
         ];
   return (
     <section
@@ -29,8 +29,8 @@ export function StatsWelcome(props: { historyOn: boolean; class?: string }) {
       </h2>
       <p class="mt-2 text-body text-mute">
         {props.historyOn
-          ? "History is on. The next time you listen, your tiles and charts fill in."
-          : "One switch per service. Spotistats reads the plays you allow and keeps them for you."}
+          ? "Nothing recorded yet. New plays are added each time Spotistats syncs."
+          : "History is off for every service. Turn it on to start recording plays."}
       </p>
       <ul class="mt-3 space-y-1.5">
         <For each={steps()}>
@@ -46,7 +46,7 @@ export function StatsWelcome(props: { historyOn: boolean; class?: string }) {
         href="/settings/connections"
         class={`${buttonStyles("primary", "md")} mt-4 w-full`}
       >
-        Go to connections
+        Open Connections
       </a>
     </section>
   );

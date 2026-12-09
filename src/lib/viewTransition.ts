@@ -24,8 +24,20 @@ export function runViewTransition(
   direction: ViewTransitionDirection,
   kind: ViewTransitionKind = "page",
 ) {
+  if (typeof document === "undefined") {
+    void update();
+
+    return null;
+  }
+
+  const root = document.documentElement;
+
+  // A navigation can land during the first document load's staggered entrance.
+  // If the marker is still on <html>, the incoming page's sections are still
+  // mid-animation and the snapshot would capture that frame; drop it first.
+  root.removeAttribute("data-page-enter");
+
   if (
-    typeof document === "undefined" ||
     typeof document.startViewTransition !== "function" ||
     reducedMotion()
   ) {
@@ -34,7 +46,6 @@ export function runViewTransition(
     return null;
   }
 
-  const root = document.documentElement;
   const attribute = `${kind}-${direction}`;
 
   root.dataset["vt"] = attribute;

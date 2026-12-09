@@ -23,31 +23,31 @@ export const transferSteps = [
     id: "from",
     label: "From",
     title: "Where are you moving from?",
-    subtitle: "Pick the service your playlists live in today. We only read until you start the transfer.",
+    subtitle: "Pick the service your playlists are on now. Nothing changes until you start the transfer.",
   },
   {
     id: "what",
     label: "What",
     title: "What do you want to move?",
-    subtitle: "Choose the playlists and libraries to take with you. You can change this until you start.",
+    subtitle: "Choose the playlists and saved music to move. You can change this until you start.",
   },
   {
     id: "to",
     label: "To",
     title: "Where are you moving to?",
-    subtitle: "Only services that can write playlists appear here. You can connect another one without leaving this page.",
+    subtitle: "Only services that can receive playlists appear here.",
   },
   {
     id: "options",
     label: "Options",
-    title: "Last details",
-    subtitle: "Two choices, then we start. Everything here can be changed while the transfer waits for you.",
+    title: "Matching and playlist names",
+    subtitle: "Choose how unsure matches are handled and how new playlists are named.",
   },
   {
     id: "start",
     label: "Start",
     title: "Start the transfer",
-    subtitle: "We read, match and write. You can close this tab once it is running.",
+    subtitle: "We read your library, find each track on the target and add it. You can close this tab once it's running.",
   },
 ] as const;
 
@@ -569,7 +569,7 @@ function phaseDetail(
 
       const left = counts.review + counts.missing;
 
-      return left === 0 ? "Nothing to review" : `${left.toLocaleString("en-GB")} need you`;
+      return left === 0 ? "Nothing to review" : `${left.toLocaleString("en-GB")} to review`;
     }
     case "Writing":
       if (pausedHere) return "Paused at the daily limit";
@@ -711,18 +711,18 @@ export function progressDetail(snapshot: JobSnapshot, target: ServiceId | null):
   const left = progress === null ? 0 : Math.max(0, progress.total - progress.done);
 
   if (snapshot.status === "waiting_quota") {
-    return `Writing stopped at the daily limit. ${left.toLocaleString("en-GB")} tracks are queued and ready.`;
+    return `Paused at ${name}'s daily limit. The remaining ${left.toLocaleString("en-GB")} tracks continue automatically when it resets.`;
   }
 
-  if (snapshot.status === "queued") return "Waiting for a worker to pick it up.";
+  if (snapshot.status === "queued") return "Queued. It starts shortly.";
 
   switch (snapshot.phase) {
     case "reading":
       return `Reading your library from the source.`;
     case "matching":
-      return `Finding each track in ${name}'s catalog.`;
+      return `Finding each track on ${name}.`;
     case "writing":
-      return `Writing in the order you reviewed it.`;
+      return `Adding tracks to ${name} in their original order.`;
     default:
       return progress?.label ?? `Working through your library.`;
   }

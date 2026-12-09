@@ -3,44 +3,53 @@ import { LegalLayout, legalLink, legalList, type LegalSection } from "~/componen
 const advisories =
   "https://github.com/oscartbeaumont/spotistats/security/advisories/new";
 
-/** How the rebuilt app protects an account and how to report a problem. */
+/**
+ * How Spotistats protects your data and how to report a problem.
+ *
+ * This page describes the model, not every measure; keep it true to
+ * `src/server/session.ts`, `src/server/crypto.ts` and `src/server/userStore`.
+ */
 export default function SecurityPage() {
   const sections: LegalSection[] = [
     {
       id: "how-we-protect-your-account",
-      title: "How we protect your account",
+      title: "How we protect your data",
       body: (
         <>
           <p>
-            <strong>Sessions.</strong> Signing in sets a single{" "}
-            <code>ss_session</code> cookie: 32 random bytes, HttpOnly, Secure,
-            SameSite=Lax, valid for 30 days and extended at most once an hour
-            while you use the app. The database stores only the SHA-256 hash of
-            the token, so a leaked database does not contain a usable session.
+            <strong>Hosted on Cloudflare.</strong> Spotistats runs entirely on
+            Cloudflare's current platform. The app, your account records, your
+            listening history and your files are all stored there, so we run no
+            servers of our own.
           </p>
           <p>
-            <strong>Cross-site requests.</strong> Every mutating request under{" "}
-            <code>/api/</code> must carry an <code>Origin</code> header naming
-            the site, on top of SameSite. The OAuth callback is the one
-            deliberate exception.
+            <strong>Your history is kept separately.</strong> Each person's
+            listening history lives in its own store, partitioned by account.
+            Requests for your data can only reach your store.
           </p>
           <p>
-            <strong>Service tokens.</strong> Access and refresh tokens are
-            encrypted with AES-256-GCM and a random 12-byte IV per value before
-            they reach storage. The key is a Worker secret and never leaves the
-            server.
+            <strong>Encrypted in transit and at rest.</strong> All traffic to
+            Spotistats uses HTTPS, and stored data is encrypted at rest. The
+            tokens that connect your music services are encrypted with modern
+            encryption before they are stored, with keys kept separate from the
+            data.
           </p>
           <p>
-            <strong>OAuth.</strong> Every authorization flow uses a random,
-            single-use state that expires after 10 minutes and is bound to the
-            browser that started it. Codes are exchanged server-side; your music
-            service password is never seen by Spotistats.
+            <strong>Limited access.</strong> Uploads and backups are private and
+            can only be fetched by the signed-in account they belong to.
+            Access to the infrastructure is restricted to the people who
+            run Spotistats, and only when needed to operate the service.
           </p>
           <p>
-            <strong>Your data.</strong> Plays live in a per-account store that
-            only your account can address. Uploads and backups are private R2
-            objects, reachable only through an authenticated route, and expire
-            on a schedule.
+            <strong>Sign-in through your music service.</strong> You sign in
+            with a service you already use, so Spotistats never sees or stores
+            your password. Sessions are held in a secure cookie that scripts on
+            the page cannot read.
+          </p>
+          <p>
+            No service can promise perfect security. If we learn of a breach
+            that affects your data, we will tell you and explain what we are
+            doing about it.
           </p>
         </>
       ),
@@ -64,8 +73,8 @@ export default function SecurityPage() {
           </p>
           <p>
             Include enough detail to reproduce the problem: the URL, the steps,
-            and what you expected to happen. We will acknowledge the report and
-            keep you updated as we investigate.
+            and what you expected to happen. We will acknowledge your report and
+            keep you updated while we investigate.
           </p>
         </>
       ),
@@ -140,11 +149,11 @@ export default function SecurityPage() {
   return (
     <LegalLayout
       title="Security policy"
-      updated="8 December 2026"
+      updated="9 December 2026"
       intro={
         <p>
-          How Spotistats stores your account and listening history, what it does
-          to keep other people out, and how to report a problem.
+          How Spotistats keeps your account and listening history safe, and how
+          to report a security problem.
         </p>
       }
       sections={sections}

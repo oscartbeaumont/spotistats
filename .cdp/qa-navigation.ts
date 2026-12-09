@@ -64,19 +64,24 @@ export default {
       },
     },
     {
-      name: "the signed-in overview is server-rendered, with no landing flash",
-      note: "The raw HTML names the account and never contains the landing headline, so hydration has nothing to swap.",
+      name: "the signed-in overview is server-rendered at /overview",
+      note: "The raw HTML names the account, while the site root stays the landing page for everyone.",
       run: async (page: any) => {
-        const html = await page.evaluate(() => fetch("/").then((response) => response.text()));
+        const html = await page.evaluate(() =>
+          fetch("/overview").then((response) => response.text()),
+        );
 
         assert.match(html, new RegExp(demoDisplayName), "the shell is in the HTML");
         assert.match(html, /ss-session/, "the session snapshot is embedded");
-        // The page title uses the same words, so the badge is the landing's
-        // own marker.
-        assert.doesNotMatch(
-          html,
-          /Weekly stats and a story for every month/i,
-          "the landing page is not rendered",
+
+        const landing = await page.evaluate(() =>
+          fetch("/").then((response) => response.text()),
+        );
+
+        assert.match(
+          landing,
+          /Keep a full history of your listening/i,
+          "the site root stays the landing page when signed in",
         );
       },
     },
@@ -98,7 +103,7 @@ export default {
         });
 
         await page.setViewportSize({ width: 1440, height: 900 });
-        await page.goto("/");
+        await page.goto("/overview");
         await page.locator("main h1").waitFor();
         await page.waitForTimeout(400);
 
@@ -128,7 +133,7 @@ export default {
       name: "desktop tabs navigate and animate the page change",
       run: async (page: any) => {
         await page.setViewportSize({ width: 1440, height: 900 });
-        await page.goto("/");
+        await page.goto("/overview");
         await page.locator("main h1").waitFor();
         await recordTransitions(page);
 
@@ -193,7 +198,7 @@ export default {
       name: "a reduced-motion navigation updates without a transition",
       run: async (page: any) => {
         await page.emulateMedia({ reducedMotion: "reduce" });
-        await page.goto("/");
+        await page.goto("/overview");
         await page.locator("main h1").waitFor();
         await recordTransitions(page);
 
@@ -210,7 +215,7 @@ export default {
       name: "the avatar menu offers Settings and Sign out",
       run: async (page: any) => {
         await page.setViewportSize({ width: 1440, height: 900 });
-        await page.goto("/");
+        await page.goto("/overview");
         await page.getByRole("button", { name: new RegExp(`Account menu for ${demoDisplayName}`) }).click();
         await page.getByRole("menuitem", { name: "Settings" }).waitFor();
         await page.getByRole("menuitem", { name: "Sign out" }).waitFor();
@@ -234,7 +239,7 @@ export default {
       name: "mobile shows the tab bar and no desktop tab row",
       run: async (page: any) => {
         await page.setViewportSize({ width: 390, height: 844 });
-        await page.goto("/");
+        await page.goto("/overview");
         await page.locator("main h1").waitFor();
         await page.waitForTimeout(100);
 
@@ -252,7 +257,7 @@ export default {
       name: "mobile navigation switches tabs and keeps the bar",
       run: async (page: any) => {
         await page.setViewportSize({ width: 390, height: 844 });
-        await page.goto("/");
+        await page.goto("/overview");
         await page.locator("main h1").waitFor();
         await recordTransitions(page);
 
@@ -293,7 +298,7 @@ export default {
       name: "keyboard-only navigation reaches the tabs",
       run: async (page: any) => {
         await page.setViewportSize({ width: 1440, height: 900 });
-        await page.goto("/");
+        await page.goto("/overview");
         await page.locator("main h1").waitFor();
 
         const overview = page.getByRole("link", { name: "Overview", exact: true });
@@ -330,8 +335,9 @@ export default {
         await page.unroute("**/api/session/logout");
         await page.getByRole("button", { name: /Account menu/ }).first().click();
         await page.getByRole("menuitem", { name: "Sign out" }).click();
+        await page.waitForURL((url: URL) => url.pathname === "/");
         await page
-          .getByRole("heading", { name: /Your listening, kept and explained/ })
+          .getByRole("heading", { name: /Keep a full history of your listening/ })
           .waitFor();
         assert.equal(
           await page.locator("header.app-chrome-desktop").count(),

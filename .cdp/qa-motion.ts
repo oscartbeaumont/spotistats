@@ -453,7 +453,7 @@ export default {
       run: async (page: any) => {
         if ((page.viewportSize()?.width ?? 0) < 1000) return;
 
-        await page.goto("/");
+        await page.goto("/overview");
         await page.getByRole("region", { name: "Now playing" }).waitFor();
         await page.waitForTimeout(900);
 
@@ -488,7 +488,7 @@ export default {
         // A button's colour fade and its press scale share one transition
         // list; the unlayered `.press` rule must not replace it.
         const button = await page
-          .getByRole("link", { name: /Play your month/ })
+          .getByRole("link", { name: /Rewind/ })
           .first()
           .evaluate((element: Element) => {
             const style = getComputedStyle(element);
@@ -642,7 +642,7 @@ export default {
         await page.emulateMedia({ reducedMotion: null });
         await page.setViewportSize({ width: 320, height: 720 });
         await setFontScale(page, 200);
-        await page.goto("/");
+        await page.goto("/overview");
         await page.getByRole("region", { name: "Now playing" }).waitFor();
         await page.waitForTimeout(600);
 
@@ -675,7 +675,7 @@ export default {
       run: async (page: any) => {
         await page.setViewportSize({ width: 1024, height: 800 });
         await setFontScale(page, 100);
-        await page.goto("/");
+        await page.goto("/overview");
         await page.getByRole("region", { name: "Now playing" }).waitFor();
         await page.waitForTimeout(900);
 
@@ -715,7 +715,7 @@ export default {
       run: async (page: any) => {
         await page.setViewportSize({ width: 1440, height: 900 });
         await setFontScale(page, 100);
-        await page.goto("/");
+        await page.goto("/overview");
         await page.getByRole("region", { name: "Now playing" }).waitFor();
 
         // Focus the checked range item directly, as a screen reader's form
@@ -748,7 +748,7 @@ export default {
       run: async (page: any) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await setFontScale(page, 100);
-        await page.goto("/");
+        await page.goto("/overview");
         await page.getByRole("region", { name: "Now playing" }).waitFor();
         await page.waitForTimeout(600);
 

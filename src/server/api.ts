@@ -53,6 +53,7 @@ export const identityView = (identity: Identity): SessionIdentity | null => {
     externalUserId: identity.externalUserId,
     displayName: identity.displayName,
     email: identity.email,
+    emailVerified: identity.emailVerified,
     avatarUrl: identity.avatarUrl,
     scopes: identity.scopes,
     status: identity.status,

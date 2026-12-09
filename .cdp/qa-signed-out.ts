@@ -13,10 +13,10 @@ export default {
         const response = await page.goto("/");
         assert.equal(response?.status(), 200);
         await page
-          .getByRole("heading", { name: /Your listening, kept and explained/i })
+          .getByRole("heading", { name: /Keep a full history of your listening/i })
           .waitFor();
         await page
-          .getByRole("link", { name: /Explore a sample account/ })
+          .getByRole("link", { name: /Try without an account/ })
           .first()
           .waitFor();
         assert.match(await page.title(), /Spotistats/);
@@ -135,14 +135,14 @@ export default {
           .getByRole("heading", { name: "This page left no trace." })
           .waitFor();
         await page.getByRole("link", { name: "Privacy", exact: true }).first().waitFor();
-        await page.getByRole("link", { name: /Go to your overview/ }).waitFor();
+        await page.getByRole("link", { name: /Go to the home page/ }).waitFor();
       },
     },
     {
       name: "public pages fit 320px at 200% text",
       run: async (page: any) => {
         for (const [path, heading] of [
-          ["/", /Your listening, kept and explained/i],
+          ["/", /Keep a full history of your listening/i],
           ["/signin", /Pick up where your listening/i],
           ["/privacy", "Privacy policy"],
         ] as const) {

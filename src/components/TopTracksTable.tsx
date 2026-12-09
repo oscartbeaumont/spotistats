@@ -32,7 +32,7 @@ export function TopTracksTable(props: {
         when={rows().length > 0}
         fallback={
           <p class="px-pad py-8 text-small text-mute">
-            Tracks you play most will be ranked here.
+            No tracks to rank yet.
           </p>
         }
       >

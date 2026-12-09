@@ -25,7 +25,7 @@ export const siteName = "Spotistats";
 export const siteTitle = "Spotistats — Spotify listening stats, history & backup";
 
 export const siteDescription =
-  "Keep your Spotify listening history, see weekly stats and your top artists, then export a library you own. Free, open source and private.";
+  "Keep your Spotify listening history, see weekly stats and Rewind recaps, then export a library you own. Free, open source and private.";
 
 /**
  * Bump when the card's layout changes without its copy changing.
@@ -37,9 +37,9 @@ export const siteDescription =
 const ogCardTemplateVersion = 1;
 
 const ogCardCopy = [
-  "Your listening,",
-  "kept and explained.",
-  "Every play you have ever made, in one place you own. Weekly numbers, a story every month, and a library you can export.",
+  "Keep a full history",
+  "of your listening.",
+  "Every play you have ever made, in one place you own. Weekly numbers, a Rewind for any period, and a library you can export.",
   "1,734",
   "listens",
   "83.9h",
@@ -83,69 +83,6 @@ export const profileImage = (
 
 export const profileImageAlt = (displayName: string): string =>
   `${displayName}'s Spotistats listening card: totals and top artists.`;
-
-/** One question and answer, rendered on the landing page and in JSON-LD. */
-export interface SiteFaq {
-  readonly question: string;
-  readonly answer: string;
-}
-
-/**
- * The questions people actually ask before signing up.
- *
- * The landing page renders this list as a visible section and the same array
- * becomes the FAQPage node, so the structured data can never describe an
- * answer a visitor cannot read. Everything here has to be true of the build
- * that ships: Spotify is the live service, and the other services and the
- * transfer feature are described as coming soon until their flags are on.
- */
-export const siteFaq: readonly SiteFaq[] = [
-  {
-    question: "How do I see my Spotify stats?",
-    answer:
-      "Sign in with Spotify at spotistats.otbeaumont.me/signin. Spotistats reads the plays your account can access and turns them into weekly and all-time totals, top artists, top tracks and top albums. Turn on history to keep every play from then on.",
-  },
-  {
-    question: "What is Spotistats?",
-    answer:
-      "Spotistats is a free, open-source web app that keeps your listening history and turns it into stats, a monthly listening story and a library you can export. Spotify is the service available today.",
-  },
-  {
-    question: "Does Spotistats work with Apple Music, YouTube Music, Last.fm or SoundCloud?",
-    answer:
-      "Not yet. Spotify is the only service available today. Apple Music, YouTube Music, Last.fm and SoundCloud are coming soon.",
-  },
-  {
-    question: "Can I transfer playlists from Spotify to Apple Music?",
-    answer:
-      "Not yet. Playlist and library transfer is in development and is not available today. When it launches, Spotistats will match tracks between services, let you review uncertain matches, then write the playlists to the target service.",
-  },
-  {
-    question: "Can I back up my Spotify playlists and listening history?",
-    answer:
-      "Yes. Download your playlists, back up every playlist and saved track as an archive you can restore, or export every play as CSV or JSON.",
-  },
-  {
-    question: "How is Spotistats different from a yearly recap?",
-    answer:
-      "A yearly recap is one review at the end of one year. Spotistats keeps a running history you can explore at any time, compares weeks and months, and lets you export the data whenever you want.",
-  },
-  {
-    question: "Is Spotistats free?",
-    answer:
-      "Yes. Spotistats is free, has no ads, is open source and does not have a paid tier.",
-  },
-  {
-    question: "Does Spotistats see my password?",
-    answer:
-      "No. Sign-in happens through the music service's OAuth flow. Spotistats never receives your password.",
-  },
-  {
-    question: "Can I delete my data?",
-    answer:
-      "Yes. Settings → Data deletes your listening history, connections and account. Turning history off stops new plays from being stored.",
-  },
-];
 
 /** One step of a visible or structured breadcrumb trail. */
 export interface Breadcrumb {
@@ -201,6 +138,10 @@ const pages = new Map<string, Omit<PageMetadata, "path">>([
     indexable: true,
     breadcrumbs: [],
   }],
+  ["/overview", privatePage(
+    "Your overview — Spotistats",
+    "Your listening at a glance: totals, the busiest hours, and your top artists and tracks. The sample shows the same page without an account.",
+  )],
   ["/signin", page(
     "Sign in — Spotistats",
     "Sign in with Spotify to keep every play, see weekly listening stats, and export your history. A Spotistats account is created the first time you sign in.",
@@ -263,11 +204,11 @@ const pages = new Map<string, Omit<PageMetadata, "path">>([
   )],
   ["/settings/data", privatePage(
     "Your data — Spotistats",
-    "Export or delete the listening history, connections and account Spotistats holds.",
+    "Clear your listening history, review your connections, or delete your account.",
   )],
-  ["/story", privatePage(
-    "Your listening story — Spotistats",
-    "A full-screen recap of your listening: the months, artists and tracks that made your year.",
+  ["/rewind", privatePage(
+    "Your Rewind — Spotistats",
+    "A full-screen recap of your listening for any period: the artists, tracks, hours and days that stand out.",
   )],
   ["/@:username", privatePage(
     "A Spotistats profile",
@@ -333,12 +274,12 @@ export const canonicalUrl = (path: string, search = ""): string =>
   `${siteUrl}${path}${search}`;
 
 /**
- * Pages with public content of their own: the policies, the story, and a
+ * Pages with public content of their own: the policies, the rewind, and a
  * public profile. The sign-in screen is public but has no content to rank, so
  * it is not part of this set.
  */
 const contentPathSet = new Set(
-  ["/privacy", "/security", "/terms", "/story", "/@:username"].map(routeKey),
+  ["/privacy", "/security", "/terms", "/rewind", "/@:username"].map(routeKey),
 );
 
 export const isContentPath = (path: string): boolean => {
@@ -374,8 +315,6 @@ export interface ProfileStructuredData {
 }
 
 export interface JsonLdOptions {
-  /** Emit FAQPage. Only pass true when the same questions are on the page. */
-  readonly faq?: boolean;
   readonly breadcrumbs?: readonly Breadcrumb[];
   readonly profile?: ProfileStructuredData;
 }
@@ -439,7 +378,7 @@ const webApplicationNode = () => ({
   screenshot: siteImage,
   featureList: [
     "Spotify listening history",
-    "Weekly stats and a monthly listening story",
+    "Weekly stats and a Rewind for any period",
     "Top artists, tracks and albums",
     "Playlist, archive and listening-history export",
   ],
@@ -459,20 +398,6 @@ const breadcrumbNode = (breadcrumbs: readonly Breadcrumb[]) => {
     })),
   };
 };
-
-const faqNode = () => ({
-  "@type": "FAQPage",
-  "@id": `${siteUrl}/#faq`,
-  isPartOf: { "@id": websiteId },
-  mainEntity: siteFaq.map((item) => ({
-    "@type": "Question",
-    name: item.question,
-    acceptedAnswer: {
-      "@type": "Answer",
-      text: item.answer,
-    },
-  })),
-});
 
 /** The Person a ProfilePage is about, with the avatar only when published. */
 const profilePerson = (profile: ProfileStructuredData) => {
@@ -502,8 +427,7 @@ const profileNode = (profile: ProfileStructuredData) => ({
  * Structured data for the public site.
  *
  * The graph is the same on every public page, with the page's own breadcrumb
- * trail, its profile, and the FAQ appended only when the visitor can read the
- * questions on the page. Private pages emit none: the page is noindex, so the
+ * trail and its profile. Private pages emit none: the page is noindex, so the
  * markup would only add bytes.
  */
 export function jsonLdFor(options: JsonLdOptions = {}) {
@@ -515,10 +439,6 @@ export function jsonLdFor(options: JsonLdOptions = {}) {
 
   if (options.breadcrumbs !== undefined && options.breadcrumbs.length > 1) {
     graph.push(breadcrumbNode(options.breadcrumbs));
-  }
-
-  if (options.faq === true && siteFaq.length > 0) {
-    graph.push(faqNode());
   }
 
   if (options.profile !== undefined) {

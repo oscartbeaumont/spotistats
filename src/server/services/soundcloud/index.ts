@@ -532,6 +532,8 @@ export const createSoundCloudService = (
             externalUserId: me.urn,
             displayName: nonEmpty(me.username) ?? nonEmpty(me.full_name),
             email: nonEmpty(me.email),
+            // /me has no verification signal, so an address is unproven.
+            emailVerified: false,
             avatarUrl: nonEmpty(me.avatar_url),
           }),
         ),

@@ -17,13 +17,14 @@ import {
 } from "~/lib/signin";
 
 /**
- * The sign-in screen (T28).
+ * The direct sign-in page (T28), kept for OAuth callbacks, old links and the
+ * error and relogin notices. Landing visitors use the sign-in dialog instead.
  *
  * One button per enabled service, last-used first. A disabled service is
  * absent rather than a button that fails (ARCHITECTURE §9). The OAuth error
  * code in the URL becomes the red notice above the buttons; an expired or
- * rebuilt session becomes the butter notice below them. The card is only a
- * card on desktop: at 390 the buttons sit directly on the paper, as designed.
+ * rebuilt session becomes the butter notice below them. The return URL still
+ * decides where the callback lands.
  */
 export default function SignInPage() {
   const [params] = useSearchParams();
@@ -62,7 +63,7 @@ export default function SignInPage() {
       tone: "warn",
       title: "Sign in again",
       description:
-        "We have rebuilt Spotistats. Your listening history is safe.",
+        "Spotistats has been rebuilt, so you need to sign in once more. Your listening history is still here.",
     };
   });
 
@@ -108,7 +109,7 @@ export default function SignInPage() {
       value.startsWith("/") &&
       !value.startsWith("//")
       ? value
-      : "/";
+      : "/overview";
   };
 
   const startUrl = (service: ServiceId) => {
@@ -125,50 +126,18 @@ export default function SignInPage() {
 
   return (
     <main class="page-enter mx-auto w-full max-w-[1440px] px-page pb-16 pt-[72px] md:pt-14">
-      <div class="mx-auto grid w-full max-w-[1024px] gap-6 md:gap-10 lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-start lg:gap-8">
-        <div>
-          <p class="text-small font-semibold uppercase tracking-[0.18em] text-mute">
-            Sign in
-          </p>
-          <h1 class="mt-4 max-w-[470px] text-headline text-ink [overflow-wrap:anywhere]">
-            Pick up where your listening left off.
-          </h1>
+      <div class="mx-auto w-full max-w-[460px]">
+        <p class="text-small font-semibold uppercase tracking-[0.18em] text-mute">
+          Spotistats
+        </p>
+        <h1 class="mt-4 text-headline text-ink [overflow-wrap:anywhere]">
+          Sign in
+        </h1>
+        <p class="mt-4 text-body text-mute">
+          Choose the service you listen on. You can add others later.
+        </p>
 
-          <p class="mt-6 max-w-[48ch] text-body text-mute lg:hidden">
-            One account for every service you listen on. Your history stays
-            yours.
-          </p>
-          <p class="mt-6 hidden max-w-[48ch] text-body text-mute lg:block">
-            Spotistats keeps every play you have ever made, in one place you
-            own. Sign in with the service you already listen on.
-          </p>
-
-          <ul class="mt-6 hidden space-y-3.5 lg:block">
-            <For
-              each={[
-                "Your full history, not just the last few plays",
-                "Weekly numbers and a story for every month",
-                "Delete everything, any time, in one place",
-              ]}
-            >
-              {(line) => (
-                <li class="flex items-start gap-2.5 text-body text-mute">
-                  <CheckIcon />
-                  <span>{line}</span>
-                </li>
-              )}
-            </For>
-          </ul>
-        </div>
-
-        <section class="min-w-0 lg:rounded-tile lg:bg-surface lg:p-6">
-          <h2 class="hidden text-2xl font-bold tracking-[-0.02em] text-ink lg:block">
-            Sign in to Spotistats
-          </h2>
-          <p class="hidden text-small text-mute lg:block lg:mt-1">
-            One button per service. Connect more later in Settings.
-          </p>
-
+        <section class="mt-8 min-w-0 lg:rounded-tile lg:bg-surface lg:p-6">
           <Show when={failure()}>
             {(notice) => (
               <div
@@ -180,7 +149,7 @@ export default function SignInPage() {
                 // ring. The global :focus-visible rule is unlayered and beats
                 // the utility, hence the inline style.
                 style={{ outline: "none" }}
-                class="mb-4 rounded-control bg-down-bg p-4 text-small text-down outline-none lg:mt-4"
+                class="mb-4 rounded-control bg-down-bg p-4 text-small text-down outline-none"
               >
                 <div class="flex items-start gap-2.5">
                   <ErrorIcon />
@@ -200,7 +169,7 @@ export default function SignInPage() {
               // link before `/api/config` answers, so a crawler or a visitor
               // whose JavaScript fails still sees the primary action. The
               // resolved list replaces it once the client knows the flags.
-              <div class="mt-0 grid gap-3 lg:mt-5">
+              <div class="grid gap-3">
                 <a
                   href={startUrl("spotify")}
                   onClick={() => startSignIn("spotify")}
@@ -212,7 +181,7 @@ export default function SignInPage() {
               </div>
             }
           >
-            <div class="mt-0 grid gap-3 lg:mt-5">
+            <div class="grid gap-3">
               <For each={ordered()}>
                 {(service, index) => {
                   const primary = () => index() === 0;
@@ -258,9 +227,8 @@ export default function SignInPage() {
             </Show>
           </Show>
 
-          {/* Desktop has a hairline and an "or" between the buttons and the
-              notices, and only when a notice follows it; the phone frame goes
-              straight to the notice. */}
+          {/* A hairline and an "or" separate the buttons from the relogin
+              notice when one follows. */}
           <Show when={reloginNotice()}>
             <div class="my-5 hidden items-center gap-3 text-small text-mute lg:flex">
               <span class="h-px flex-1 bg-line" />
@@ -290,7 +258,7 @@ export default function SignInPage() {
           </Show>
 
           <p class="mt-6 border-t border-line pt-4 text-small text-mute">
-            New here? An account is created the first time you sign in.
+            New here? Signing in creates your account.
           </p>
           <nav aria-label="Legal" class="mt-2 flex gap-4 text-small text-mute">
             <a href="/privacy" class="no-underline hover:text-ink">
@@ -314,24 +282,6 @@ function startSignIn(service: ServiceId): void {
   rememberLastUsedService(window.localStorage, service);
   capture("login_started", { source: "signin_page" });
   clearReloginNotice(window.sessionStorage);
-}
-
-/** The small tick the desktop benefits list uses. */
-function CheckIcon() {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      class="mt-0.5 size-4 shrink-0 text-up"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-    >
-      <path d="m3 8.5 3.2 3.2L13 5" />
-    </svg>
-  );
 }
 
 /** The circled exclamation in the failure notice. */

@@ -39,7 +39,7 @@ const sources: readonly ImportSource[] = [
     id: "spotify-extended",
     kind: "spotify-extended",
     title: "Spotify extended history",
-    description: "A zip from Spotify's privacy page · pick the JSON files",
+    description: "From Spotify's privacy page · choose the zip or one JSON file",
     howTo: {
       href: "https://www.spotify.com/account/privacy/",
       label: "How to get your Spotify history",
@@ -51,7 +51,7 @@ const sources: readonly ImportSource[] = [
     id: "apple-activity",
     kind: "apple-activity",
     title: "Apple Music activity",
-    description: "Export from privacy.apple.com, then drop the folder here",
+    description: "From privacy.apple.com · choose Apple Music Play Activity.csv",
     howTo: {
       href: "https://privacy.apple.com/",
       label: "How to get your Apple Music activity",
@@ -76,7 +76,7 @@ const sources: readonly ImportSource[] = [
     kind: "detect",
     title: "A CSV or JSON file",
     description:
-      "A CSV or a Spotistats archive. We will map a CSV's columns.",
+      "A CSV or a Spotistats archive. For a CSV, you'll match its columns next.",
     howTo: null,
     accept: ".csv,.json,.gz,.json.gz",
     actionable: "Map columns",
@@ -335,25 +335,25 @@ export function ImportCard(props: { onJobsChanged: () => void }) {
       <Dialog open={explaining()} onOpenChange={setExplaining}>
         <DialogContent
           title="How imports work"
-          description="Your file never leaves the tab until it has been checked."
+          description="Your file is read in your browser, and only the plays are sent."
           footer={<Button onClick={() => setExplaining(false)}>Got it</Button>}
         >
           <ul class="space-y-3 text-body text-mute">
             <li>
-              The file is read in your browser, not uploaded whole. Only the
-              normalised plays are sent, in batches of 2,000.
+              We read the file in your browser and send only the plays, in
+              batches of 2,000. The file itself isn't uploaded.
             </li>
             <li>
-              Plays are merged with everything else you have. A track you
-              already have is counted once, not twice.
+              Plays you already have are skipped, so nothing is counted
+              twice.
             </li>
             <li>
-              Closing the tab pauses the import. Choose the same file again and
-              it continues from the last batch we stored.
+              Closing the tab stops the import. Choose the same file again to
+              continue from the last batch we saved.
             </li>
             <li>
-              A file import is its own source, so deleting it later never
-              touches plays that came from a service.
+              Imported plays are kept separate from your services, so deleting
+              an import never touches plays synced from a service.
             </li>
           </ul>
         </DialogContent>

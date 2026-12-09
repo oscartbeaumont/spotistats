@@ -1,6 +1,7 @@
 import type { StatsRange } from "~/api";
 
 import { DAY_MS, listeningHours } from "./insights";
+import { isoDayFromNumber, isoDayNumber } from "./weeks";
 
 /**
  * The overview's range vocabulary and the small maths its headline, tiles and
@@ -23,6 +24,120 @@ export const overviewRanges: ReadonlyArray<OverviewRangeOption> = [
   { value: "all", label: "All time" },
   { value: "custom", label: "Custom" },
 ];
+
+/** The overview's default range, and the one a clean URL leaves out. */
+export const defaultOverviewRange: StatsRange = "30d";
+
+/** The `range` query value, validated; anything else is the default month. */
+export function overviewRangeFromParam(value: unknown): StatsRange {
+  switch (value) {
+    case "7d":
+    case "30d":
+    case "6m":
+    case "1y":
+    case "all":
+    case "custom":
+      return value;
+    default:
+      return defaultOverviewRange;
+  }
+}
+
+/** An ISO `YYYY-MM-DD` day, or `undefined` when it is not a real date. */
+export function isoDayParam(value: unknown): string | undefined {
+  if (typeof value !== "string" || isoDayNumber(value) === null) {
+    return undefined;
+  }
+
+  return value;
+}
+
+/** Moves an ISO day by a whole number of days, across months and years. */
+export function shiftIsoDay(day: string, days: number): string {
+  const number = isoDayNumber(day);
+
+  return number === null ? day : isoDayFromNumber(number + days);
+}
+
+export interface OverviewDateRange {
+  readonly from: string;
+  readonly to: string;
+}
+
+/**
+ * The custom range the URL names, with the last 30 days as its fallback.
+ *
+ * Both ends are optional in the query string so a half-written link still
+ * opens something useful. A reversed pair is read as the same window in
+ * order, which is what the date picker would have prevented at entry.
+ */
+export function customRangeFromParams(
+  from: unknown,
+  to: unknown,
+  today: string,
+): OverviewDateRange {
+  const end = isoDayParam(to) ?? isoDayParam(today) ?? "1970-01-01";
+  const start = isoDayParam(from) ?? shiftIsoDay(end, -29);
+
+  return start <= end ? { from: start, to: end } : { from: end, to: start };
+}
+
+export interface OverviewRangeState {
+  readonly range: StatsRange;
+  readonly from?: string | undefined;
+  readonly to?: string | undefined;
+  /** The selected week, only meaningful for `7d`; the newest is the default. */
+  readonly week?: string | undefined;
+}
+
+/** The query entries the overview may write; every one is optional. */
+export interface OverviewSearchParams {
+  readonly [key: string]: string | undefined;
+  readonly range?: string | undefined;
+  readonly from?: string | undefined;
+  readonly to?: string | undefined;
+  readonly week?: string | undefined;
+}
+
+/**
+ * The query string the overview writes for a range, with its defaults left out.
+ *
+ * The default 30-day view is a clean `/overview`, and the newest week needs no
+ * `week` value. Custom dates only travel with the custom range, so switching
+ * back to a preset removes them rather than leaving a stale window behind.
+ */
+export function overviewSearchParams(
+  state: OverviewRangeState,
+): OverviewSearchParams {
+  if (state.range === "30d") {
+    return { range: undefined, from: undefined, to: undefined, week: undefined };
+  }
+
+  if (state.range === "custom") {
+    return {
+      range: "custom",
+      from: isoDayParam(state.from),
+      to: isoDayParam(state.to),
+      week: undefined,
+    };
+  }
+
+  if (state.range === "7d") {
+    return {
+      range: "7d",
+      from: undefined,
+      to: undefined,
+      week: isoDayParam(state.week),
+    };
+  }
+
+  return {
+    range: state.range,
+    from: undefined,
+    to: undefined,
+    week: undefined,
+  };
+}
 
 /**
  * The noun a sentence can put after "this": "this week", "this month", but
@@ -59,7 +174,7 @@ export function periodPhrase(range: StatsRange): string {
   }
 }
 
-/** The sentence's noun form for comparisons: "A louder month than the last". */
+/** The sentence's noun form for comparisons: "More plays than the previous month". */
 export function comparisonNoun(range: StatsRange): string {
   switch (range) {
     case "6m":

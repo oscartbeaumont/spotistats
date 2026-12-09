@@ -51,17 +51,21 @@ export function DialogClose(props: Omit<CloseProps, "class"> & { class?: string 
  * The panel, its backdrop and its title in one part, so a page writes
  * `<Dialog><DialogTrigger/><DialogContent title="…">…</DialogContent></Dialog>`.
  */
+type ContentProps = Parameters<typeof SdkDialogContent>[0];
+
 export function DialogContent(props: {
   title: string;
   description?: string;
   footer?: JSX.Element;
   class?: string;
+  /** Where focus lands when the dialog opens, such as a confirmation field. */
+  initialFocus?: ContentProps["initialFocus"];
   children: JSX.Element;
 }) {
   return (
     <>
       <DialogBackdrop />
-      <SdkDialogContent class={props.class}>
+      <SdkDialogContent class={props.class} initialFocus={props.initialFocus}>
         <div class="flex items-start justify-between gap-4">
           <div class="min-w-0">
             <SdkDialogTitle>{props.title}</SdkDialogTitle>

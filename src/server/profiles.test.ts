@@ -274,8 +274,27 @@ describe("ProfileService settings", () => {
       showTopTracks: true,
       showAvatar: false,
       period: "30d",
+      marketingEmails: true,
+      contactEmail: null,
+      contactEmailVerified: false,
       nextRenameAt: null,
     });
+  });
+
+  it("persists the contact email chosen from a linked identity", async () => {
+    const view = await run((profiles) =>
+      Effect.gen(function* () {
+        yield* profiles.get("account-1");
+
+        return yield* profiles.update("account-1", {
+          contactEmail: "oscar@example.test",
+          contactEmailVerified: true,
+        });
+      }),
+    );
+
+    expect(view.contactEmail).toBe("oscar@example.test");
+    expect(view.contactEmailVerified).toBe(true);
   });
 
   it("updates only the settings it is given", async () => {
@@ -295,6 +314,7 @@ describe("ProfileService settings", () => {
     expect(view.showAvatar).toBe(true);
     expect(view.period).toBe("1y");
     expect(view.showTotals).toBe(true);
+    expect(view.marketingEmails).toBe(true);
   });
 
   it("saves the account name with the same call", async () => {

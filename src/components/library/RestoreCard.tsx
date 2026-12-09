@@ -161,7 +161,7 @@ export function RestoreCard(props: {
       props.onStarted(job);
       close();
       toast("Restore started", {
-        description: `${serviceLabel(service)} is receiving your archive. Follow it in Recent jobs.`,
+        description: `Restoring your archive to ${serviceLabel(service)}. Follow progress in Recent jobs.`,
       });
     } catch (cause) {
       setError(apiFailureMessage(cause));
@@ -174,7 +174,7 @@ export function RestoreCard(props: {
     <section class="flex min-w-0 flex-col rounded-tile bg-surface p-pad">
       <h2 class="text-card-title font-semibold text-ink">Restore</h2>
       <p class="mt-2 flex-1 text-body text-mute">
-        Upload a Spotistats archive and send it to any connected service.
+        Upload a Spotistats archive and restore it to a connected service.
       </p>
 
       <input
@@ -219,7 +219,7 @@ export function RestoreCard(props: {
       >
         <DialogContent
           title="Restore an archive"
-          description="Pick the service that should receive it. Nothing is written until the matches are confirmed."
+          description="Pick the service to restore into. Close matches are added automatically, and tracks we can't find are skipped."
           footer={
             <>
               <Button onClick={close}>Cancel</Button>

@@ -630,7 +630,7 @@ export default function TransferNewPage() {
 function failureMessage(failure: TransferFailure): string {
   switch (failure.kind) {
     case "active-jobs":
-      return `You already have ${failure.limit} transfers running`;
+      return `You already have ${failure.limit} transfers running. Wait for one to finish before starting another.`;
     case "scopes":
       return `${serviceLabel(failure.service)} needs permission before we can write to it.`;
     case "unsupported":

@@ -25,6 +25,12 @@ export interface Profile {
   readonly showTopTracks: boolean;
   readonly showAvatar: boolean;
   readonly period: ProfilePeriod;
+  /** Occasional product updates and listening recaps, on unless turned off. */
+  readonly marketingEmails: boolean;
+  /** The address to contact, or null when none is chosen. */
+  readonly contactEmail: string | null;
+  /** True only when a linked identity proved the same address. */
+  readonly contactEmailVerified: boolean;
   /** Hash of the last rendered public summary; busts the OG cache. */
   readonly summaryVersion: string | null;
   readonly lastRenamedAt: number | null;
@@ -38,6 +44,10 @@ export interface ProfileSettings {
   readonly showTopTracks?: boolean;
   readonly showAvatar?: boolean;
   readonly period?: ProfilePeriod;
+  readonly marketingEmails?: boolean;
+  readonly contactEmail?: string | null;
+  /** Written by the server from the linked identities, never by a client. */
+  readonly contactEmailVerified?: boolean;
 }
 
 /** One entry in the public sitemap: only a published, active name. */
@@ -67,6 +77,9 @@ interface ProfileRow {
   showTopTracks: number;
   showAvatar: number;
   period: string;
+  marketingEmails: number;
+  contactEmail: string | null;
+  contactEmailVerified: number;
   summaryVersion: string | null;
   lastRenamedAt: number | null;
   updatedAt: number;
@@ -92,6 +105,9 @@ const toProfile = (row: ProfileRow): Profile => ({
   showTopTracks: row.showTopTracks === 1,
   showAvatar: row.showAvatar === 1,
   period: row.period as ProfilePeriod,
+  marketingEmails: row.marketingEmails === 1,
+  contactEmail: row.contactEmail,
+  contactEmailVerified: row.contactEmailVerified === 1,
   summaryVersion: row.summaryVersion,
   lastRenamedAt: row.lastRenamedAt,
   updatedAt: row.updatedAt,
@@ -106,6 +122,9 @@ const profileColumns = `
   show_top_tracks AS showTopTracks,
   show_avatar AS showAvatar,
   period,
+  marketing_emails AS marketingEmails,
+  contact_email AS contactEmail,
+  contact_email_verified AS contactEmailVerified,
   summary_version AS summaryVersion,
   last_renamed_at AS lastRenamedAt,
   updated_at AS updatedAt
@@ -139,8 +158,8 @@ const make = Effect.gen(function* () {
       const inserted = yield* sql<ProfileRow>`
         INSERT INTO profiles
           (account_id, username, is_public, show_totals, show_top_artists, show_top_tracks,
-           show_avatar, period, summary_version, last_renamed_at, updated_at)
-        VALUES (${accountId}, NULL, 0, 1, 1, 1, 0, '30d', NULL, NULL, ${now})
+           show_avatar, period, marketing_emails, summary_version, last_renamed_at, updated_at)
+        VALUES (${accountId}, NULL, 0, 1, 1, 1, 0, '30d', 1, NULL, NULL, ${now})
         ON CONFLICT (account_id) DO NOTHING
         RETURNING ${sql.literal(profileColumns)}
       `.pipe(Effect.mapError(databaseError("Failed to create the profile")));
@@ -177,6 +196,9 @@ const make = Effect.gen(function* () {
         p.show_top_tracks AS showTopTracks,
         p.show_avatar AS showAvatar,
         p.period AS period,
+        p.marketing_emails AS marketingEmails,
+        p.contact_email AS contactEmail,
+        p.contact_email_verified AS contactEmailVerified,
         p.summary_version AS summaryVersion,
         p.last_renamed_at AS lastRenamedAt,
         p.updated_at AS updatedAt,
@@ -218,8 +240,10 @@ const make = Effect.gen(function* () {
       }),
     );
 
-  const update = (accountId: string, settings: ProfileSettings, now: number) =>
-    sql<ProfileRow>`
+  const update = (accountId: string, settings: ProfileSettings, now: number) => {
+    const contactEmailSet = settings.contactEmail !== undefined;
+
+    return sql<ProfileRow>`
       UPDATE profiles
       SET
         -- Any settings change can change what the public card shows, so the
@@ -231,6 +255,12 @@ const make = Effect.gen(function* () {
         show_top_tracks = COALESCE(${flag(settings.showTopTracks)}, show_top_tracks),
         show_avatar = COALESCE(${flag(settings.showAvatar)}, show_avatar),
         period = COALESCE(${settings.period ?? null}, period),
+        marketing_emails = COALESCE(${flag(settings.marketingEmails)}, marketing_emails),
+        contact_email = CASE WHEN ${contactEmailSet ? 1 : 0} = 1
+          THEN ${settings.contactEmail ?? null} ELSE contact_email END,
+        contact_email_verified = CASE WHEN ${contactEmailSet ? 1 : 0} = 1
+          THEN ${flag(settings.contactEmailVerified ?? false)}
+          ELSE COALESCE(${flag(settings.contactEmailVerified)}, contact_email_verified) END,
         updated_at = ${now}
       WHERE account_id = ${accountId}
       RETURNING ${sql.literal(profileColumns)}
@@ -242,6 +272,7 @@ const make = Effect.gen(function* () {
         return row ? toProfile(row) : null;
       }),
     );
+  };
 
   const setUsername = (accountId: string, username: string | null, now: number) =>
     sql<{ accountId: string }>`
@@ -302,6 +333,21 @@ const make = Effect.gen(function* () {
       Effect.map((rows): readonly PublicProfileEntry[] => rows),
     );
 
+  /**
+   * Forgets the cached public summary. Clearing history empties what the card
+   * shows, so the next public render must not reuse the old hash.
+   */
+  const clearSummaryVersion = (accountId: string, now: number) =>
+    sql<{ accountId: string }>`
+      UPDATE profiles
+      SET summary_version = NULL, updated_at = ${now}
+      WHERE account_id = ${accountId}
+      RETURNING account_id AS accountId
+    `.pipe(
+      Effect.mapError(databaseError("Failed to clear the summary version")),
+      Effect.map((rows) => rows.length > 0),
+    );
+
   const setSummaryVersion = (
     accountId: string,
     summaryVersion: string,
@@ -327,6 +373,7 @@ const make = Effect.gen(function* () {
     setUsername,
     markRenamed,
     setSummaryVersion,
+    clearSummaryVersion,
   };
 });
 
@@ -366,6 +413,10 @@ export interface ProfilesService {
   readonly setSummaryVersion: (
     accountId: string,
     summaryVersion: string,
+    now: number,
+  ) => Effect.Effect<boolean, UpstreamError>;
+  readonly clearSummaryVersion: (
+    accountId: string,
     now: number,
   ) => Effect.Effect<boolean, UpstreamError>;
 }

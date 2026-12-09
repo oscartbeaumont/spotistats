@@ -1,9 +1,17 @@
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Input } from "@ui-sdk/solid/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@ui-sdk/solid/select";
 import { Predicate } from "effect";
 import {
   createMemo,
   createSignal,
+  For,
   onCleanup,
   onSettled,
   Show,
@@ -25,6 +33,8 @@ import { useSession } from "~/client/session";
 import { ShareMenu } from "~/components/ShareMenu";
 import { PublicCardPreview } from "~/components/settings/PublicCardPreview";
 import {
+  contactEmailOptions,
+  contactEmailVerificationLabel,
   formatShortDate,
   publicProfilePathFor,
   usernameReasonMessage,
@@ -46,6 +56,9 @@ const periodOptions = [
   { value: "all", label: "All time" },
 ] as const;
 
+const customContactValue = "__custom__";
+const noContactValue = "__none__";
+
 /**
  * Profile settings (T33): the name, the username, and what the public page
  * shows. Everything saves as it changes except the two text fields, which
@@ -64,6 +77,8 @@ export function ProfileSection() {
 
   const [displayName, setDisplayName] = createSignal("");
   const [nameStatus, setNameStatus] = createSignal<string | null>(null);
+  const [contactChoice, setContactChoice] = createSignal(noContactValue);
+  const [customContactEmail, setCustomContactEmail] = createSignal("");
   const [usernameDraft, setUsernameDraft] = createSignal("");
   const [availability, setAvailability] =
     createSignal<UsernameAvailability | null>(null);
@@ -86,6 +101,22 @@ export function ProfileSection() {
 
     return state.status === "signed-in" ? state.data.account : null;
   };
+  const sessionIdentities = () => {
+    const state = sessionState();
+
+    return state.status === "signed-in" ? state.data.identities : [];
+  };
+  const contactOptions = createMemo(() =>
+    contactEmailOptions(sessionIdentities()),
+  );
+  const contactItems = () => [
+    ...contactOptions().map((option) => ({
+      value: option.email.toLowerCase(),
+      label: `${option.email} — ${contactEmailVerificationLabel(option)}`,
+    })),
+    { value: customContactValue, label: "Use a custom address" },
+    { value: noContactValue, label: "No contact email" },
+  ];
   /**
    * The per-request config is the client's flag source (ARCHITECTURE §9), so a
    * flag turned on for this account shows up without a reload. The embedded
@@ -116,17 +147,20 @@ export function ProfileSection() {
 
       setFlags(config);
       setProfile(loaded);
+      syncContactChoice(loaded);
       setUsernameDraft(loaded.username ?? "");
       setDisplayName(account()?.displayName ?? "");
-      // The preview is the only part that needs the summary; a stats outage
-      // must not stop someone editing their settings.
+      rememberProfileUsername(loaded.username);
+
+      // The form is ready now. The preview is the only part that needs the
+      // summary, so a slow or failed stats read must not keep the fields in a
+      // skeleton.
+      setLoading(false);
       setInsights(
         await api.insights({ range: loaded.period }).catch(() => null),
       );
-      rememberProfileUsername(loaded.username);
     } catch (cause) {
       setError(apiFailureMessage(cause));
-    } finally {
       setLoading(false);
     }
   };
@@ -152,6 +186,119 @@ export function ProfileSection() {
         description: apiFailureMessage(cause),
       });
     }
+  };
+
+  const syncContactChoice = (current: ProfileView) => {
+    if (current.contactEmail === null) {
+      setContactChoice(noContactValue);
+      setCustomContactEmail("");
+
+      return;
+    }
+
+    const match = contactOptions().find(
+      (option) =>
+        option.email.toLowerCase() === current.contactEmail?.toLowerCase(),
+    );
+
+    if (match === undefined) {
+      setContactChoice(customContactValue);
+      setCustomContactEmail(current.contactEmail);
+
+      return;
+    }
+
+    setContactChoice(match.email.toLowerCase());
+    setCustomContactEmail("");
+  };
+
+  const saveContact = async (value: string | null) => {
+    try {
+      const updated = await api.updateProfile({ contactEmail: value });
+
+      setProfile(updated);
+      syncContactChoice(updated);
+    } catch (cause) {
+      toast("Couldn't save your contact email", {
+        description: apiFailureMessage(cause),
+      });
+
+      const current = profile();
+
+      if (current !== null) syncContactChoice(current);
+    }
+  };
+
+  const saveCustomContact = async () => {
+    const value = customContactEmail().trim();
+    const currentProfile = profile();
+    const current = currentProfile?.contactEmail ?? null;
+
+    if (value === "") {
+      if (currentProfile !== null) syncContactChoice(currentProfile);
+
+      return;
+    }
+
+    if (value === current) {
+      setCustomContactEmail(current);
+
+      return;
+    }
+
+    await saveContact(value);
+  };
+
+  const chooseContact = (value: string) => {
+    if (value === noContactValue) {
+      setContactChoice(noContactValue);
+      setCustomContactEmail("");
+      void saveContact(null);
+
+      return;
+    }
+
+    if (value === customContactValue) {
+      setContactChoice(customContactValue);
+
+      return;
+    }
+
+    const option = contactOptions().find(
+      (candidate) => candidate.email.toLowerCase() === value,
+    );
+
+    if (option === undefined) return;
+
+    setContactChoice(value);
+    setCustomContactEmail("");
+    void saveContact(option.email);
+  };
+
+  const currentContactOption = () => {
+    const email = profile()?.contactEmail;
+
+    if (email === null || email === undefined) return null;
+
+    return (
+      contactOptions().find(
+        (option) => option.email.toLowerCase() === email.toLowerCase(),
+      ) ?? null
+    );
+  };
+
+  const contactVerification = () => {
+    const current = profile();
+
+    if (current === null || current.contactEmail === null) return null;
+
+    if (!current.contactEmailVerified) return "Not verified";
+
+    const option = currentContactOption();
+
+    return option === null
+      ? "Verified"
+      : contactEmailVerificationLabel(option);
   };
 
   const saveDisplayName = async () => {
@@ -316,7 +463,7 @@ export function ProfileSection() {
 
   const publicDescription = () => {
     if (currentName() === null) {
-      return "Claim a username first; then anyone with the link can open your page.";
+      return "Claim a username first. Then anyone with the link can open your page.";
     }
 
     return profile()?.isPublic === true
@@ -346,20 +493,13 @@ export function ProfileSection() {
   };
 
   return (
-    <Show
-      when={!loading()}
-      fallback={
-        <div class="space-y-gap" aria-busy="true">
-          <Skeleton class="h-72 rounded-tile" />
-          <Skeleton class="h-64 rounded-tile" />
-        </div>
-      }
-    >
-      <Show
-        when={error() === null}
-        fallback={
+    <div class="space-y-gap">
+      {/* The heading and explanation are already on the page. Only the data
+          this card owns waits for the profile read. */}
+      <Show when={error()}>
+        {(message) => (
           <Alert tone="danger" title="Couldn't load your profile">
-            <p>{error()}</p>
+            <p>{message()}</p>
             <button
               type="button"
               class={`${buttonStyles("secondary", "sm")} mt-3`}
@@ -368,14 +508,39 @@ export function ProfileSection() {
               Retry
             </button>
           </Alert>
-        }
-      >
-        <div class="grid gap-gap xl:grid-cols-[minmax(0,1fr)_329px] xl:items-start">
-          {/* `contents` lets the phone order the preview between the two
-              cards; from xl the wrapper is a real column again. */}
-          <div class="contents xl:block xl:min-w-0 xl:space-y-gap">
-            <Card title="Profile" class="order-1 min-w-0">
-              <div class="space-y-4">
+        )}
+      </Show>
+
+      <div class="grid gap-gap xl:grid-cols-[minmax(0,1fr)_329px] xl:items-start">
+        {/* `contents` lets the phone order the preview between the two
+            cards; from xl the wrapper is a real column again. */}
+        <div class="contents xl:block xl:min-w-0 xl:space-y-gap">
+          <Card title="Your details" class="order-1 min-w-0">
+            <Show
+              when={!loading()}
+              fallback={
+                <div class="space-y-4" aria-busy="true">
+                  <div class="space-y-1.5">
+                    <Skeleton class="h-4 w-28" />
+                    <Skeleton class="h-11 w-full" />
+                  </div>
+                  <div class="space-y-1.5">
+                    <Skeleton class="h-4 w-24" />
+                    <Skeleton class="h-11 w-full" />
+                  </div>
+                  <Skeleton class="h-16 w-full" />
+                </div>
+              }
+            >
+              <Show
+                when={error() === null}
+                fallback={
+                  <p class="text-small text-mute">
+                    Your details didn't load. Use Retry above to try again.
+                  </p>
+                }
+              >
+                <div class="space-y-4">
                 <Field>
                   <div class="flex items-baseline justify-between gap-3">
                     <FieldLabel>Display name</FieldLabel>
@@ -405,6 +570,112 @@ export function ProfileSection() {
                     maxlength={80}
                   />
                 </Field>
+
+                <Field>
+                  <FieldLabel>Contact email</FieldLabel>
+                  <Select
+                    items={contactItems()}
+                    value={contactChoice()}
+                    onValueChange={(value) => {
+                      if (value !== null) chooseContact(value);
+                    }}
+                  >
+                    <SelectTrigger class="flex h-11 w-full min-w-0 items-center justify-between gap-2 rounded-control border border-line bg-surface px-3 text-left text-body text-ink">
+                      <SelectValue class="block min-w-0 truncate" />
+                      <svg
+                        class="size-4 shrink-0 text-mute"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="m6 9 6 6 6-6" />
+                      </svg>
+                    </SelectTrigger>
+                    <SelectContent class="min-w-[var(--anchor-width)] rounded-tile border border-line bg-surface p-1.5 font-sans text-body shadow-[0_18px_40px_rgb(18_18_18_/_0.16)]">
+                      <For each={contactItems()}>
+                        {(item) => (
+                          <SelectItem
+                            value={item.value}
+                            class="cursor-pointer rounded-control px-3 py-2 outline-none data-highlighted:bg-prev"
+                          >
+                            {item.label}
+                          </SelectItem>
+                        )}
+                      </For>
+                    </SelectContent>
+                  </Select>
+
+                  <Show when={contactChoice() === customContactValue}>
+                    <div class="mt-2">
+                      <Input
+                        type="email"
+                        value={customContactEmail()}
+                        onValueChange={setCustomContactEmail}
+                        onBlur={() => void saveCustomContact()}
+                        onKeyDown={(event: KeyboardEvent) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            void saveCustomContact();
+
+                            if (event.target instanceof HTMLInputElement) {
+                              event.target.blur();
+                            }
+                          }
+                        }}
+                        placeholder="you@example.com"
+                        autocomplete="email"
+                        maxlength={254}
+                        aria-label="Custom contact email"
+                      />
+                    </div>
+                  </Show>
+
+                  <Show
+                    when={profile()?.contactEmail}
+                    fallback={
+                      <p class="mt-1.5 text-small text-mute">
+                        Pick a linked address or enter your own. We only email
+                        you about your account unless you opt in below.
+                      </p>
+                    }
+                  >
+                    {(email) => (
+                      <div class="mt-1.5 space-y-1 text-small">
+                        <p class="text-mute">Current: {email()}</p>
+                        <p
+                          class={
+                            profile()?.contactEmailVerified
+                              ? "font-medium text-up"
+                              : "text-mute"
+                          }
+                        >
+                          {contactVerification()}
+                        </p>
+                        <Show when={profile()?.contactEmailVerified === false}>
+                          <p class="text-mute">
+                            We won't send product emails here until a linked
+                            account verifies this address.
+                          </p>
+                        </Show>
+                      </div>
+                    )}
+                  </Show>
+                </Field>
+
+                <div class="border-t border-line pt-4">
+                  <Switch
+                    label="Product updates and listening recaps"
+                    description="An occasional email about new features and what you've been listening to. Turn this off at any time."
+                    checked={profile()?.marketingEmails === true}
+                    onCheckedChange={(checked) =>
+                      void patch({ marketingEmails: checked })
+                    }
+                  />
+                </div>
 
                 <Show when={publicProfiles()}>
                   <Field>
@@ -494,7 +765,7 @@ export function ProfileSection() {
                   <div class="border-t border-line pt-4">
                     <Switch
                       label="Show my avatar"
-                      description="The initials tile next to your name on the public page."
+                      description="Shows your initials next to your name on your public page."
                       checked={profile()?.showAvatar === true}
                       onCheckedChange={(checked) =>
                         void patch({ showAvatar: checked })
@@ -514,10 +785,12 @@ export function ProfileSection() {
                     />
                   </div>
                 </Show>
-              </div>
-            </Card>
+                </div>
+              </Show>
+            </Show>
+          </Card>
 
-            <Show when={publicProfiles()}>
+            <Show when={publicProfiles() && error() === null}>
               <Card
                 title="What the public page shows"
                 class="order-3 min-w-0"
@@ -537,6 +810,16 @@ export function ProfileSection() {
                   </Show>
                 }
               >
+                <Show
+                  when={!loading()}
+                  fallback={
+                    <div class="space-y-4" aria-busy="true">
+                      <Skeleton class="h-10 w-full" />
+                      <Skeleton class="h-10 w-full" />
+                      <Skeleton class="h-10 w-full" />
+                    </div>
+                  }
+                >
                 <div class="space-y-4">
                   <Switch
                     label="Totals"
@@ -574,12 +857,17 @@ export function ProfileSection() {
                     class="w-full sm:w-auto"
                   />
                 </div>
+                </Show>
               </Card>
             </Show>
           </div>
 
-          <Show when={publicProfiles()}>
+          <Show when={publicProfiles() && error() === null}>
             <aside class="order-2 min-w-0 space-y-3">
+              <Show
+                when={!loading()}
+                fallback={<Skeleton class="h-64 rounded-tile" />}
+              >
               <PublicCardPreview
                 displayName={displayName() || (account()?.displayName ?? "")}
                 username={currentName()}
@@ -620,10 +908,10 @@ export function ProfileSection() {
                   downloadName={`spotistats-${currentName() ?? "card"}.png`}
                 />
               </div>
+              </Show>
             </aside>
           </Show>
         </div>
-      </Show>
-    </Show>
+      </div>
   );
 }

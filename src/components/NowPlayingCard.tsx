@@ -148,14 +148,20 @@ export function NowPlayingCard(props: {
         )}
       </Show>
 
-      <ProgressBar
-        value={percent()}
-        label={`${props.title} progress`}
-        tone="light"
-        durationMs={tickMs}
-        linear
-        class="mt-3.5"
-      />
+      {/* A new track gets a fresh bar, which paints at its own position
+          instead of sliding there from the last track's. */}
+      <Show keyed when={`${props.service}|${props.title}|${props.artist}`}>
+        {(_track) => (
+          <ProgressBar
+            value={percent()}
+            label={`${props.title} progress`}
+            tone="light"
+            durationMs={tickMs}
+            linear
+            class="mt-3.5"
+          />
+        )}
+      </Show>
       <div class="mt-1.5 flex justify-between font-mono text-[0.6875rem] text-white/50">
         <span>{formatPlaybackTime(progress())}</span>
         <span>{formatPlaybackTime(duration())}</span>

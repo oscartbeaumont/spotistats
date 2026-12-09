@@ -55,6 +55,18 @@ export function landingServices(
   }));
 }
 
+/**
+ * The services a visitor can actually choose, in contract order.
+ *
+ * The landing dialog offers this list, so a disabled service is absent rather
+ * than a button that fails.
+ */
+export function signInChoices(
+  enabled: readonly ServiceId[],
+): readonly LandingService[] {
+  return landingServices(enabled).filter((service) => service.enabled);
+}
+
 /** The shape `GET /api/config` returns for services; the page needs only this. */
 export interface LandingConfigSource {
   readonly services: Record<ServiceId, { readonly enabled: boolean }>;
@@ -90,7 +102,7 @@ export function needsServicePicker(enabled: readonly ServiceId[]): boolean {
 export function authStartPath(
   service: ServiceId,
   timezone: string,
-  returnTo = "/",
+  returnTo = "/overview",
 ): string {
   const query = new URLSearchParams({
     intent: "signin",
@@ -102,17 +114,17 @@ export function authStartPath(
   return `/api/auth/${service}/start?${query.toString()}`;
 }
 
-/** The sentence under "Bring the services you listen on". */
+/** The sentence under "Supported services". */
 export function servicesSummary(enabled: readonly ServiceId[]): string {
   if (enabled.length === 1 && enabled[0] === "spotify") {
-    return "Spotify today, with more sources planned.";
+    return "Spotify works now. More services are planned.";
   }
 
   if (enabled.length === 0) {
-    return "New sources are on the way.";
+    return "No services are available right now.";
   }
 
-  return `${enabled.length} services available today, with more sources planned.`;
+  return `${enabled.length} services work now. More are planned.`;
 }
 
 /** A grouped integer, as every card and tile writes it. */

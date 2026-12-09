@@ -803,6 +803,7 @@ describe("auth", () => {
       sub: "apple-user-1",
       exp: Math.floor(at / 1000) + 300,
       email: "ada@example.test",
+      email_verified: "true",
     };
     const signingInput = `${encodeBase64Url(JSON.stringify(header))}.${encodeBase64Url(JSON.stringify(payload))}`;
     const signature = await crypto.subtle.sign(
@@ -842,6 +843,7 @@ describe("auth", () => {
       externalUserId: "apple-user-1",
       displayName: null,
       email: "ada@example.test",
+      emailVerified: true,
       avatarUrl: null,
     });
   });

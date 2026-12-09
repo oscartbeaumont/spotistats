@@ -28,7 +28,7 @@ export default {
         await page
           .getByRole("heading", { name: "This page left no trace.", level: 1 })
           .waitFor();
-        await page.getByRole("link", { name: /Go to your overview/ }).waitFor();
+        await page.getByRole("link", { name: /Go to the home page/ }).waitFor();
         await page.getByRole("link", { name: "Sign in", exact: true }).first().waitFor();
 
         for (const label of ["Top music", "Library", "Privacy", "Terms", "Security"]) {

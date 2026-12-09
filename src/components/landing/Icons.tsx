@@ -42,14 +42,6 @@ export function ArrowRightIcon(props: IconProps) {
   );
 }
 
-export function PlayIcon(props: IconProps) {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" class={props.class ?? "size-6"}>
-      <path d="M8.2 5.4c0-1.2 1.3-1.9 2.3-1.3l8.6 5.9c.9.6.9 1.9 0 2.5l-8.6 5.9c-1 .7-2.3-.1-2.3-1.3z" fill="currentColor" />
-    </svg>
-  );
-}
-
 export function ShieldIcon(props: IconProps) {
   return (
     <Svg class={props.class ?? "size-5"}>
@@ -80,38 +72,33 @@ export function DownloadIcon(props: IconProps) {
   );
 }
 
+/**
+ * Spotify's mark: the brand green disc with three black sound bars, drawn
+ * inline so the sign-in option is recognisable without shipping an image.
+ */
+export function SpotifyMark(props: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      class={props.class ?? "size-5"}
+    >
+      <circle cx="12" cy="12" r="12" fill="#1DB954" />
+      <g fill="none" stroke="#121212" stroke-linecap="round">
+        <path d="M5.9 9.2c3.7-1.1 8.4-.8 12.2 1.1" stroke-width="2.1" />
+        <path d="M6.6 12.4c3-.9 6.8-.7 10.1.9" stroke-width="2" />
+        <path d="M7.3 15.5c2.4-.7 5.4-.5 8 .7" stroke-width="1.9" />
+      </g>
+    </svg>
+  );
+}
+
 export function CodeIcon(props: IconProps) {
   return (
     <Svg class={props.class ?? "size-5"}>
       <path d="m8.5 8-4 4 4 4" />
       <path d="m15.5 8 4 4-4 4" />
       <path d="m13.5 5-3 14" />
-    </Svg>
-  );
-}
-
-export function ClockIcon(props: IconProps) {
-  return (
-    <Svg class={props.class ?? "size-6"}>
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="M12 7.5V12l3 2" />
-    </Svg>
-  );
-}
-
-export function SparkIcon(props: IconProps) {
-  return (
-    <Svg class={props.class ?? "size-6"}>
-      <path d="M12 3v4M12 17v4M4.5 12h4M15.5 12h4M6.7 6.7l2.8 2.8M14.5 14.5l2.8 2.8M17.3 6.7l-2.8 2.8M9.5 14.5l-2.8 2.8" />
-    </Svg>
-  );
-}
-
-export function LinkIcon(props: IconProps) {
-  return (
-    <Svg class={props.class ?? "size-5"}>
-      <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.7 1.7" />
-      <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.7-1.7" />
     </Svg>
   );
 }

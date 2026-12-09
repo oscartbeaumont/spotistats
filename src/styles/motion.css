@@ -7,13 +7,15 @@
 
 /* Page load: sections arrive in order. Set `--i` on each sibling that
    carries `.enter`; tiles get 0, charts 1, lists 2. */
+/* Sections slide up as they enter, without an opacity fade. A view transition
+   snapshots the incoming page during the animation's first frame, so an
+   opacity-0 start would make that frame blank; a translate keeps the content
+   visible while still giving the entrance movement. */
 @keyframes enter {
   from {
-    opacity: 0;
     transform: translateY(8px);
   }
   to {
-    opacity: 1;
     transform: translateY(0);
   }
 }
@@ -248,6 +250,10 @@ html[data-page-enter] .page-enter > * {
    a nested name is ignored: the pill could not slide. */
 .page-content {
   view-transition-name: page;
+  /* The incoming page paints over the old one. An opaque paper base means the
+     crossfade can never show old and new text at once, and never exposes the
+     page background as a blank white frame. */
+  background: var(--color-paper);
 }
 
 @media (width >= 48rem) {
@@ -261,44 +267,94 @@ html[data-page-enter] .page-enter > * {
     view-transition-name: nav-pill;
   }
 }
-@keyframes page-out {
-  to {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-}
 
 @keyframes page-in {
   from {
-    opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(10px);
+  }
+  to {
+    transform: translateY(0);
   }
 }
 
-/* The root holds the chrome, so it must not move. */
+/* The root holds the chrome, so it must not move. Only the new root snapshot
+   paints: the old one would otherwise sit under or over the new one with its
+   previous tab label, and its named children are holes anyway. */
 ::view-transition-group(root),
-::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
 }
 
-::view-transition-group(page) {
+::view-transition-old(root) {
+  animation: none;
+  opacity: 0;
+}
+
+/* The page group slides; its two snapshots do not fade. The incoming page is
+   opaque and covers the outgoing one from the first frame, so there is no
+   blank frame and no ghosted double exposure. Moving the group rather than the
+   new layer means the old page travels with it, so the 10px reveal at the top
+   is the page background, never a sliver of old content. */
+::view-transition-old(page),
+::view-transition-new(page) {
   animation: none;
 }
 
-html[data-vt="page-forward"]::view-transition-old(page) {
-  animation: page-out var(--dur-page) var(--ease-out) both;
-}
-
-html[data-vt="page-forward"]::view-transition-new(page) {
+html[data-vt="page-forward"]::view-transition-group(page) {
   animation: page-in var(--dur-page) var(--ease-out) both;
 }
 
-/* The shared element that slides between tabs and segments. It matches the
-   segmented control's FLIP, so a tab and a range pill move at the same pace. */
+@keyframes vt-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* A page with no counterpart (the app leaving for the landing, or the landing
+   leaving for the app) has only one snapshot in its group. Fade the outgoing
+   one rather than holding a stale page over the new chrome. */
+html[data-vt="page-forward"]::view-transition-old(page):only-child {
+  animation: vt-fade-out 160ms var(--ease-out) both;
+}
+
+/* The shared element that slides between tabs and segments. Both snapshots are
+   opaque; the new pill covers the old one while the group moves, so the pill
+   never dips to half opacity (and its tab label never greys out). */
 ::view-transition-group(nav-pill) {
   animation-duration: var(--dur-enter);
   animation-timing-function: var(--ease-out);
+}
+
+::view-transition-old(nav-pill),
+::view-transition-new(nav-pill) {
+  animation: none;
+}
+
+html[data-vt="page-forward"]::view-transition-old(nav-pill):only-child {
+  animation: vt-fade-out 160ms var(--ease-out) both;
+}
+
+/* The landing's account slot. Its space is reserved from the first paint, so
+   hydration cannot shift the logo; the control itself fades in once Solid has
+   settled, which is what stops a wrong-state flash. */
+.auth-slot > * {
+  opacity: 0;
+  translate: 0 4px;
+}
+
+.auth-slot[data-ready] > * {
+  opacity: 1;
+  translate: none;
+  transition:
+    opacity var(--dur-enter) var(--ease-out),
+    translate var(--dur-enter) var(--ease-out);
+}
+
+@media (scripting: none) {
+  .auth-slot > * {
+    opacity: 1;
+    translate: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -326,6 +382,10 @@ html[data-vt="page-forward"]::view-transition-new(page) {
     transition: none;
   }
 
+  .auth-slot > * {
+    translate: none;
+  }
+
   /* A document load still marks its sections, but reduced motion swaps the
      8px entrance for the short opacity fade DESIGN.md allows. */
   html[data-page-enter] .page-enter > * {
@@ -343,49 +403,5 @@ html[data-vt="page-forward"]::view-transition-new(page) {
   ::view-transition-old(*),
   ::view-transition-new(*) {
     animation: none !important;
-  }
-}
-
-/* Landing bento: cards fade up as they enter the viewport. Content is visible
-   without support, so a reader with CSS but no view timeline loses nothing. */
-@keyframes reveal-up {
-  from {
-    opacity: 0.001;
-    transform: translateY(14px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  @supports (animation-timeline: view()) {
-    .reveal {
-      animation: reveal-up linear both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 45%;
-    }
-  }
-
-  @supports not (animation-timeline: view()) {
-    .reveal[data-reveal] {
-      opacity: 0;
-      transform: translateY(14px);
-      transition:
-        opacity 480ms var(--ease-out),
-        transform 480ms var(--ease-out);
-    }
-
-    .reveal[data-reveal][data-revealed] {
-      opacity: 1;
-      transform: none;
-    }
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .reveal {
-    animation: none;
   }
 }

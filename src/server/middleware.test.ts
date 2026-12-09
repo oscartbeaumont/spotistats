@@ -421,7 +421,7 @@ describe("unknown routes", () => {
       expect(response.status, path).toBe(200);
     }
 
-    for (const path of ["/privacy", "/security", "/terms", "/signin"]) {
+    for (const path of ["/privacy", "/security", "/terms", "/signin", "/overview"]) {
       const { response } = await call(path);
       expect(response.status, path).toBe(200);
     }
@@ -568,8 +568,8 @@ describe("session gate", () => {
     expect(next).not.toHaveBeenCalled();
   });
 
-  it("lets a signed-out visitor open the landing page and a public profile", async () => {
-    for (const path of ["/", "/signin", "/@danalopez", "/privacy"]) {
+  it("lets a signed-out visitor open the landing, the sample and a public profile", async () => {
+    for (const path of ["/", "/overview", "/signin", "/@danalopez", "/privacy"]) {
       const { response, next } = await call(path);
 
       expect(response.status, path).toBe(200);
@@ -631,7 +631,7 @@ describe("session gate", () => {
     });
 
     expect(response.status).toBe(302);
-    expect(response.headers.get("location")).toBe("/");
+    expect(response.headers.get("location")).toBe("/overview");
     expect(next).not.toHaveBeenCalled();
   });
 });

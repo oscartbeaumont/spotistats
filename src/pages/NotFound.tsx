@@ -34,7 +34,10 @@ export default function NotFoundPage() {
         listening is right where you left it.
       </p>
       <div class="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
-        <a href="/" class={buttonStyles("primary", "md", "w-full sm:w-auto")}>
+        <a
+          href={signedIn() ? "/overview" : "/"}
+          class={buttonStyles("primary", "md", "w-full sm:w-auto")}
+        >
           <svg
             viewBox="0 0 24 24"
             fill="none"
@@ -48,7 +51,7 @@ export default function NotFoundPage() {
             <path d="M4 12h16" />
             <path d="m13 5 7 7-7 7" />
           </svg>
-          Go to your overview
+          {signedIn() ? "Go to your overview" : "Go to the home page"}
         </a>
         <Show when={!signedIn()}>
           <a

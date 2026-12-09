@@ -17,7 +17,7 @@ export function MiniPlayer() {
     <Show when={nowPlayingVisible() ? null : nowPlaying()}>
       {(info) => (
         <a
-          href="/"
+          href="/overview"
           data-mini-player
           class="no-underline mx-2 mb-2 flex items-center gap-3 rounded-tile bg-ink px-3 py-2.5 text-white shadow-[0_10px_24px_rgb(18_18_18_/_0.22)]"
           aria-label={`Now playing: ${info().title} by ${info().artists.join(", ")} on ${serviceLabel(info().service)}`}

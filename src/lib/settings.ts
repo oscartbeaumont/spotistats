@@ -1,4 +1,10 @@
-import type { Capabilities, PublicSummaryPeriod, SessionIdentity } from "~/api";
+import type {
+  Capabilities,
+  PublicSummaryPeriod,
+  ServiceId,
+  SessionIdentity,
+} from "~/api";
+import { serviceLabel } from "~/ui/services";
 import type { UsernameReason } from "./usernames";
 
 /**
@@ -121,7 +127,7 @@ export function historySyncCopy(
   now: number,
 ): string {
   if (state === "offline") {
-    return `Feature off — ${service} is not being read.`;
+    return `${service} is unavailable right now, so nothing is syncing.`;
   }
 
   if (state === "needs-reconnect") {
@@ -191,3 +197,100 @@ export const periodLabels: Record<PublicSummaryPeriod, string> = {
 /** The path of the public page, so a link and a preview cannot disagree. */
 export const publicProfilePathFor = (username: string): string =>
   `/@${username}`;
+
+/** RFC 5321's practical ceiling for a deliverable address. */
+export const maxContactEmailLength = 254;
+
+export type ContactEmailNormalisation =
+  | { readonly ok: true; readonly email: string | null }
+  | { readonly ok: false };
+
+/**
+ * Trims a contact address and refuses obvious garbage. Empty or null clears
+ * the choice; a client's verified flag is never part of this decision.
+ */
+export function normaliseContactEmail(
+  raw: string | null,
+): ContactEmailNormalisation {
+  if (raw === null) return { ok: true, email: null };
+
+  const email = raw.trim();
+
+  if (email === "") return { ok: true, email: null };
+  if (email.length > maxContactEmailLength) return { ok: false };
+  // Whitespace and control characters would be header-injection material if
+  // this address ever reaches a mail provider.
+  // oxlint-disable-next-line eslint/no-control-regex -- rejecting them is the point
+  if (/[\s\u0000-\u001f\u007f]/.test(email)) return { ok: false };
+
+  const parts = email.split("@");
+
+  if (parts.length !== 2) return { ok: false };
+
+  const [local, domain] = parts;
+
+  return local !== "" && domain !== ""
+    ? { ok: true, email }
+    : { ok: false };
+}
+
+/** One address a linked identity can offer as the contact address. */
+export interface ContactEmailOption {
+  readonly email: string;
+  readonly verified: boolean;
+  readonly service: ServiceId | null;
+}
+
+/**
+ * The distinct linked-account addresses, preferring a verified row when the
+ * same address appears on more than one connection.
+ */
+export function contactEmailOptions(
+  identities: readonly Pick<
+    SessionIdentity,
+    "email" | "emailVerified" | "service"
+  >[],
+): readonly ContactEmailOption[] {
+  const byAddress = new Map<string, ContactEmailOption>();
+
+  for (const identity of identities) {
+    const email = identity.email?.trim();
+
+    if (email === undefined || email === "") continue;
+
+    const key = email.toLowerCase();
+    const existing = byAddress.get(key);
+
+    if (existing === undefined || (!existing.verified && identity.emailVerified)) {
+      byAddress.set(key, {
+        email,
+        verified: identity.emailVerified,
+        service: identity.service,
+      });
+    }
+  }
+
+  return [...byAddress.values()];
+}
+
+/** "Verified by Google", using the provider people recognise. */
+export function verificationSourceLabel(service: ServiceId): string {
+  switch (service) {
+    case "youtube-music":
+      return "Google";
+    case "apple-music":
+      return "Apple";
+    default:
+      return serviceLabel(service);
+  }
+}
+
+export function contactEmailVerificationLabel(
+  option: ContactEmailOption,
+): string {
+  if (!option.verified) return "Not verified";
+
+  return option.service === null
+    ? "Verified"
+    : `Verified by ${verificationSourceLabel(option.service)}`;
+}

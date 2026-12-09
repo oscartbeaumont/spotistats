@@ -430,7 +430,7 @@ describe("the phases", () => {
       "pending",
       "pending",
     ]);
-    expect(review[2]?.detail).toBe("82 need you");
+    expect(review[2]?.detail).toBe("82 to review");
 
     const writing = transferPhases(snapshot({ status: "writing", phase: "writing" }));
 
@@ -539,10 +539,10 @@ describe("labels", () => {
         }),
         "youtube-music",
       ),
-    ).toBe("Writing stopped at the daily limit. 252 tracks are queued and ready.");
+    ).toBe("Paused at YouTube Music's daily limit. The remaining 252 tracks continue automatically when it resets.");
     expect(
       progressDetail(snapshot({ phase: "matching" }), "youtube-music"),
-    ).toBe("Finding each track in YouTube Music's catalog.");
+    ).toBe("Finding each track on YouTube Music.");
   });
 
   it("decodes a stored result and params, refusing anything else", () => {

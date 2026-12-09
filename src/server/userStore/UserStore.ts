@@ -11,7 +11,11 @@ import type {
 
 import type { Env } from "../env";
 import type { PlaySource } from "../services/model";
-import { deleteSource, type DeleteSourceResult } from "./delete";
+import {
+  deleteAllHistory,
+  deleteSource,
+  type DeleteSourceResult,
+} from "./delete";
 import { ingestPlays, type IngestBatch, type IngestResult } from "./ingest";
 import {
   counts,
@@ -106,6 +110,18 @@ export class UserStore extends DurableObject<Env> {
       migrate(this.sql);
       markDeleted(this.sql, at);
     });
+  }
+
+  /**
+   * Clears every play and track but keeps the store's schema, timezone and
+   * account id, so syncing can continue into an empty history. Unlike
+   * `deleteAll`, this sets no tombstone and does not touch Durable Object
+   * storage.
+   */
+  clearHistory(): void {
+    if (isDeleted(this.sql)) return;
+
+    deleteAllHistory(this.sql);
   }
 
   exportPlays(

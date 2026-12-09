@@ -18,7 +18,7 @@ import { StartActions } from "./StartActions";
 import { ArrowRightIcon } from "./Icons";
 
 /**
- * The read-only overview behind "Explore a sample account".
+ * The read-only overview behind "Try without an account" (`/overview?sample=1`).
  *
  * It renders the fixture in `src/lib/previewInsights.ts` on the server and the
  * client, never calls the API, and offers no control that could change
@@ -43,11 +43,7 @@ export function SampleOverview(props: { enabled: readonly ServiceId[] }) {
   };
 
   return (
-    <main
-      id="main-content"
-      tabindex="-1"
-      class="mx-auto w-full max-w-[1440px] flex-1 px-page py-8 md:py-10"
-    >
+    <main class="mx-auto w-full max-w-[1440px] flex-1 px-page py-8 md:py-10">
       <div
         role="status"
         class="flex flex-wrap items-center justify-between gap-3 rounded-tile bg-butter p-4 text-ink"
@@ -66,9 +62,9 @@ export function SampleOverview(props: { enabled: readonly ServiceId[] }) {
         {sampleHeadline(insights)}
       </h1>
       <p class="mt-4 max-w-[58ch] text-body text-mute">
-        This is what a connected account looks like: totals, the shape of the
-        year and the artists at the top. It is a fixture, so nothing here is
-        stored and nothing can be changed.
+        These are made-up plays showing what your overview looks like once you
+        sign in and turn on history. Nothing here is saved, and nothing can be
+        changed.
       </p>
 
       <div class="mt-8 grid grid-cols-2 gap-gap lg:grid-cols-4">
@@ -205,8 +201,8 @@ export function SampleOverview(props: { enabled: readonly ServiceId[] }) {
             class="mt-6"
           />
           <p class="mt-3 text-small text-mute">
-            Your busiest hour is {peakHour()}:00, and {formatCount(insights.lateNightListens)}{" "}
-            plays happen late at night.
+            The busiest hour is {peakHour()}:00, and {formatCount(insights.lateNightListens)}{" "}
+            plays were late at night.
           </p>
         </section>
       </div>
@@ -214,11 +210,11 @@ export function SampleOverview(props: { enabled: readonly ServiceId[] }) {
       <section class="mt-10 flex flex-col gap-5 rounded-tile bg-ink p-7 text-white md:flex-row md:items-center md:justify-between md:p-10">
         <div>
           <h2 class="text-[1.625rem] font-bold tracking-[-0.035em]">
-            This could be your year.
+            See your own stats.
           </h2>
           <p class="mt-2 max-w-[52ch] text-[0.9375rem] text-white/70">
-            Connect a service and turn on history; the sample replaces itself
-            with your own plays.
+            Sign in and turn on history. Your overview fills in as your plays
+            sync.
           </p>
         </div>
         <StartActions enabled={props.enabled} sampleLink={false} />

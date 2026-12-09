@@ -72,7 +72,9 @@ export function DailyChart(props: {
       class={`min-w-0 rounded-tile bg-surface p-pad ${props.class ?? ""}`}
     >
       <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <h2 class="text-card-title font-semibold text-ink">Daily listens</h2>
+        <h2 class="text-card-title font-semibold text-ink">
+          {props.insights.trendUnit === "month" ? "Monthly listens" : "Daily listens"}
+        </h2>
         <Show when={!props.empty}>
           <Legend
             items={[
@@ -103,8 +105,7 @@ export function DailyChart(props: {
               </For>
             </div>
             <div class="mt-3 flex flex-wrap items-baseline justify-between gap-2 text-small text-mute">
-              <p>Your daily listens will appear here.</p>
-              <p>Nothing is on its way yet.</p>
+              <p>No plays to chart yet.</p>
             </div>
           </div>
         }
@@ -114,7 +115,7 @@ export function DailyChart(props: {
           previous={previous()}
           highlight={busiest()}
           height={196}
-          label={`${values().length} bars of listens, this period against the previous one`}
+          label={`Listens per ${props.insights.trendUnit === "month" ? "month" : "day"}, this period and the previous one`}
           class="mt-6"
         />
         <div class="mt-2 flex justify-between font-mono text-[0.6875rem] text-mute">

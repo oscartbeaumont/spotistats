@@ -292,7 +292,7 @@ function ConnectionCard(
                     {label()}
                   </span>
                   <span class="mt-1 block text-small text-down">
-                    Removes them from every total and chart. This cannot be
+                    Removes them from every total and chart. This can't be
                     undone.
                   </span>
                 </span>
@@ -301,7 +301,7 @@ function ConnectionCard(
           </RadioGroup>
 
           <p class="mt-3 text-small text-mute">
-            You can sign in to {label()} again at any time.
+            You can reconnect {label()} at any time.
           </p>
         </DialogContent>
       </Dialog>
@@ -494,11 +494,11 @@ export function ConnectionsSection() {
           <Show when={connections()?.length === 1}>
             <div class="rounded-tile bg-prev p-pad">
               <p class="text-body font-semibold text-ink">
-                You cannot disconnect your last service
+                You can't disconnect your only service
               </p>
               <p class="mt-1 text-small text-mute">
-                It is how you sign in. Connect a second service first, then
-                disconnect either one.
+                You sign in with it. Connect another service first, then you
+                can disconnect either one.
               </p>
             </div>
           </Show>

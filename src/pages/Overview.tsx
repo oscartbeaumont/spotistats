@@ -1,5 +1,7 @@
+import { useNavigate, useSearchParams } from "@solidjs/router";
 import {
   createEffect,
+  createMemo,
   createSignal,
   onCleanup,
   onSettled,
@@ -9,6 +11,7 @@ import {
 
 import type {
   ListeningInsights,
+  ServiceId,
   StatsRange,
   WeeklyHistory,
   WeeklyInsights,
@@ -33,24 +36,37 @@ import { StatsWelcome } from "~/components/StatsWelcome";
 import { TopArtistsList } from "~/components/TopArtistsList";
 import { TopTracksTable } from "~/components/TopTracksTable";
 import { WeekNavigator } from "~/components/WeekNavigator";
+import { SampleOverview } from "~/components/landing/SampleOverview";
 import {
   emptyHeadline,
   headlineFor,
   noDataHeadline,
 } from "~/lib/headline";
-import { formatDayShort, formatMonth } from "~/lib/insights";
 import {
+  browserTimezoneOffset,
+  formatDayShort,
+  formatMonth,
+  localDay,
+} from "~/lib/insights";
+import { enabledServices } from "~/lib/landing";
+import {
+  customRangeFromParams,
+  defaultOverviewRange,
+  isoDayParam,
+  overviewRangeFromParam,
   overviewRanges,
+  overviewSearchParams,
   peakHour,
   percentChange,
   periodPhrase,
   previousPeriodLabel,
   topArtistName,
 } from "~/lib/overview";
+import { storyPath } from "~/lib/story";
 import { formatWeekRange } from "~/lib/weeks";
 import { buttonStyles } from "~/ui/Button";
+import { DateRangeControl } from "~/ui/DateRangeControl";
 import { Segmented } from "~/ui/Segmented";
-import { Sheet } from "~/ui/Sheet";
 import { Tile } from "~/ui/Tile";
 
 /** What the page has to draw, whichever range produced it. */
@@ -71,19 +87,8 @@ type OverviewState =
 
 const pollIntervalMs = 15_000;
 
-/** The phone's Segmented: Custom moves onto the dates row under 768. */
-const phoneRanges = overviewRanges.filter((option) => option.value !== "custom");
-
-/** A local `YYYY-MM-DD` offset by days, for the custom range's default. */
-const dayOffset = (days: number) => {
-  const value = new Date();
-  value.setDate(value.getDate() + days);
-
-  const month = String(value.getMonth() + 1).padStart(2, "0");
-  const date = String(value.getDate()).padStart(2, "0");
-
-  return `${value.getFullYear()}-${month}-${date}`;
-};
+/** The local day a range opens on, so custom dates match the reader's day. */
+const today = () => localDay(Date.now(), browserTimezoneOffset());
 
 const rangeTitle = (insights: ListeningInsights): string => {
   const first = insights.trend[0]?.bucket;
@@ -108,7 +113,7 @@ const EmptyRange = (props: { onAllTime: () => void }) => (
   <section class="rounded-tile bg-surface p-pad">
     <h2 class="text-card-title font-semibold text-ink">Nothing in this range</h2>
     <p class="mt-2 text-body text-mute">
-      You have listening history, but not in this period. Try a wider range.
+      You have plays, just none in these dates. Try a longer range.
     </p>
     <button
       type="button"
@@ -129,42 +134,49 @@ const EmptyTiles = () => (
   </div>
 );
 
-function CustomDates(props: {
-  id: string;
-  from: string;
-  to: string;
-  onFrom: (value: string) => void;
-  onTo: (value: string) => void;
-  class?: string;
-}) {
-  const field =
-    "h-10 rounded-control border border-line bg-surface px-2 text-body text-ink";
+/**
+ * The overview at `/overview`.
+ *
+ * The sample is shown for `?sample=1` and for a visitor without a session, so
+ * the landing page's "Explore a sample account" link opens a read-only page
+ * even to someone who is already signed in. This wrapper only chooses the
+ * branch; the signed-in dashboard's hooks live in their own component so the
+ * two views never call different hooks in one instance.
+ */
+export default function OverviewPage() {
+  const session = useSession();
+  const [params] = useSearchParams();
+  const sample = () => params.sample === "1" || !session.signedIn();
+
+  // The sample's sign-in calls need the live service flags; until they answer
+  // (or if the request fails) the documented Spotify-only default stands, the
+  // same one the landing page uses.
+  const [enabled, setEnabled] = createSignal<readonly ServiceId[]>(["spotify"]);
+
+  onSettled(() => {
+    if (!sample()) return;
+
+    void api
+      .config()
+      .then((config) => {
+        const next = enabledServices(config);
+
+        setEnabled((current) =>
+          current.length === next.length &&
+          current.every((service, index) => service === next[index])
+            ? current
+            : next,
+        );
+      })
+      .catch(() => {
+        // The default is the documented pre-launch answer.
+      });
+  });
 
   return (
-    <div class={`flex flex-wrap items-end gap-2 ${props.class ?? ""}`}>
-      <label class="flex flex-col gap-1 text-small text-mute" for={`${props.id}-from`}>
-        From
-        <input
-          id={`${props.id}-from`}
-          type="date"
-          class={field}
-          value={props.from}
-          max={props.to}
-          onInput={(event) => props.onFrom(event.currentTarget.value)}
-        />
-      </label>
-      <label class="flex flex-col gap-1 text-small text-mute" for={`${props.id}-to`}>
-        To
-        <input
-          id={`${props.id}-to`}
-          type="date"
-          class={field}
-          value={props.to}
-          min={props.from}
-          onInput={(event) => props.onTo(event.currentTarget.value)}
-        />
-      </label>
-    </div>
+    <Show when={sample()} fallback={<SignedInOverview />}>
+      <SampleOverview enabled={enabled()} />
+    </Show>
   );
 }
 
@@ -176,14 +188,24 @@ function CustomDates(props: {
  * is already in the HTML, so the shell never flashes the landing page, and the
  * stats request keeps its cookie through the same origin. A range change keeps
  * the last numbers on screen and retargets them rather than blanking the page.
+ *
+ * Every range input lives in the URL, so a shared link, a reload, and the
+ * browser's back button all restore the same window. The loader never writes
+ * the query string; only a person's controls do.
  */
-export default function OverviewPage() {
+function SignedInOverview() {
+  const navigate = useNavigate();
   const session = useSession();
+  const [params, setParams] = useSearchParams();
 
-  const [range, setRange] = createSignal<StatsRange>("30d");
-  const [customFrom, setCustomFrom] = createSignal(dayOffset(-29));
-  const [customTo, setCustomTo] = createSignal(dayOffset(0));
-  const [weekStart, setWeekStart] = createSignal<string | null>(null);
+  const range = () => overviewRangeFromParam(params.range);
+  const custom = createMemo(() =>
+    customRangeFromParams(params.from, params.to, today()),
+  );
+  const customFrom = () => custom().from;
+  const customTo = () => custom().to;
+  const requestedWeek = () => isoDayParam(params.week);
+
   const [weeks, setWeeks] = createSignal<WeeklyHistory["weeks"]>([]);
   const [state, setState] = createSignal<OverviewState>({ status: "loading" });
   const [refreshing, setRefreshing] = createSignal(false);
@@ -196,8 +218,6 @@ export default function OverviewPage() {
    * (or a "nothing playing" answer) first arrives.
    */
   const [nowPlayingSettled, setNowPlayingSettled] = createSignal(false);
-  /** The phone grid hides Custom in the Segmented; the dates row owns it. */
-  const [phone, setPhone] = createSignal(false);
   /**
    * Whether the account has any plays at all. A range can be empty while the
    * account is not, so the empty copy needs the account-level answer. `null`
@@ -225,6 +245,24 @@ export default function OverviewPage() {
 
   /** Nothing has ever been recorded, so this is the page's first-run state. */
   const nothingYet = () => empty() && everPlayed() !== true;
+
+  /**
+   * The week the URL asks for, or the newest one. An absent `week` is the
+   * default rather than a missing value, so a fresh `?range=7d` opens on the
+   * current week and stays a clean link.
+   */
+  const weekStart = () => {
+    const requested = requestedWeek();
+
+    if (
+      requested !== undefined &&
+      weeks().some((week) => week.weekStart === requested)
+    ) {
+      return requested;
+    }
+
+    return weeks()[0]?.weekStart ?? null;
+  };
 
   const weekIndex = () =>
     weeks().findIndex((week) => week.weekStart === weekStart());
@@ -262,14 +300,14 @@ export default function OverviewPage() {
 
     if (current === null) {
       return historyOn()
-        ? "History is on; your first plays fill this page in."
+        ? "History is on. Your plays appear here after the next sync."
         : "Connect a service and turn on history to see your numbers.";
     }
 
     if (nothingYet()) {
       return historyOn()
-        ? "History is on. The next time you listen, your tiles and charts fill in."
-        : "Turn on history to see your first chart. We only read the plays you allow, and you can turn it off again any time.";
+        ? "History is on. Your plays appear here after the next sync."
+        : "Turn on history in Connections to start recording plays. You can turn it off any time.";
     }
 
     if (current.insights.totals.listens === 0) return current.title;
@@ -308,6 +346,7 @@ export default function OverviewPage() {
     const selected = range();
     const from = customFrom();
     const to = customTo();
+    const preferredWeek = requestedWeek();
 
     // A retry keeps its notice on screen so the button can show that the
     // request is running; any other load has nothing to say yet.
@@ -328,35 +367,24 @@ export default function OverviewPage() {
           setWeeks(available);
         }
 
-        if (available.length === 0) {
+        const start =
+          preferredWeek !== undefined &&
+          available.some((week) => week.weekStart === preferredWeek)
+            ? preferredWeek
+            : (available[0]?.weekStart ?? null);
+
+        if (start === null) {
           next = null;
         } else {
-          // The default is chosen here, where the list is known, and stored
-          // with it. `weekStart` is not an effect dependency, so this write
-          // cannot schedule the second, duplicate week request the navigation
-          // buttons used to cause.
-          const preferred = weekStart();
-          const start =
-            preferred !== null &&
-            available.some((week) => week.weekStart === preferred)
-              ? preferred
-              : (available[0]?.weekStart ?? null);
+          const week: WeeklyInsights = await api.week(start);
+          if (generation !== loadGeneration) return;
 
-          if (start === null) {
-            next = null;
-          } else {
-            if (start !== weekStart()) setWeekStart(start);
-
-            const week: WeeklyInsights = await api.week(start);
-            if (generation !== loadGeneration) return;
-
-            next = {
-              insights: week.insights,
-              range: selected,
-              title: formatWeekRange(week.weekStart),
-              comparison: previousPeriodLabel(week.insights.previous),
-            };
-          }
+          next = {
+            insights: week.insights,
+            range: selected,
+            title: formatWeekRange(week.weekStart),
+            comparison: previousPeriodLabel(week.insights.previous),
+          };
         }
       } else {
         const data = await api.insights({
@@ -392,14 +420,9 @@ export default function OverviewPage() {
       if (generation !== loadGeneration) return;
 
       if (state().status === "ready") {
+        // The old numbers stay put; the notice says the selection did not
+        // load, rather than replacing the page with an error.
         setRefreshError(apiFailureMessage(error));
-
-        // Keep the control honest: the numbers on screen are the old range's,
-        // so the selection goes back to match them (a failed request for that
-        // range stops here instead of bouncing again).
-        const shown = view();
-
-        if (shown !== null && shown.range !== selected) setRange(shown.range);
       } else {
         setState({ status: "error", message: apiFailureMessage(error) });
       }
@@ -411,26 +434,62 @@ export default function OverviewPage() {
     }
   };
 
-  /**
-   * Week navigation is its own load: `weekStart` is deliberately not in the
-   * effect's dependencies, so moving a week cannot re-run the loader.
-   */
+  /** Range and custom-date changes are URL changes; the loader follows them. */
+  const applyRange = (next: StatsRange) => {
+    if (next === range()) return;
+
+    // Entering Week opens its newest week (no `week` value); entering Custom
+    // carries the last-used dates, or the default 30 days.
+    setParams(
+      overviewSearchParams({
+        range: next,
+        from: customFrom(),
+        to: customTo(),
+      }),
+    );
+  };
+
+  const applyCustomRange = (next: { from: string; to: string }) => {
+    if (next.from === customFrom() && next.to === customTo()) return;
+
+    setParams(
+      overviewSearchParams({
+        range: "custom",
+        from: next.from,
+        to: next.to,
+      }),
+    );
+  };
+
+  /** The newest week is the default, so navigating to it leaves the URL clean. */
   const chooseWeek = (start: string | null) => {
     if (start === null || start === weekStart()) return;
 
-    setWeekStart(start);
-    untrack(() => void load());
+    setParams({ week: start === weeks()[0]?.weekStart ? undefined : start });
   };
 
   let loadGeneration = 0;
   let pollTimer: number | undefined;
 
   // Solid 2 splits an effect into a tracked compute and a runner; only the
-  // range inputs belong to the compute, because everything `load` touches
-  // (its own state, the week list) would re-trigger itself. The server render
-  // computes but never runs the effect, so the page fetches only in a browser.
+  // URL's range inputs belong to the compute, because everything `load`
+  // touches (its own state, the week list) would re-trigger itself. A custom
+  // range only reads its dates when it is selected, so a stray `from`/`to`
+  // on another range cannot cause a second request. The server render computes
+  // but never runs the effect, so the page fetches only in a browser.
   createEffect(
-    () => [range(), customFrom(), customTo(), reload()] as const,
+    () => {
+      const selected = range();
+      const dates = selected === "custom" ? custom() : null;
+
+      return [
+        selected,
+        dates?.from,
+        dates?.to,
+        selected === "7d" ? requestedWeek() : undefined,
+        reload(),
+      ] as const;
+    },
     () => {
       untrack(() => void load());
     },
@@ -470,16 +529,6 @@ export default function OverviewPage() {
     void poll();
     pollTimer = window.setInterval(() => void poll(), pollIntervalMs);
     document.addEventListener("visibilitychange", onVisibilityChange);
-
-    const query = window.matchMedia("(max-width: 767px)");
-    const syncPhone = () => setPhone(query.matches);
-
-    syncPhone();
-    query.addEventListener("change", syncPhone);
-
-    return () => {
-      query.removeEventListener("change", syncPhone);
-    };
   });
 
   onCleanup(() => {
@@ -495,18 +544,59 @@ export default function OverviewPage() {
     updateNowPlaying(null);
   });
 
-  /** The story keeps a custom range's dates, so it opens on the same window. */
-  const storyHref = () => {
-    const selected = view()?.range ?? range();
-    const query = new URLSearchParams({ range: selected });
+  /**
+   * The week Rewind should open: the one the navigator is showing, and only
+   * for the 7-day range. The loaded list is authoritative; before it answers,
+   * the URL's own (validated) value is the best available.
+   */
+  const rewindWeek = () =>
+    range() === "7d" ? (weekStart() ?? requestedWeek()) : undefined;
 
-    if (selected === "custom") {
-      query.set("from", customFrom());
-      query.set("to", customTo());
-    }
+  /**
+   * Rewind keeps the URL's range, its custom dates, and the selected week.
+   * `play=1` is only added to the address a plain click navigates to: it must
+   * never leak into a copied, shared or open-in-a-new-tab link.
+   */
+  const rewindHref = (play = false) =>
+    storyPath(
+      range(),
+      range() === "custom" ? customFrom() : undefined,
+      range() === "custom" ? customTo() : undefined,
+      { play, week: rewindWeek() },
+    );
 
-    return `/story?${query.toString()}`;
-  };
+  /**
+   * A plain left click carries the user gesture that lets the browser start
+   * audio, so it navigates with `play=1`. Window capture runs before the
+   * layout's document-level link interception, which is why the click is
+   * handled here instead of in the anchor's own handler. Modified clicks fall
+   * through to the browser, which opens the clean address in a new tab.
+   */
+  onSettled(() => {
+    // oxlint-disable-next-line unicorn/consistent-function-scoping -- it closes over the current URL state
+    const onClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+
+      const target = event.target;
+
+      if (!(target instanceof Element)) return;
+
+      const anchor = target.closest("a[data-rewind-link]");
+
+      if (!(anchor instanceof HTMLAnchorElement)) return;
+
+      event.preventDefault();
+      event.stopPropagation();
+      navigate(rewindHref(true));
+      // The week comes from the same URL state the navigator renders, so the
+      // Rewind opens exactly the week the person was looking at.
+    };
+
+    window.addEventListener("click", onClick, { capture: true });
+
+    return () => window.removeEventListener("click", onClick, { capture: true });
+  });
 
   const busy = () => state().status === "loading" || refreshing();
 
@@ -516,126 +606,88 @@ export default function OverviewPage() {
 
   return (
     <main class="page-enter mx-auto w-full max-w-[1440px] px-page pb-10 pt-3 md:pt-5">
-      <div class="sticky top-14 z-30 -mx-page border-b border-line/70 bg-paper/95 px-page py-2 backdrop-blur-sm md:static md:mx-0 md:border-b-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
-          <div class="flex flex-wrap items-center gap-2">
+      {/* A quiet, inline row rather than a boxed toolbar: the range belongs to
+          the page heading, and Custom simply replaces the presets while it is
+          active. */}
+      <div class="flex flex-wrap items-center gap-2">
+        <Show
+          when={range() === "custom"}
+          fallback={
             <Segmented
               label="Time range"
-              options={phone() ? phoneRanges : overviewRanges}
-              value={phone() && range() === "custom" ? null : range()}
-              onValueChange={(value) => setRange(value)}
+              options={overviewRanges}
+              value={range()}
+              onValueChange={applyRange}
             />
-            <Show when={refreshing()}>
-              {/* The numbers stay visible while the next range loads; this is
-                  the only sign that the click is doing something. */}
-              <span
-                role="status"
-                class="rounded-pill bg-prev px-2.5 py-1 text-small text-mute"
-              >
-                Updating…
-              </span>
-            </Show>
-            <div class="ml-auto hidden items-center gap-2 md:flex">
-              {/* The owner's profile is what there is to share; the button
-                  only appears once a name is public (T33 owns the toggle). */}
-              <OwnerShare class="hidden md:inline-flex" />
-              <Show when={range() === "7d"}>
-                <WeekNavigator
-                  label={
-                    view()?.title ??
-                    (weekStart() === null
-                      ? "This week"
-                      : formatWeekRange(weekStart() as string))
-                  }
-                  onOlder={
-                    olderWeek() === undefined
-                      ? undefined
-                      : () => chooseWeek(olderWeek() ?? null)
-                  }
-                  onNewer={
-                    newerWeek() === undefined
-                      ? undefined
-                      : () => chooseWeek(newerWeek() ?? null)
-                  }
-                />
-              </Show>
-              <a
-                href="/api/stats/export.csv"
-                download
-                class={buttonStyles("secondary", "sm")}
-              >
-                Export
-              </a>
-              <a
-                href={storyHref()}
-                class={buttonStyles("primary", "sm")}
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="currentColor"
-                  class="size-3.5"
-                  aria-hidden="true"
-                >
-                  <path d="M8 5.5v13l11-6.5-11-6.5Z" />
-                </svg>
-                Play your month
-              </a>
-            </div>
-          </div>
-        </div>
-
-      <Show when={range() === "7d"}>
-        <div class="mt-2 flex md:hidden">
-          <WeekNavigator
-            class="w-full justify-between"
-            label={view()?.title ?? "This week"}
-            onOlder={
-              olderWeek() === undefined
-                ? undefined
-                : () => chooseWeek(olderWeek() ?? null)
-            }
-            onNewer={
-              newerWeek() === undefined
-                ? undefined
-                : () => chooseWeek(newerWeek() ?? null)
-            }
-          />
-        </div>
-      </Show>
-
-      <Show when={range() === "custom"}>
-        <div class="mt-3 hidden md:block">
-          <CustomDates
-            id="custom-desktop"
-            from={customFrom()}
-            to={customTo()}
-            onFrom={setCustomFrom}
-            onTo={setCustomTo}
-          />
-        </div>
-      </Show>
-
-      {/* The phone's Segmented has no room for a sixth item, so Custom lives
-          here instead: opening the sheet is choosing the custom range. */}
-      <div class="mt-2 flex items-center gap-3 md:hidden">
-        <Sheet
-          trigger="Choose dates"
-          title="Custom range"
-          description={`${formatDayShort(customFrom())} – ${formatDayShort(customTo())}`}
-          onOpenChange={(open) => {
-            if (open && range() !== "custom") setRange("custom");
-          }}
+          }
         >
-          <CustomDates
-            id="custom-mobile"
-            from={customFrom()}
-            to={customTo()}
-            onFrom={setCustomFrom}
-            onTo={setCustomTo}
-          />
-        </Sheet>
-        <span class="font-mono text-[0.6875rem] text-mute">
-          {formatDayShort(customFrom())} – {formatDayShort(customTo())}
-        </span>
+          <div class="flex flex-wrap items-center gap-2">
+            <DateRangeControl
+              from={customFrom()}
+              to={customTo()}
+              onChange={applyCustomRange}
+            />
+            <button
+              type="button"
+              class={buttonStyles("ghost", "sm")}
+              onClick={() => applyRange(defaultOverviewRange)}
+            >
+              Back to presets
+            </button>
+          </div>
+        </Show>
+
+        <Show when={refreshing()}>
+          {/* The numbers stay visible while the next range loads; this is the
+              only sign that the click is doing something. */}
+          <span
+            role="status"
+            class="rounded-pill bg-prev px-2.5 py-1 text-small text-mute"
+          >
+            Updating…
+          </span>
+        </Show>
+
+        <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <Show when={range() === "7d"}>
+            <WeekNavigator
+              class="w-full justify-between sm:w-auto sm:justify-start"
+              label={
+                weekStart() === null
+                  ? "This week"
+                  : formatWeekRange(weekStart() as string)
+              }
+              onOlder={
+                olderWeek() === undefined
+                  ? undefined
+                  : () => chooseWeek(olderWeek() ?? null)
+              }
+              onNewer={
+                newerWeek() === undefined
+                  ? undefined
+                  : () => chooseWeek(newerWeek() ?? null)
+              }
+            />
+          </Show>
+          {/* The owner's profile is what there is to share; the button only
+              appears once a name is public (T33 owns the toggle). */}
+          <OwnerShare class="hidden md:inline-flex" />
+          <a
+            href={rewindHref()}
+            data-rewind-link
+            class={buttonStyles("primary", "sm")}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              class="size-3.5"
+              aria-hidden="true"
+            >
+              <path d="M8 5.5v13l11-6.5-11-6.5Z" />
+            </svg>
+            Rewind
+          </a>
+        </div>
       </div>
 
       <Show when={refreshError()}>
@@ -703,13 +755,14 @@ export default function OverviewPage() {
               <div class="flex items-center gap-3">
                 <Show when={!nothingYet()}>
                   <a
-                    href={storyHref()}
+                    href={rewindHref()}
+                    data-rewind-link
                     class="no-underline inline-flex items-center gap-1 font-semibold text-cobalt md:hidden"
                   >
                   <svg viewBox="0 0 24 24" fill="currentColor" class="size-3" aria-hidden="true">
                     <path d="M8 5.5v13l11-6.5-11-6.5Z" />
                   </svg>
-                    Play your month
+                    Rewind
                   </a>
                 </Show>
                 {/* The phone has no action row, so the profile's share button
@@ -784,7 +837,7 @@ export default function OverviewPage() {
                 />
                 <Show
                   when={nothingYet()}
-                  fallback={<EmptyRange onAllTime={() => setRange("all")} />}
+                  fallback={<EmptyRange onAllTime={() => applyRange("all")} />}
                 >
                   <StatsWelcome historyOn={historyOn()} />
                 </Show>

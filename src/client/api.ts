@@ -303,6 +303,12 @@ export const api = {
       retry: "none",
     }),
 
+  /** Clears listening history but keeps the account and its connections. */
+  clearHistory: () =>
+    runApi(client.profile.clearHistory(), {
+      retry: "none",
+    }),
+
   // The merge screen previews both accounts from the signed offer and then
   // starts the job; the offer is the only credential either call needs.
   mergePreview: (offer: string) =>

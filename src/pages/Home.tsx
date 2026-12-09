@@ -1,21 +1,13 @@
-import { Show } from "solid-js";
-
-import { useSession } from "~/client/session";
-
 import LandingPage from "./Landing";
-import OverviewPage from "./Overview";
 
 /**
- * `/` is two pages: the landing page for a visitor without a session and the
- * overview for one with it. The server already knows which, so this renders
- * the right one in the HTML rather than swapping after hydration.
+ * `/` is always the landing page, signed in or out.
+ *
+ * The signed-in dashboard lives at `/overview`, so the site root stays a
+ * product page for everyone and the landing nav can show the account menu
+ * instead of swapping to the app shell. The server session snapshot still
+ * decides that nav, so the first paint is already right.
  */
 export default function HomePage() {
-  const session = useSession();
-
-  return (
-    <Show when={session.signedIn()} fallback={<LandingPage />}>
-      <OverviewPage />
-    </Show>
-  );
+  return <LandingPage />;
 }

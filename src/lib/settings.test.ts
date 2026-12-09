@@ -5,6 +5,9 @@ import type { Capabilities, SessionIdentity } from "~/api";
 import {
   accountConfirmMatches,
   connectionState,
+  contactEmailOptions,
+  contactEmailVerificationLabel,
+  normaliseContactEmail,
   connectionStatusLabel,
   formatAddedDate,
   formatCount,
@@ -96,7 +99,7 @@ describe("historySyncCopy", () => {
         { canSync: true, canWrite: true },
         now,
       ),
-    ).toBe("Feature off — Last.fm is not being read.");
+    ).toBe("Last.fm is unavailable right now, so nothing is syncing.");
   });
 
   it("asks for a reconnect before anything else", () => {
@@ -223,5 +226,71 @@ describe("formatting", () => {
     expect(periodLabels["30d"]).toBe("30 days");
     expect(periodLabels.all).toBe("All time");
     expect(publicProfilePathFor("danalopez")).toBe("/@danalopez");
+  });
+});
+
+describe("normaliseContactEmail", () => {
+  it("trims a usable address and preserves its case", () => {
+    expect(normaliseContactEmail("  Oscar@Example.com ")).toEqual({
+      ok: true,
+      email: "Oscar@Example.com",
+    });
+  });
+
+  it("treats empty input as clearing the address", () => {
+    expect(normaliseContactEmail("   ")).toEqual({ ok: true, email: null });
+    expect(normaliseContactEmail(null)).toEqual({ ok: true, email: null });
+  });
+
+  it("refuses obvious garbage", () => {
+    for (const value of [
+      "not-an-email",
+      "one@two@example.com",
+      "@example.com",
+      "oscar@",
+      "oscar @example.com",
+      `${"a".repeat(250)}@example.com`,
+    ]) {
+      expect(normaliseContactEmail(value)).toEqual({ ok: false });
+    }
+  });
+});
+
+describe("contactEmailOptions", () => {
+  it("dedupes addresses case-insensitively and prefers the verified row", () => {
+    const options = contactEmailOptions([
+      {
+        service: "spotify",
+        email: "oscar@example.com",
+        emailVerified: false,
+      },
+      {
+        service: "youtube-music",
+        email: "Oscar@Example.com",
+        emailVerified: true,
+      },
+      { service: "lastfm", email: null, emailVerified: false },
+    ]);
+
+    expect(options).toEqual([
+      {
+        email: "Oscar@Example.com",
+        verified: true,
+        service: "youtube-music",
+      },
+    ]);
+    expect(contactEmailVerificationLabel(options[0]!)).toBe(
+      "Verified by Google",
+    );
+  });
+
+  it("labels an unverified address plainly", () => {
+    expect(
+      contactEmailVerificationLabel({
+        email: "oscar@example.com",
+        verified: false,
+        service: "spotify",
+      }),
+    ).toBe("Not verified");
   });
 });

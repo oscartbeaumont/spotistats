@@ -15,6 +15,7 @@ import {
   sampleHeadline,
   serviceDescriptions,
   servicesSummary,
+  signInChoices,
 } from "./landing";
 
 const config = (enabled: readonly string[]) => ({
@@ -68,6 +69,17 @@ describe("landing services", () => {
 
     expect(enabledServices(partial)).toEqual(["spotify"]);
   });
+
+  it("offers only the live services to sign in with, in contract order", () => {
+    expect(signInChoices(["lastfm", "spotify"]).map((service) => service.id)).toEqual([
+      "spotify",
+      "lastfm",
+    ]);
+  });
+
+  it("offers nothing when every service flag is off", () => {
+    expect(signInChoices([])).toEqual([]);
+  });
 });
 
 describe("the primary action", () => {
@@ -99,7 +111,7 @@ describe("OAuth start path", () => {
     expect(url.pathname).toBe("/api/auth/apple-music/start");
     expect(url.searchParams.get("intent")).toBe("signin");
     expect(url.searchParams.get("access")).toBe("read");
-    expect(url.searchParams.get("return")).toBe("/");
+    expect(url.searchParams.get("return")).toBe("/overview");
     expect(url.searchParams.get("tz")).toBe("Europe/London");
   });
 
@@ -115,18 +127,18 @@ describe("OAuth start path", () => {
 describe("service summary", () => {
   it("names Spotify alone", () => {
     expect(servicesSummary(["spotify"])).toBe(
-      "Spotify today, with more sources planned.",
+      "Spotify works now. More services are planned.",
     );
   });
 
   it("counts a longer list", () => {
     expect(servicesSummary(["spotify", "apple-music"])).toBe(
-      "2 services available today, with more sources planned.",
+      "2 services work now. More are planned.",
     );
   });
 
   it("stays sensible when everything is behind a flag", () => {
-    expect(servicesSummary([])).toBe("New sources are on the way.");
+    expect(servicesSummary([])).toBe("No services are available right now.");
   });
 });
 

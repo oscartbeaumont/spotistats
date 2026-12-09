@@ -518,7 +518,7 @@ export default function JobPage() {
     try {
       setRecord(await transferApi.review(id, submission));
       setDecisions(new Map());
-      toast("Review sent", { description: "Writing continues in the background." });
+      toast("Review sent", { description: "We're adding your tracks now. You can close this tab." });
       void loadItems();
     } catch (error) {
       setActionError(apiFailureMessage(error));
@@ -637,7 +637,7 @@ export default function JobPage() {
                   </DialogTrigger>
                   <DialogContent
                     title="Cancel this transfer?"
-                    description="Playlists already written stay exactly as they are. The rest is not written."
+                    description="Anything already written stays as it is. Nothing else is written."
                     footer={
                       <>
                         <DialogClose>Keep going</DialogClose>
@@ -648,8 +648,7 @@ export default function JobPage() {
                     }
                   >
                     <p class="text-small text-mute">
-                      You can start the transfer again later. Nothing already
-                      written is removed.
+                      You can start a new transfer later.
                     </p>
                   </DialogContent>
                 </Dialog>
@@ -862,8 +861,8 @@ function ProgressView(props: {
             {/* The sidebar repeats this on desktop; only the phone needs it in
                 the progress card. */}
             <p class="mt-4 rounded-tile bg-prev px-4 py-3 text-small text-mute lg:hidden">
-              You can close this tab. We keep going and show the results here when
-              you come back.
+              You can close this tab. The transfer keeps running, and the results
+              will be here when you come back.
             </p>
           </Show>
         </section>
@@ -927,8 +926,8 @@ function ProgressView(props: {
         <section class="rounded-tile bg-surface p-pad">
           <h2 class="text-card-title font-semibold text-ink">While you wait</h2>
           <p class="mt-2 text-small text-mute">
-            You can close this tab. We keep going and show the results here when
-            you come back.
+            You can close this tab. The transfer keeps running, and the results
+            will be here when you come back.
           </p>
           <dl class="mt-3 space-y-2 border-t border-line pt-3 text-small">
             <div class="flex items-baseline justify-between gap-3">
@@ -1177,8 +1176,7 @@ function ReviewView(props: {
               </Button>
             </div>
             <p class="mt-2 text-small text-mute">
-              Bulk actions only touch rows above the confidence you chose in
-              Options.
+              These only change rows you haven't decided yet.
             </p>
           </section>
 
@@ -1207,9 +1205,9 @@ function ReviewView(props: {
           <section class="rounded-tile bg-surface p-pad">
             <h2 class="text-card-title font-semibold text-ink">Why this is unsure</h2>
             <p class="mt-2 text-small text-mute">
-              Confidence compares title, artist and duration. A live version, a
-              remaster or a different release of the same recording can land
-              close enough to need a person.
+              Confidence compares the title, artist, duration and album. A live
+              version, remaster or different release of the same song can score
+              close enough that we ask you to check.
             </p>
           </section>
         </aside>
@@ -1303,7 +1301,7 @@ function ResultsView(props: {
           tone="butter"
           label="Skipped"
           value={totals().skipped.toLocaleString("en-GB")}
-          sub="already there"
+          sub="not found or already there"
         />
         <Tile
           compact
@@ -1438,8 +1436,8 @@ function FailedView(props: {
             </p>
             <p class="mt-1 text-small">
               {props.status === "cancelled"
-                ? "Everything already written is safe, and the rest is untouched."
-                : (props.error ?? "The service stopped answering. Everything already written is safe.")}
+                ? "Tracks already added stay where they are. Nothing else was written."
+                : (props.error ?? "It ended before it finished. Tracks already added stay where they are.")}
             </p>
           </div>
         </div>
@@ -1464,14 +1462,14 @@ function FailedView(props: {
           tone="butter"
           label="Skipped"
           value={props.result?.skipped.toLocaleString("en-GB") ?? props.counts.skipped.toLocaleString("en-GB")}
-          sub="already there"
+          sub="not found or already there"
         />
         <Tile
           compact
           tone="coral"
           label="Failed"
           value={props.result?.failed.toLocaleString("en-GB") ?? props.counts.failed.toLocaleString("en-GB")}
-          sub="nothing lost"
+          sub="not added"
         />
       </ResultTiles>
 
@@ -1485,8 +1483,8 @@ function FailedView(props: {
         <section class="rounded-tile bg-surface p-pad">
           <h2 class="text-card-title font-semibold text-ink">What now</h2>
           <p class="mt-2 text-small text-mute">
-            Everything already written is still in your library. Nothing was
-            removed, and a playlist that finished is untouched.
+            Tracks already added are still in your library, and nothing was
+            removed. Start a new transfer to move the rest.
           </p>
           <a href="/library/transfer" class={buttonStyles("secondary", "md", "mt-3 w-full")}>
             Start a transfer

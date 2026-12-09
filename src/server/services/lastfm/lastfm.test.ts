@@ -233,6 +233,7 @@ describe("sign-in", () => {
       externalUserId: "ada",
       displayName: "Ada Lovelace",
       email: null,
+      emailVerified: false,
       avatarUrl: "https://img.test/mega.jpg",
     });
   });

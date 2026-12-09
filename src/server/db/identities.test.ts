@@ -59,6 +59,7 @@ describe("Identities", () => {
     expect(linked.identity.externalUserId).toBe("oscar");
     expect(linked.identity.displayName).toBeNull();
     expect(linked.identity.email).toBeNull();
+    expect(linked.identity.emailVerified).toBe(false);
     expect(linked.identity.avatarUrl).toBeNull();
     expect(linked.identity.scopes).toBe("");
     expect(linked.identity.accessTokenEnc).toBeNull();
@@ -85,6 +86,7 @@ describe("Identities", () => {
           externalUserId: "oscar",
           displayName: "oscar",
           email: "oscar@example.test",
+          emailVerified: true,
           avatarUrl: "https://example.test/avatar.png",
           scopes: "user:read",
           accessTokenEnc: "v1.sealed",
@@ -99,6 +101,7 @@ describe("Identities", () => {
 
     expect(linked.identity.displayName).toBe("oscar");
     expect(linked.identity.email).toBe("oscar@example.test");
+    expect(linked.identity.emailVerified).toBe(true);
     expect(linked.identity.avatarUrl).toBe("https://example.test/avatar.png");
     expect(linked.identity.scopes).toBe("user:read");
     expect(linked.identity.accessTokenEnc).toBe("v1.sealed");
@@ -311,12 +314,22 @@ describe("Identities", () => {
       Effect.gen(function* () {
         const complete = yield* identities.updateProfile(
           linked.identity.id,
-          { displayName: "Oscar", email: null, avatarUrl: null },
+          {
+            displayName: "Oscar",
+            email: "oscar@example.test",
+            emailVerified: true,
+            avatarUrl: null,
+          },
           2_000,
         );
         const missing = yield* identities.updateProfile(
           "nope",
-          { displayName: null, email: null, avatarUrl: null },
+          {
+            displayName: null,
+            email: null,
+            emailVerified: false,
+            avatarUrl: null,
+          },
           2_000,
         );
 
@@ -330,7 +343,8 @@ describe("Identities", () => {
 
     expect(updated).toEqual({ complete: true, missing: false });
     expect(stored?.displayName).toBe("Oscar");
-    expect(stored?.email).toBeNull();
+    expect(stored?.email).toBe("oscar@example.test");
+    expect(stored?.emailVerified).toBe(true);
     expect(stored?.accessTokenEnc).toBe("v1.access");
     expect(stored?.updatedAt).toBe(2_000);
   });

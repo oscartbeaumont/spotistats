@@ -15,7 +15,7 @@ import {
 
 describe("matching", () => {
   it("matches every static page", () => {
-    for (const path of ["/", "/signin", "/top/tracks", "/library", "/settings/data", "/terms"]) {
+    for (const path of ["/", "/overview", "/signin", "/top/tracks", "/library", "/settings/data", "/terms"]) {
       expect(isAppPath(path), path).toBe(true);
     }
   });
@@ -55,11 +55,26 @@ describe("legacy redirects", () => {
   it("leaves a current address alone", () => {
     expect(redirectFor("/library")).toBeNull();
   });
+
+  it("moves the old story address to Rewind", () => {
+    expect(redirectFor("/story")).toBe("/rewind");
+    expect(redirectFor("/STORY/")).toBe("/rewind");
+    expect(isAppPath("/rewind")).toBe(true);
+    expect(isAppPath("/story")).toBe(false);
+  });
 });
 
 describe("access", () => {
-  it("marks the landing, sign-in, policies and profiles public", () => {
-    for (const path of ["/", "/signin", "/terms", "/privacy", "/security", "/@name"]) {
+  it("marks the landing, sample overview, sign-in, policies and profiles public", () => {
+    for (const path of [
+      "/",
+      "/overview",
+      "/signin",
+      "/terms",
+      "/privacy",
+      "/security",
+      "/@name",
+    ]) {
       expect(isPublicPath(path), path).toBe(true);
       expect(requiresSession(path), path).toBe(false);
     }
@@ -77,8 +92,9 @@ describe("access", () => {
     }
   });
 
-  it("gives the story its own chrome", () => {
-    expect(isBarePath("/story/")).toBe(true);
+  it("gives Rewind its own chrome", () => {
+    expect(isBarePath("/rewind/")).toBe(true);
+    expect(isBarePath("/story/")).toBe(false);
     expect(isBarePath("/")).toBe(false);
   });
 });
@@ -99,11 +115,13 @@ describe("signInPath", () => {
 
 describe("pageNameFor", () => {
   it("names the screens a page view reports", () => {
-    expect(pageNameFor("/")).toBe("overview");
+    expect(pageNameFor("/")).toBe("landing");
+    expect(pageNameFor("/overview")).toBe("overview");
     expect(pageNameFor("/signin")).toBe("signin");
     expect(pageNameFor("/top/artists")).toBe("top");
     expect(pageNameFor("/library/jobs/x")).toBe("job");
     expect(pageNameFor("/@name")).toBe("profile");
+    expect(pageNameFor("/rewind")).toBe("rewind");
     expect(pageNameFor("/privacy")).toBe("legal");
     expect(pageNameFor("/nope")).toBe("not-found");
   });

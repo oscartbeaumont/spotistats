@@ -48,6 +48,11 @@ export interface ServiceIdentity {
   readonly externalUserId: string;
   readonly displayName: string | null;
   readonly email: string | null;
+  /**
+   * True only when the provider itself vouched for the email. A provider with
+   * no verification signal omits it, which means the same as false.
+   */
+  readonly emailVerified?: boolean;
   readonly avatarUrl: string | null;
 }
 

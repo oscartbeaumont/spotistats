@@ -36,6 +36,7 @@ const identity = (overrides: Partial<Identity> = {}): Identity => ({
   externalUserId: "external-1",
   displayName: "Listener",
   email: null,
+  emailVerified: false,
   avatarUrl: null,
   scopes: "user-read-recently-played",
   accessTokenEnc: "sealed",

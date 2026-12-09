@@ -101,7 +101,7 @@ export function HourChart(props: {
         </li>
         <li class="flex items-center gap-1.5">
           <span class="size-2 rounded-[2px] bg-lilac" aria-hidden="true" />
-          {props.empty ? "After 10pm" : `After 10pm · ${afterTen()}%`}
+          {props.empty ? "Late night" : `Late night · ${afterTen()}%`}
         </li>
       </ul>
 

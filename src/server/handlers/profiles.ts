@@ -11,6 +11,7 @@ import {
   UpstreamError,
 } from "~/api";
 import { isTerminal } from "~/lib/jobs";
+import { normaliseContactEmail } from "~/lib/settings";
 
 import { expireSessionCookie } from "../api";
 import { Accounts } from "../db/accounts";
@@ -18,7 +19,7 @@ import { Identities } from "../db/identities";
 import { Sessions } from "../db/sessions";
 import { Flags, type FlagsSource } from "../flags";
 import { Jobs } from "../jobs/jobs";
-import { ProfileService } from "../profiles";
+import { ProfileService, type ProfileUpdate } from "../profiles";
 import { UserStores } from "../userStore/client";
 import {
   createRateLimiter,
@@ -92,10 +93,43 @@ export const ProfileGroupLive = <R = never>(
             return yield* new HttpApiError.BadRequest({});
           }
 
-          return yield* service.update(
-            accountId,
-            displayName === undefined ? payload : { ...payload, displayName },
-          );
+          let contactEmail: string | null | undefined;
+          let contactEmailVerified: boolean | undefined;
+
+          if (payload.contactEmail !== undefined) {
+            const normalised = normaliseContactEmail(payload.contactEmail);
+
+            if (!normalised.ok) {
+              return yield* new HttpApiError.BadRequest({});
+            }
+
+            contactEmail = normalised.email;
+            contactEmailVerified = false;
+
+            if (contactEmail !== null) {
+              const identities = yield* Identities;
+              const rows = yield* identities.listByAccount(accountId);
+              const wanted = contactEmail.toLowerCase();
+
+              contactEmailVerified = rows.some(
+                (identity) =>
+                  identity.email !== null &&
+                  identity.email.trim().toLowerCase() === wanted &&
+                  identity.emailVerified,
+              );
+            }
+          }
+
+          const update: ProfileUpdate = {
+            ...payload,
+            ...(displayName !== undefined && { displayName }),
+            ...(contactEmail !== undefined && {
+              contactEmail,
+              contactEmailVerified,
+            }),
+          };
+
+          return yield* service.update(accountId, update);
         }),
       )
       .handle("claimUsername", ({ request, payload }) =>
@@ -217,6 +251,49 @@ export const ProfileGroupLive = <R = never>(
           yield* expireSessionCookie;
 
           return { deleted: true as const };
+        }),
+      )
+      /**
+       * Clears the history but keeps the account, its sessions, its
+       * connections and their tokens. Cancelling the active jobs first stops
+       * one of them from writing the plays straight back in.
+       */
+      .handle("clearHistory", ({ request }) =>
+        Effect.gen(function* () {
+          const accountId = yield* resolveAccount(request);
+
+          const jobs = yield* Jobs;
+          const active = (yield* jobs.list(accountId, 100)).filter(
+            (job) => !isTerminal(job.status),
+          );
+
+          for (const job of active) yield* jobs.cancel(job);
+
+          const stores = yield* UserStores;
+
+          yield* Effect.tryPromise({
+            try: () => stores.forAccount(accountId).clearHistory(),
+            catch: (cause) => {
+              console.error(
+                `Failed to clear the account's history for ${accountId}`,
+                cause,
+              );
+
+              return new UpstreamError({
+                service: "database",
+                message: "Failed to clear the account's history",
+                status: null,
+              });
+            },
+          });
+
+          // The public card now has nothing to show; drop the cached hash so
+          // the next render recomputes it instead of serving the old summary.
+          const service = yield* ProfileService;
+
+          yield* service.clearSummaryVersion(accountId);
+
+          return { cleared: true as const };
         }),
       ),
   );

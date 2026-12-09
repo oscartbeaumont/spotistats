@@ -7,6 +7,7 @@ import {
   listeningHours,
   percentage,
 } from "./insights";
+import { startOfWeek } from "./weeks";
 
 /**
  * The story palette, as token references rather than hex values: a slide only
@@ -56,6 +57,16 @@ export function storyRangeFromStats(range: StatsRange): StoryRange {
   }
 }
 
+/**
+ * The `week` query value, validated as the Monday that names a week. Anything
+ * else is ignored so a hand-edited link cannot ask for a half-week.
+ */
+export function weekStartFromParam(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+
+  return startOfWeek(value) === value ? value : undefined;
+}
+
 /** The `range` query value, validated; anything else is the default month. */
 export function statsRangeFromParam(value: string | undefined): StatsRange {
   switch (value) {
@@ -101,7 +112,7 @@ export function storySummaryLabel(range: StoryRange): string {
     case "year":
       return "YOUR YEAR";
     case "custom":
-      return "YOUR STORY";
+      return "YOUR RANGE";
     default:
       return "YOUR ALL TIME";
   }
@@ -127,14 +138,18 @@ export function storyRangeDays(range: StoryRange): number | null {
 }
 
 /**
- * The address the summary's Share action publishes. A custom range carries
- * its dates, or the person opening the link would see the 30-day fallback.
+ * The Rewind address for a range. A custom range carries its dates, or the
+ * person opening the link would see the 30-day fallback.
+ *
+ * `play=1` is opt-in and only added by the Overview's plain click, which is
+ * the gesture that lets the browser start audio. Share links deliberately
+ * leave it out: opening someone else's link should not try to play.
  */
-export function storyShareUrl(
-  origin: string,
+export function storyPath(
   range: StatsRange,
   from: string | undefined,
   to: string | undefined,
+  options: { readonly play?: boolean; readonly week?: string } = {},
 ): string {
   const query = new URLSearchParams({ range });
 
@@ -143,7 +158,25 @@ export function storyShareUrl(
     query.set("to", to);
   }
 
-  return `${origin}/story?${query.toString()}`;
+  // A week only narrows the 7-day range; any other range is its own period.
+  const week = weekStartFromParam(options.week);
+
+  if (range === "7d" && week !== undefined) query.set("week", week);
+
+  if (options.play === true) query.set("play", "1");
+
+  return `/rewind?${query.toString()}`;
+}
+
+/** The absolute Rewind address the summary's Share action publishes. */
+export function storyShareUrl(
+  origin: string,
+  range: StatsRange,
+  from: string | undefined,
+  to: string | undefined,
+  week?: string,
+): string {
+  return `${origin}${storyPath(range, from, to, { week })}`;
 }
 
 /** The summary's share action: "Share your month", "Share your week", … */
@@ -158,7 +191,7 @@ export function storyShareLabel(range: StoryRange): string {
     case "year":
       return "Share your year";
     default:
-      return "Share your story";
+      return "Share your Rewind";
   }
 }
 
@@ -351,6 +384,14 @@ function tailRanks<T extends { name: string }>(
   }));
 }
 
+/** Copy overrides for a range the caller can label more precisely. */
+export interface StoryCardOptions {
+  /** The intro's range label, e.g. a named week instead of "LAST 7 DAYS". */
+  readonly rangeLabel?: string;
+  /** The summary's possessive label, e.g. "YOUR WEEK OF 30 NOV". */
+  readonly summaryLabel?: string;
+}
+
 /**
  * Builds the story cards for a set of insights. A range with no plays has no
  * story at all: showing an intro and summary full of zeros would claim a
@@ -361,6 +402,7 @@ function tailRanks<T extends { name: string }>(
 export function buildStoryCards(
   insights: ListeningInsights,
   range: StoryRange,
+  options: StoryCardOptions = {},
 ): StoryCard[] {
   const { totals } = insights;
   const totalDays = storyRangeDays(range);
@@ -373,7 +415,7 @@ export function buildStoryCards(
     kind: "intro",
     background: storyPalette.cobalt,
     text: storyWhite,
-    rangeLabel: storyRangeLabel(range),
+    rangeLabel: options.rangeLabel ?? storyRangeLabel(range),
     listens: totals.listens,
     tracks: totals.tracks,
     artists: totals.artists,
@@ -449,7 +491,7 @@ export function buildStoryCards(
       peakHour,
       lateNightText:
         insights.lateNightListens > 0
-          ? `${insights.lateNightListens.toLocaleString()} plays after midnight — night owl`
+          ? `${insights.lateNightListens.toLocaleString()} plays between 10pm and 5am`
           : null,
       lateNightShare:
         totals.listens > 0
@@ -488,7 +530,7 @@ export function buildStoryCards(
     kind: "summary",
     background: storyPalette.cobalt,
     text: storyWhite,
-    rangeLabel: storySummaryLabel(range),
+    rangeLabel: options.summaryLabel ?? storySummaryLabel(range),
     shareLabel: storyShareLabel(range),
     topArtist: topArtist?.name ?? null,
     topSong: topTrack?.name ?? null,

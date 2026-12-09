@@ -197,12 +197,12 @@ export default {
           (await signIn(page, {
             displayName: "Dana Lopez",
             services: ["spotify", "lastfm"],
-            at: "/",
+            at: "/overview",
             publicProfile: `t39sweep${Date.now().toString(36).slice(-4)}`,
           })) ?? "";
 
         await stubApi(page);
-        await phonePage(page, "/", "overview 390 at 200%");
+        await phonePage(page, "/overview", "overview 390 at 200%");
       },
     },
     {
@@ -298,11 +298,11 @@ export default {
       name: "the main pages hold their desktop layout with reduced motion",
       run: async (page: any) => {
         await page.context().clearCookies();
-        await signIn(page, { at: "/" });
+        await signIn(page, { at: "/overview" });
         await stubApi(page);
 
         for (const [path, label] of [
-          ["/", "overview 1440"],
+          ["/overview", "overview 1440"],
           ["/top/tracks", "top 1440"],
           ["/library", "library 1440"],
           ["/settings/profile", "settings 1440"],

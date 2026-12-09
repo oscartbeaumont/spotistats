@@ -468,7 +468,7 @@ export default {
           .getByText("History sync paused since 3 Dec.")
           .waitFor();
         await page
-          .getByText("Feature off — SoundCloud is not being read.")
+          .getByText("SoundCloud is unavailable right now, so nothing is syncing.")
           .waitFor();
 
         // Only connections missing their OAuth write scopes offer the link.
@@ -612,14 +612,14 @@ export default {
         connectionsState = [spotify];
         await page.goto("/settings/connections");
         await page.getByRole("heading", { name: "Spotify", exact: true }).waitFor();
-        await page.getByText("You cannot disconnect your last service").waitFor();
+        await page.getByText("You can't disconnect your only service").waitFor();
 
         assert.equal(
           await page.getByRole("button", { name: "Disconnect" }).isDisabled(),
           true,
         );
         await page
-          .getByText("It is how you sign in. Connect a second service first, then disconnect either one.")
+          .getByText("You sign in with it. Connect another service first, then you can disconnect either one.")
           .waitFor();
       },
     },
@@ -786,7 +786,7 @@ export default {
         assert.match(request.url(), /confirm=delete/);
         await page.waitForURL((url: URL) => url.pathname === "/");
         await page
-          .getByRole("heading", { name: /Your listening, kept and explained/ })
+          .getByRole("heading", { name: /Keep a full history of your listening/ })
           .waitFor();
       },
     },

@@ -31,8 +31,6 @@ export function Seo(props: {
   /** The share image; a profile publishes its own versioned card. */
   image?: string;
   imageAlt?: string;
-  /** Emit FAQPage structured data. Requires a visible FAQ on the page. */
-  faq?: boolean;
   /** The trail shown in the page's header and emitted as BreadcrumbList. */
   breadcrumbs?: readonly Breadcrumb[];
   /** A public profile's facts, for the ProfilePage node. */
@@ -52,7 +50,6 @@ export function Seo(props: {
     props.publicPage
       ? JSON.stringify(
           jsonLdFor({
-            faq: props.faq,
             breadcrumbs: props.breadcrumbs,
             profile: props.profile,
           }),

@@ -556,6 +556,7 @@ describe("auth", () => {
             sub: "google-user-1",
             name: "Demo &amp; Listener",
             email: "demo@example.com",
+            verified_email: true,
             picture: "https://i.test/avatar.jpg",
           }),
       },
@@ -565,6 +566,7 @@ describe("auth", () => {
       externalUserId: "google-user-1",
       displayName: "Demo & Listener",
       email: "demo@example.com",
+      emailVerified: true,
       avatarUrl: "https://i.test/avatar.jpg",
     });
   });

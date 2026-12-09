@@ -267,6 +267,7 @@ describe("appleIdentity", () => {
       externalUserId: "apple-user-1",
       displayName: null,
       email: "ada@example.test",
+      emailVerified: true,
       avatarUrl: null,
     });
   });

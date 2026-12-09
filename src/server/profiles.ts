@@ -260,6 +260,9 @@ const viewOf = (profile: Profile, at: number): ProfileView => {
     showTopTracks: profile.showTopTracks,
     showAvatar: profile.showAvatar,
     period: profile.period,
+    marketingEmails: profile.marketingEmails,
+    contactEmail: profile.contactEmail,
+    contactEmailVerified: profile.contactEmailVerified,
     nextRenameAt: renameAt !== null && renameAt > at ? renameAt : null,
   };
 };
@@ -443,6 +446,14 @@ const make = (now: () => number) =>
       });
 
     /**
+     * Forgets the cached public card, for a change that empties or rewrites it
+     * outside the settings form (clearing history, for example). The next page
+     * render recomputes the summary instead of reusing an old hash.
+     */
+    const clearSummaryVersion = (accountId: string) =>
+      profiles.clearSummaryVersion(accountId, now()).pipe(Effect.asVoid);
+
+    /**
      * The nightly sweep; returns how many names became free again. It is an
      * Effect rather than a function so the clock is read when the cron runs,
      * not when the service is built.
@@ -560,6 +571,7 @@ const make = (now: () => number) =>
       update,
       availability,
       claimUsername,
+      clearSummaryVersion,
       releaseName,
       releaseExpired,
       resolvePublic,
@@ -579,6 +591,10 @@ export interface ProfileServiceShape {
     accountId: string,
     name: string,
   ) => Effect.Effect<ClaimUsernameResult, UpstreamError>;
+  /** Drops the stored public summary so the next render recomputes it. */
+  readonly clearSummaryVersion: (
+    accountId: string,
+  ) => Effect.Effect<void, UpstreamError>;
   readonly releaseName: (accountId: string) => Effect.Effect<void, UpstreamError>;
   readonly releaseExpired: Effect.Effect<number, UpstreamError>;
   readonly resolvePublic: (

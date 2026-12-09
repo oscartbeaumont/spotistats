@@ -583,7 +583,7 @@ export default {
         await page.getByRole("heading", { name: "What do you want to move?" }).waitFor();
 
         await page.getByText("Liked songs", { exact: true }).first().waitFor();
-        await page.getByText("Some items may not travel").waitFor();
+        await page.getByText("Some items may not transfer").waitFor();
         await assertNoHorizontalOverflow(page, "transfer what");
       },
     },
@@ -605,9 +605,9 @@ export default {
       name: "the last details carry the prefix preview and the final summary",
       run: async (page: any) => {
         await page.getByRole("button", { name: "Continue" }).click();
-        await page.getByRole("heading", { name: "Last details" }).waitFor();
+        await page.getByRole("heading", { name: "Matching and playlist names" }).waitFor();
 
-        await page.getByRole("switch", { name: /Add confident matches automatically/ }).waitFor();
+        await page.getByRole("switch", { name: /Accept likely matches automatically/ }).waitFor();
         await page.getByLabel("Playlist name prefix").fill("Moved from Spotify —");
         await page.getByText("Moved from Spotify — Late night drive").waitFor();
         await page.getByText("Ready to start").waitFor();

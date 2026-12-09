@@ -17,6 +17,7 @@ const identity: Identity = {
   externalUserId: "spotify-user",
   displayName: "Dana",
   email: null,
+  emailVerified: false,
   avatarUrl: null,
   scopes: "user-top-read",
   accessTokenEnc: "sealed",

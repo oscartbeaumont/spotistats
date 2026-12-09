@@ -39,6 +39,9 @@ const view: ProfileView = {
   showTopTracks: true,
   showAvatar: false,
   period: "30d",
+  marketingEmails: true,
+  contactEmail: null,
+  contactEmailVerified: false,
   nextRenameAt: null,
 };
 
@@ -61,6 +64,7 @@ const service = {
     (): Effect.Effect<ClaimUsernameResult, UpstreamError> =>
       Effect.succeed({ _tag: "claimed", profile: view, username: "melody" }),
   ),
+  clearSummaryVersion: vi.fn(() => Effect.void),
   releaseName: vi.fn(() => Effect.void),
   releaseExpired: Effect.succeed(0),
   resolvePublic: vi.fn(() => Effect.succeed({ _tag: "not-found" as const })),
@@ -69,6 +73,7 @@ const service = {
 /** The deletion path's collaborators, shared by every built handler. */
 const deletion = {
   deleteAll: vi.fn(async (): Promise<void> => undefined),
+  clearHistory: vi.fn(async (): Promise<void> => undefined),
   removeByAccount: vi.fn(
     (): Effect.Effect<number, UpstreamError> => Effect.succeed(2),
   ),
@@ -90,7 +95,10 @@ const deletion = {
 const userStores = Layer.succeed(UserStores, {
   forAccount: () =>
     // oxlint-disable-next-line quality/no-chained-type-assertions -- platform stub brand
-    ({ deleteAll: deletion.deleteAll }) as unknown as DurableObjectStub<UserStore>,
+    ({
+      deleteAll: deletion.deleteAll,
+      clearHistory: deletion.clearHistory,
+    }) as unknown as DurableObjectStub<UserStore>,
 });
 
 const handlerFor = (
@@ -229,6 +237,114 @@ describe("PUT /api/profile", () => {
       isPublic: true,
       period: "1y",
     });
+  });
+
+  it("passes the marketing email switch through", async () => {
+    use();
+
+    const response = await request(
+      "/api/profile",
+      json("PUT", { marketingEmails: false }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(service.update).toHaveBeenCalledWith("account-1", {
+      marketingEmails: false,
+    });
+  });
+
+  it("verifies a contact email that a linked identity proved", async () => {
+    deletion.listByAccount.mockReturnValueOnce(
+      Effect.succeed([
+        {
+          ...row("verified"),
+          email: "Oscar@Example.com",
+          emailVerified: true,
+        },
+      ]),
+    );
+    use();
+
+    const response = await request(
+      "/api/profile",
+      json("PUT", { contactEmail: "  oscar@example.com " }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(service.update).toHaveBeenCalledWith("account-1", {
+      contactEmail: "oscar@example.com",
+      contactEmailVerified: true,
+    });
+  });
+
+  it("keeps an unlinked custom address unverified", async () => {
+    deletion.listByAccount.mockReturnValueOnce(
+      Effect.succeed([
+        {
+          ...row("other"),
+          email: "other@example.com",
+          emailVerified: true,
+        },
+      ]),
+    );
+    use();
+
+    const response = await request(
+      "/api/profile",
+      json("PUT", { contactEmail: "custom@example.com" }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(service.update).toHaveBeenCalledWith("account-1", {
+      contactEmail: "custom@example.com",
+      contactEmailVerified: false,
+    });
+  });
+
+  it("ignores a client-supplied verified flag", async () => {
+    use();
+
+    const response = await request(
+      "/api/profile",
+      json("PUT", {
+        contactEmail: "custom@example.com",
+        contactEmailVerified: true,
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(service.update).toHaveBeenCalledWith("account-1", {
+      contactEmail: "custom@example.com",
+      contactEmailVerified: false,
+    });
+  });
+
+  it("clears the contact email without reading identities", async () => {
+    use();
+
+    const response = await request(
+      "/api/profile",
+      json("PUT", { contactEmail: "" }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(deletion.listByAccount).not.toHaveBeenCalled();
+    expect(service.update).toHaveBeenCalledWith("account-1", {
+      contactEmail: null,
+      contactEmailVerified: false,
+    });
+  });
+
+  it("rejects an obviously invalid contact email", async () => {
+    use();
+
+    const response = await request(
+      "/api/profile",
+      json("PUT", { contactEmail: "not-an-email" }),
+    );
+
+    expect(response.status).toBe(400);
+    expect(service.update).not.toHaveBeenCalled();
   });
 
   it("rejects a period outside the contract", async () => {
@@ -383,6 +499,7 @@ const row = (id: string): Identity => ({
   externalUserId: `external-${id}`,
   displayName: null,
   email: null,
+  emailVerified: false,
   avatarUrl: null,
   scopes: "",
   accessTokenEnc: "sealed",
@@ -504,5 +621,79 @@ describe("DELETE /api/account", () => {
     expect(response.status).toBe(502);
     expect(service.releaseName).not.toHaveBeenCalled();
     expect(deletion.softDelete).not.toHaveBeenCalled();
+  });
+});
+
+describe("DELETE /api/account/data", () => {
+  it("clears the history and keeps the account, sessions and connections", async () => {
+    use();
+
+    const response = await request("/api/account/data", {
+      method: "DELETE",
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ cleared: true });
+    expect(deletion.clearHistory).toHaveBeenCalledTimes(1);
+    expect(service.clearSummaryVersion).toHaveBeenCalledWith("account-1");
+    expect(deletion.deleteAll).not.toHaveBeenCalled();
+    expect(deletion.removeByAccount).not.toHaveBeenCalled();
+    expect(deletion.remove).not.toHaveBeenCalled();
+    expect(deletion.softDelete).not.toHaveBeenCalled();
+    expect(service.releaseName).not.toHaveBeenCalled();
+  });
+
+  it("cancels active jobs before clearing so they cannot write it back", async () => {
+    const running: Job = {
+      id: "job-1",
+      accountId: "account-1",
+      kind: "transfer",
+      status: "running",
+      paramsJson: "{}",
+      progressJson: null,
+      resultJson: null,
+      error: null,
+      workflowInstanceId: "job-1",
+      resultSeen: false,
+      createdAt: 0,
+      updatedAt: 0,
+      finishedAt: null,
+    };
+
+    deletion.list.mockReturnValueOnce(Effect.succeed([running]));
+    use();
+
+    const response = await request("/api/account/data", {
+      method: "DELETE",
+    });
+
+    expect(response.status).toBe(200);
+    expect(deletion.cancel).toHaveBeenCalledWith(running);
+    expect(
+      deletion.cancel.mock.invocationCallOrder[0],
+    ).toBeLessThan(deletion.clearHistory.mock.invocationCallOrder[0] ?? 0);
+  });
+
+  it("returns a typed 401 without a session", async () => {
+    use(undefined, () => Effect.fail(new HttpApiError.Unauthorized({})));
+
+    const response = await request("/api/account/data", {
+      method: "DELETE",
+    });
+
+    expect(response.status).toBe(401);
+    expect(deletion.clearHistory).not.toHaveBeenCalled();
+  });
+
+  it("maps a store failure to a 502", async () => {
+    deletion.clearHistory.mockRejectedValueOnce(new Error("store offline"));
+    use();
+
+    const response = await request("/api/account/data", {
+      method: "DELETE",
+    });
+
+    expect(response.status).toBe(502);
+    expect(service.clearSummaryVersion).not.toHaveBeenCalled();
   });
 });

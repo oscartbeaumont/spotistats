@@ -31,6 +31,8 @@ const migrations = [
   "0004_usernames_active_unique.sql",
   "0005_legacy_migrations.sql",
   "0006_drop_legacy.sql",
+  "0007_marketing_emails.sql",
+  "0008_contact_email.sql",
 ] as const;
 
 export const createTestDatabase = (): TestDatabase => {

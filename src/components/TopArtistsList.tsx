@@ -24,7 +24,7 @@ export function TopArtistsList(props: {
         when={rows().length > 0}
         fallback={
           <p class="mt-3 text-small text-mute">
-            Artists you play most will be ranked here.
+            No artists to rank yet.
           </p>
         }
       >

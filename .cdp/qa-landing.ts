@@ -38,10 +38,9 @@ export default {
         assert.equal(response?.status(), 200);
 
         await page
-          .getByRole("heading", { name: /Your listening, kept and explained/i })
+          .getByRole("heading", { name: /Keep a full history of your listening/i })
           .waitFor();
-        await page.getByText(/Weekly stats and a story for every month/).first().waitFor();
-        await page.getByRole("link", { name: /Explore a sample account/ }).first().waitFor();
+        await page.getByRole("link", { name: /Try without an account/ }).first().waitFor();
         assert.match(await page.title(), /Spotistats/);
 
         const config = await configOf(page);
@@ -94,7 +93,7 @@ export default {
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.goto("/");
         await page
-          .getByRole("heading", { name: /Your listening, kept and explained/i })
+          .getByRole("heading", { name: /Keep a full history of your listening/i })
           .waitFor();
 
         const start = page
@@ -129,36 +128,18 @@ export default {
         await installConfig(page);
         await page.goto("/");
         await page
-          .getByRole("heading", { name: /Your listening, kept and explained/i })
+          .getByRole("heading", { name: /Keep a full history of your listening/i })
           .waitFor();
         await page.getByRole("link", { name: "Connect Spotify" }).first().waitFor();
-      },
-    },
-    {
-      name: "the features bento",
-      run: async (page: any) => {
-        await page.getByRole("heading", { name: /Everything your streaming app forgets/i }).waitFor();
-        await scrollTo(page, "#features");
-        await page.getByRole("heading", { name: "Every day, compared" }).waitFor();
-        await page.getByRole("heading", { name: "Your month, as a story" }).waitFor();
-        await page.getByRole("heading", { name: "Top music, any range" }).waitFor();
-        await page.getByRole("heading", { name: "Week by week" }).waitFor();
-      },
-    },
-    {
-      name: "the three steps",
-      run: async (page: any) => {
-        await scrollTo(page, "#how-it-works");
-        await page.getByRole("heading", { name: /Three steps, then it runs itself/i }).waitFor();
-        await page.getByRole("heading", { name: "Connect a service" }).waitFor();
       },
     },
     {
       name: "the privacy band",
       run: async (page: any) => {
         await scrollTo(page, "#privacy");
-        await page.getByRole("heading", { name: "Opt-in only" }).waitFor();
-        await page.getByRole("heading", { name: "Open source, no AI" }).waitFor();
+        await page.getByText("Opt-in only", { exact: true }).waitFor();
+        await page.getByText("Open source", { exact: true }).waitFor();
+        assert.equal(await page.getByText(/no AI/i).count(), 0);
       },
     },
     {
@@ -169,12 +150,15 @@ export default {
       },
     },
     {
-      name: "Explore a sample account opens a read-only overview with the sample banner",
+      name: "Try without an account opens the read-only sample overview",
       run: async (page: any) => {
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.goto("/");
-        await page.getByRole("link", { name: /Explore a sample account/ }).first().click();
-        await page.waitForURL((url: URL) => url.searchParams.get("sample") === "1");
+        await page.getByRole("link", { name: /Try without an account/ }).first().click();
+        await page.waitForURL(
+          (url: URL) =>
+            url.pathname === "/overview" && url.searchParams.get("sample") === "1",
+        );
         await page.waitForTimeout(1200);
 
         await page.getByText("Sample data. Sign in to see yours.").waitFor();
@@ -194,26 +178,17 @@ export default {
       run: async (page: any) => {
         await page.setViewportSize({ width: 768, height: 1024 });
         await page.goto("/");
-        await page.getByRole("heading", { name: /Your listening, kept and explained/i }).waitFor();
+        await page.getByRole("heading", { name: /Keep a full history of your listening/i }).waitFor();
         await page.waitForTimeout(1200);
         await assertNoHorizontalOverflow(page, "landing 768");
-        await page.getByRole("link", { name: /Explore a sample account/ }).first().waitFor();
-      },
-    },
-    {
-      name: "the tablet bento at 768",
-      run: async (page: any) => {
-        await scrollTo(page, "#features");
-        await page.getByRole("heading", { name: "Every day, compared" }).waitFor();
-        await page.getByRole("heading", { name: "Week by week" }).waitFor();
-        await assertNoHorizontalOverflow(page, "features 768");
+        await page.getByRole("link", { name: /Try without an account/ }).first().waitFor();
       },
     },
     {
       name: "the sample is still correct at 390 with a single column",
       run: async (page: any) => {
         await page.setViewportSize({ width: 390, height: 844 });
-        await page.goto("/?sample=1");
+        await page.goto("/overview?sample=1");
         await page.getByText("Sample data. Sign in to see yours.").waitFor();
         await page.waitForTimeout(1200);
         await assertNoHorizontalOverflow(page, "sample overview 390");
@@ -224,13 +199,13 @@ export default {
       run: async (page: any) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await page.goto("/");
-        await page.getByRole("heading", { name: /Your listening, kept and explained/i }).waitFor();
+        await page.getByRole("heading", { name: /Keep a full history of your listening/i }).waitFor();
         await page.waitForTimeout(1200);
 
         assert.equal(
-          await page.locator("nav[aria-label='Landing']").isVisible(),
-          false,
-          "section links are desktop-only",
+          await page.locator("nav[aria-label='Landing']").count(),
+          0,
+          "the landing nav has no section links",
         );
         await page.getByRole("link", { name: "Get started", exact: true }).first().waitFor();
         await page.getByRole("link", { name: "Connect Spotify" }).first().waitFor();
@@ -246,7 +221,7 @@ export default {
         await assertNoHorizontalOverflow(page, "mosaic 390");
 
         await scrollTo(page, "#landing-services");
-        await page.getByText("Works with what you already use").waitFor();
+        await page.getByText("Supported services").waitFor();
       },
     },
     {
@@ -254,7 +229,7 @@ export default {
       run: async (page: any) => {
         await page.setViewportSize({ width: 320, height: 800 });
         await page.goto("/");
-        await page.getByRole("heading", { name: /Your listening, kept and explained/i }).waitFor();
+        await page.getByRole("heading", { name: /Keep a full history of your listening/i }).waitFor();
         await page.waitForTimeout(1200);
         await setFontScale(page, 200);
         await assertNoHorizontalOverflow(page, "landing 320 at 200%");
@@ -274,26 +249,23 @@ export default {
       },
     },
     {
-      name: "reduced motion removes the drift and the scroll reveal",
+      name: "reduced motion removes the drift",
       run: async (page: any) => {
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.emulateMedia({ reducedMotion: "reduce" });
         await page.goto("/");
-        await page.getByRole("heading", { name: /Your listening, kept and explained/i }).waitFor();
+        await page.getByRole("heading", { name: /Keep a full history of your listening/i }).waitFor();
 
         const motion = await page.evaluate(() => {
           const enter = document.querySelector(".enter");
-          const reveal = document.querySelector(".reveal");
 
           return {
             enter: enter === null ? null : getComputedStyle(enter).animationName,
-            reveal: reveal === null ? null : getComputedStyle(reveal).animationName,
           };
         });
 
         assert.notEqual(motion.enter, null);
         assert.notEqual(motion.enter, "enter", "hero tiles do not drift");
-        assert.equal(motion.reveal, "none", "scroll reveal is off");
         await page.emulateMedia({ reducedMotion: "no-preference" });
       },
     },

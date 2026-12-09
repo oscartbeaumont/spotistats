@@ -1,4 +1,4 @@
-import { useLocation, useNavigate } from "@solidjs/router";
+import { useLocation, useNavigate, useSearchParams } from "@solidjs/router";
 import {
   Select,
   SelectContent,
@@ -8,15 +8,16 @@ import {
 } from "@ui-sdk/solid/select";
 import {
   createEffect,
+  createMemo,
   createSignal,
   For,
   onSettled,
   Show,
+  untrack,
 } from "solid-js";
 
 import type {
   ListeningInsights,
-  StatsRange,
   TopKind,
   TopListSource,
   TopPage,
@@ -24,8 +25,16 @@ import type {
 import { api, apiFailureMessage } from "~/client/api";
 import { useSession } from "~/client/session";
 import { CoverImage } from "~/components/CoverImage";
-import { staggerStyle } from "~/lib/motion";
-import { isCurrentPage } from "~/lib/paging";
+import { motionTokens, prefersReducedMotion, staggerStyle } from "~/lib/motion";
+import {
+  isCurrentPage,
+  normaliseTopView,
+  topHref,
+  topViewNeedsRewrite,
+  topViewParams,
+  type TopRange,
+  type TopView,
+} from "~/lib/paging";
 import {
   createShortcut,
   isEditableShortcutTarget,
@@ -49,15 +58,17 @@ type TopRow = TopPage["rows"][number];
  */
 const pageSize = 12;
 
+/** How close the footer has to be before the next page is fetched. */
+const prefetchMargin = "900px 0px";
+
 const kinds = [
-  { kind: "tracks", label: "Tracks", heading: "Track", href: "/top/tracks" },
-  { kind: "artists", label: "Artists", heading: "Artist", href: "/top/artists" },
-  { kind: "albums", label: "Albums", heading: "Album", href: "/top/albums" },
+  { kind: "tracks", label: "Tracks", heading: "Track" },
+  { kind: "artists", label: "Artists", heading: "Artist" },
+  { kind: "albums", label: "Albums", heading: "Album" },
 ] as const satisfies ReadonlyArray<{
   kind: TopKind;
   label: string;
   heading: string;
-  href: string;
 }>;
 
 /** The reference's four ranges. "4 weeks" is the contract's `30d`. */
@@ -66,29 +77,26 @@ const ranges = [
   { value: "6m", label: "6 months" },
   { value: "1y", label: "1 year" },
   { value: "all", label: "All time" },
-] as const satisfies ReadonlyArray<{ value: StatsRange; label: string }>;
+] as const satisfies ReadonlyArray<{ value: TopRange; label: string }>;
 
 const sourceCopy: Record<
   TopListSource,
-  { label: string; description: string; long: string; short: string }
+  { label: string; long: string; short: string }
 > = {
   history: {
     label: "Your history",
-    description: "Every play since you connected",
-    long: "Your history counts every play since you connected. Spotify and Last.fm rankings only cover what those services choose to show.",
-    short: "Your history counts every play since you connected.",
+    long: "Ranked from every play Spotistats has recorded for you. Spotify and Last.fm rankings are worked out by those services.",
+    short: "Ranked from every play Spotistats has recorded.",
   },
   spotify: {
     label: "Spotify's ranking",
-    description: "What Spotify shows on your profile",
-    long: "Spotify's ranking covers what Spotify shows on your profile, including listening from before Spotistats.",
-    short: "Spotify's ranking covers what Spotify shows on your profile.",
+    long: "Spotify's own ranking for your account. It can include listening from before you joined Spotistats.",
+    short: "Spotify's own ranking for your account.",
   },
   lastfm: {
     label: "Last.fm's ranking",
-    description: "Scrobbles since your account began",
-    long: "Last.fm's ranking covers your scrobbles since your Last.fm account began, including listening from before Spotistats.",
-    short: "Last.fm's ranking covers your scrobbles since your account began.",
+    long: "Last.fm's ranking from all your scrobbles, including ones from before you joined Spotistats.",
+    short: "Last.fm's ranking from all your scrobbles.",
   },
 };
 
@@ -96,6 +104,20 @@ const numberFormat = new Intl.NumberFormat("en");
 const formatNumber = (value: number) => numberFormat.format(value);
 
 const rowId = (index: number) => `top-row-${index}`;
+
+/** The period a range names, for the page's copy. */
+const rangeName = (range: TopRange): string => {
+  switch (range) {
+    case "6m":
+      return "the last 6 months";
+    case "1y":
+      return "the last year";
+    case "all":
+      return "all time";
+    default:
+      return "the last 4 weeks";
+  }
+};
 
 /** `?` opens the shortcut help, except while typing or inside a menu. */
 const helpListener = (open: () => void) => (event: KeyboardEvent) => {
@@ -192,40 +214,64 @@ function RowContent(props: {
 const rowClass =
   "grid w-full grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_auto_1rem] items-center gap-3 px-pad py-3 text-left no-underline md:grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_4rem_7rem_1rem]";
 
+const kindTabClass = (current: boolean) =>
+  `relative inline-flex min-h-11 items-center px-1.5 text-body no-underline transition-colors duration-[var(--dur-hover)] md:px-3 ${
+    current
+      ? "font-semibold text-ink after:absolute after:inset-x-1.5 after:bottom-0 after:h-0.5 after:bg-ink md:after:inset-x-3"
+      : "text-mute hover:text-ink"
+  }`;
+
 /**
  * Top music (T30).
  *
  * Tracks, artists and albums from the plays we kept, or from Spotify's and
  * Last.fm's own rankings, which also cover listening from before Spotistats.
- * The list pages in place; only its first page animates in.
+ *
+ * The kind is the path; the range and source are the query string, so a link
+ * carries the whole view and the back button walks through it. Switching tabs
+ * keeps the page frame and the current rows in place while the next list
+ * arrives, so a change reads as an update rather than a reload.
  */
 export default function TopMusicPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const session = useSession();
 
+  /**
+   * `range` and `source` live in the URL. The router's proxy is reactive, so
+   * back and forward move the page without a second source of truth to sync.
+   */
+  const [searchParams, setSearchParams] = useSearchParams<{
+    range?: string;
+    source?: string;
+  }>();
+
   const kind = () => kindFromPath(location.pathname);
   const kindInfo = () =>
     kinds.find((candidate) => candidate.kind === kind()) ?? kinds[0];
 
-  const [range, setRange] = createSignal<StatsRange>("30d");
-  const [source, setSource] = createSignal<TopListSource>("history");
   const [rows, setRows] = createSignal<readonly TopRow[]>([]);
   const [total, setTotal] = createSignal<number | null>(null);
   const [nextOffset, setNextOffset] = createSignal<number | null>(null);
   const [insights, setInsights] = createSignal<ListeningInsights | null>(null);
-  const [firstLoading, setFirstLoading] = createSignal(true);
+  const [insightsBusy, setInsightsBusy] = createSignal(false);
+  const [settledOnce, setSettledOnce] = createSignal(false);
+  const [busy, setBusy] = createSignal(false);
   const [loadingMore, setLoadingMore] = createSignal(false);
   const [firstError, setFirstError] = createSignal<string | null>(null);
   const [moreError, setMoreError] = createSignal<string | null>(null);
   const [firstPageCount, setFirstPageCount] = createSignal(0);
+  const [listCycle, setListCycle] = createSignal(0);
   const [active, setActive] = createSignal(-1);
   const [helpOpen, setHelpOpen] = createSignal(false);
   const [sentinel, setSentinel] = createSignal<HTMLDivElement | null>(null);
 
   /** The request currently on screen; a page fetched for another is stale. */
-  let current: { kind: TopKind; range: StatsRange; source: TopListSource } | null =
+  let current: { kind: TopKind; range: TopRange; source: TopListSource } | null =
     null;
+
+  /** The last range the rail loaded, so changing source does not refetch it. */
+  let insightsToken = 0;
 
   const connections = () => {
     const state = session.state();
@@ -259,28 +305,39 @@ export default function TopMusicPage() {
     return options;
   };
 
+  /**
+   * The URL's view, corrected: unknown values fall back, a native ranking has
+   * no year, and a source this account cannot read becomes history. The effect
+   * below writes those corrections back, so a shared link always lands on the
+   * list it names.
+   */
+  const view = createMemo<TopView>(() => {
+    const named = normaliseTopView({
+      range: searchParams.range,
+      source: searchParams.source,
+    });
+
+    return availableSources().some((option) => option.value === named.source)
+      ? named
+      : normaliseTopView({ range: named.range, source: "history" });
+  });
+
+  const range = () => view().range;
+  const source = () => view().source;
+
   const loadFirst = async (request: {
     readonly kind: TopKind;
-    readonly range: StatsRange;
+    readonly range: TopRange;
     readonly source: TopListSource;
   }) => {
     current = request;
     const token = current;
 
-    setFirstLoading(true);
+    setBusy(true);
     setFirstError(null);
     setMoreError(null);
     setLoadingMore(false);
-    setRows([]);
-    setTotal(null);
-    setNextOffset(null);
-    setInsights(null);
     setActive(-1);
-    setSentinel(null);
-
-    // The rail is secondary: a failed insights read must not blank a list
-    // that loaded fine, so the two reads settle independently.
-    const summary = api.insights({ range: token.range }).catch(() => null);
 
     try {
       const page = await api.top(token.kind, {
@@ -292,35 +349,43 @@ export default function TopMusicPage() {
 
       if (!isCurrentPage(token, current)) return;
 
-      setRows(page.rows);
+      // A replacement after the first paint fades in as a list; the genuine
+      // first page keeps its row-by-row entrance. The counts are written
+      // before the rows so the new rows read the right values.
       setFirstPageCount(page.rows.length);
+
+      if (settledOnce()) setListCycle((cycle) => cycle + 1);
+
+      setRows(page.rows);
       setTotal(page.total);
       setNextOffset(page.nextOffset);
-
-      void summary.then((value) => {
-        if (value !== null && isCurrentPage(token, current)) setInsights(value);
-      });
+      setSettledOnce(true);
     } catch (error) {
       if (!isCurrentPage(token, current)) return;
 
       setFirstError(apiFailureMessage(error));
+      setSettledOnce(true);
     } finally {
-      if (isCurrentPage(token, current)) setFirstLoading(false);
+      if (isCurrentPage(token, current)) setBusy(false);
     }
   };
 
-  const loadMore = async () => {
+  const loadMore = async (auto = false) => {
     const request = current;
     const offset = nextOffset();
 
     if (
       request === null ||
       offset === null ||
-      firstLoading() ||
+      busy() ||
       loadingMore()
     ) {
       return;
     }
+
+    // A prefetch that failed stands down until the button retries, so a footer
+    // that scrolls in and out cannot hammer a failing endpoint.
+    if (auto && moreError() !== null) return;
 
     setLoadingMore(true);
     setMoreError(null);
@@ -346,44 +411,120 @@ export default function TopMusicPage() {
     }
   };
 
-  // A range, source or tab change starts a fresh list. The effect reads them
-  // synchronously, so every change enters one request and older pages drop.
+  // The URL corrections happen with a replace, so an invalid link does not add
+  // a history entry. Comparing values rather than writing unconditionally is
+  // what keeps this from looping after the rewrite.
   createEffect(
-    () => ({ kind: kind(), range: range(), source: source() }),
-    (request) => {
-      void loadFirst(request);
-    },
-  );
-
-  // Keep the source valid: a disconnected service disappears from the list,
-  // and a native ranking has no one-year period.
-  createEffect(
-    () => ({ options: availableSources(), source: source(), range: range() }),
+    () => ({
+      view: view(),
+      range: searchParams.range,
+      source: searchParams.source,
+    }),
     (value) => {
-      if (!value.options.some((option) => option.value === value.source)) {
-        setSource("history");
-      }
+      if (!topViewNeedsRewrite(value, value.view)) return;
 
-      if (value.source !== "history" && value.range === "1y") setRange("30d");
+      setSearchParams(topViewParams(value.view), { replace: true });
     },
   );
 
-  // Load the next page when the footer comes into view. The explicit Load
-  // more button stays as the keyboard and no-observer path.
+  // One request per distinct kind/range/source. The key is a string so a
+  // query change the view does not use (an unrelated parameter) cannot refetch
+  // the list, and a back/forward step into the same view does not repeat it.
+  const requestKey = createMemo(() => `${kind()}|${range()}|${source()}`);
+
+  createEffect(
+    () => requestKey(),
+    (key) => {
+      const [nextKind, nextRange, nextSource] = key.split("|") as [
+        TopKind,
+        TopRange,
+        TopListSource,
+      ];
+
+      void loadFirst({
+        kind: nextKind,
+        range: nextRange,
+        source: nextSource,
+      });
+    },
+  );
+
+  // The rail depends only on the range. It keeps its last figures while a new
+  // range loads, so a source or tab change does not flash an empty card.
+  const rangeKey = createMemo(() => range());
+
+  createEffect(
+    () => rangeKey(),
+    (value) => {
+      const token = ++insightsToken;
+
+      setInsightsBusy(true);
+
+      void api
+        .insights({ range: value })
+        .then((next) => {
+          if (token === insightsToken) setInsights(next);
+        })
+        .catch(() => {
+          // The rail is secondary: a failed read must not blank a list that
+          // loaded fine, but it must not leave the previous range's figures
+          // sitting under the new range's title either.
+          if (token === insightsToken) setInsights(null);
+        })
+        .finally(() => {
+          if (token === insightsToken) setInsightsBusy(false);
+        });
+    },
+  );
+
+  // Load the next page when the footer approaches the viewport. The explicit
+  // Load more button stays as the keyboard and no-observer path.
   createEffect(
     () => sentinel(),
     (node) => {
       if (node === null || typeof IntersectionObserver === "undefined") return;
 
-      const observer = new IntersectionObserver((entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) void loadMore();
-      });
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) {
+            void loadMore(true);
+          }
+        },
+        { rootMargin: prefetchMargin },
+      );
 
       observer.observe(node);
 
       return () => observer.disconnect();
     },
   );
+
+  let listFrame: HTMLOListElement | undefined;
+
+  // A replaced first page fades in over the rows that were already there. The
+  // very first page uses its row entrance instead, so nothing animates twice.
+  createEffect(
+    () => listCycle(),
+    (cycle) => {
+      if (cycle === 0 || prefersReducedMotion()) return;
+
+      // The rows land in the same update; the next frame has the list they
+      // were rendered into, including a list that was not mounted before.
+      requestAnimationFrame(() => {
+        const element = listFrame;
+
+        if (element === undefined || !element.isConnected) return;
+
+        element.animate([{ opacity: 0.35 }, { opacity: 1 }], {
+          duration: motionTokens.enter,
+          easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+        });
+      });
+    },
+  );
+
+  const showSkeleton = () =>
+    firstError() === null && rows().length === 0 && (busy() || !settledOnce());
 
   const move = (delta: number) => {
     if (rows().length === 0) return;
@@ -406,21 +547,40 @@ export default function TopMusicPage() {
     }
   };
 
+  /**
+   * The keyboard cycles kinds through the same address a tab link uses. The
+   * layout leaves a move inside `/top/` to the router, so the mounted page
+   * updates in place instead of running a page-level view transition.
+   */
+  const showKind = (next: TopKind) => {
+    if (next === kind()) return;
+
+    navigate(topHref(next, view()));
+  };
+
   const cycleKind = () => {
     const index = kinds.findIndex((candidate) => candidate.kind === kind());
     const next = kinds[(index + 1) % kinds.length] ?? kinds[0];
 
-    navigate(next.href);
+    showKind(next.kind);
   };
 
-  const chooseRange = (value: StatsRange) => {
-    if (value === "1y" && source() !== "history") {
-      setRange("all");
+  const chooseRange = (value: TopRange) => {
+    const next = normaliseTopView({ range: value, source: source() });
 
-      return;
-    }
+    // A native ranking has no year; the control is disabled, and a shortcut
+    // asking anyway must not silently show a different period.
+    if (next.range !== value || value === range()) return;
 
-    setRange(value);
+    setSearchParams(topViewParams(next));
+  };
+
+  const chooseSource = (value: TopListSource) => {
+    const next = normaliseTopView({ range: range(), source: value });
+
+    if (next.range === range() && next.source === source()) return;
+
+    setSearchParams(topViewParams(next));
   };
 
   /**
@@ -440,7 +600,7 @@ export default function TopMusicPage() {
   shortcut(["1"], () => chooseRange("30d"));
   shortcut(["2"], () => chooseRange("6m"));
   shortcut(["3"], () => chooseRange("1y"));
-  shortcut(["4"], () => setRange("all"));
+  shortcut(["4"], () => chooseRange("all"));
   shortcut(["t"], () => cycleKind());
 
   onSettled(() => {
@@ -451,23 +611,29 @@ export default function TopMusicPage() {
     return () => window.removeEventListener("keydown", listener);
   });
 
+  const noun = () => kindInfo().label.toLowerCase();
   const shortCopy = () => sourceCopy[source()].short;
   const longCopy = () => sourceCopy[source()].long;
 
-  const emptyTitle = () => {
-    if (source() !== "history") {
-      return `${sourceCopy[source()].label} is empty for this range.`;
-    }
+  const period = () =>
+    range() === "all" ? "of all time" : `in ${rangeName(range())}`;
 
-    return "No plays in this range yet.";
-  };
+  const intro = () =>
+    source() === "history"
+      ? `Your most-played ${noun()} ${period()}.`
+      : `${sourceCopy[source()].label} of your top ${noun()} ${period()}.`;
+
+  const emptyTitle = () =>
+    source() === "history"
+      ? `No ${noun()} ${period()} yet.`
+      : `${sourceCopy[source()].label} has no ${noun()} ${period()}.`;
 
   const emptyBody = () => {
     if (source() !== "history") {
-      return "Pick a wider range, or switch to your history.";
+      return "Try a longer range, or switch to Your history.";
     }
 
-    return "Turn on history in Connections, or pick a wider range. Your plays appear here as they sync.";
+    return "Try a longer range. If history is off, turn it on in Connections.";
   };
 
   const rangeOptions = () =>
@@ -481,12 +647,7 @@ export default function TopMusicPage() {
       <div class="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div class="min-w-0">
           <h1 class="text-h2 text-ink">Top music</h1>
-          <p class="mt-2 text-body text-mute md:hidden">
-            Every play we have kept, 4 weeks to all time.
-          </p>
-          <p class="mt-2 hidden text-body text-mute md:block">
-            Every play we have kept, for the range you pick.
-          </p>
+          <p class="mt-2 text-body text-mute">{intro()}</p>
         </div>
         <Segmented
           options={rangeOptions()}
@@ -502,13 +663,9 @@ export default function TopMusicPage() {
           <For each={kinds}>
             {(item) => (
               <a
-                href={item.href}
+                href={topHref(item.kind, view())}
                 aria-current={kind() === item.kind ? "page" : undefined}
-                class={`no-underline relative inline-flex min-h-11 items-center px-1.5 text-body transition-colors duration-[var(--dur-hover)] md:px-3 ${
-                  kind() === item.kind
-                    ? "font-semibold text-ink after:absolute after:inset-x-1.5 after:bottom-0 after:h-0.5 after:bg-ink md:after:inset-x-3"
-                    : "text-mute hover:text-ink"
-                }`}
+                class={kindTabClass(kind() === item.kind)}
               >
                 {item.label}
               </a>
@@ -516,19 +673,16 @@ export default function TopMusicPage() {
           </For>
         </nav>
 
-        <div class="flex w-full min-w-0 flex-col items-stretch gap-1 pb-1 min-[360px]:w-36 min-[360px]:shrink-0 min-[360px]:items-end sm:max-w-48 md:w-48">
-          <span class="hidden text-[0.6875rem] font-semibold leading-none tracking-[0.16em] text-mute md:block">
-            SOURCE
-          </span>
+        <div class="flex w-full min-w-0 flex-col items-stretch pb-1 min-[360px]:w-36 min-[360px]:shrink-0 min-[360px]:items-end sm:max-w-48 md:w-48">
           <Select
             items={availableSources()}
             value={source()}
             onValueChange={(value) => {
-              if (value !== null) setSource(value);
+              if (value !== null) chooseSource(value);
             }}
           >
             <SelectTrigger
-              aria-label="Source"
+              aria-label="Source of the rankings"
               class="flex h-11 w-full min-w-0 items-center justify-between gap-2 rounded-control border border-line bg-surface px-3 text-left text-body text-ink"
             >
               <SelectValue class="block min-w-0 truncate" />
@@ -561,23 +715,29 @@ export default function TopMusicPage() {
         </div>
       </div>
 
-      <p class="mt-3 text-small text-mute">
+      <p class="mt-3 flex flex-wrap items-baseline gap-x-2 text-small text-mute">
         <span class="md:hidden">{shortCopy()}</span>
         <span class="hidden md:inline">{longCopy()}</span>
+        <Show when={busy() && settledOnce()}>
+          <span role="status" class="text-mute">
+            Updating…
+          </span>
+        </Show>
       </p>
 
       <div class="mt-6 grid gap-gap lg:grid-cols-4">
         <section
-          aria-label={`Top ${kindInfo().label.toLowerCase()}`}
-          aria-busy={firstLoading() ? "true" : "false"}
+          aria-label={`Top ${noun()}`}
+          aria-busy={busy() ? "true" : "false"}
           class="min-w-0 overflow-hidden rounded-tile bg-surface lg:col-span-3"
         >
           <Show
-            when={!firstLoading()}
+            when={!showSkeleton()}
             fallback={
               // Shaped like the loaded card: the same column grid, twelve
               // rows at the real row height, and the counting footer, so the
-              // list does not jump when the data replaces it.
+              // list does not jump when the data replaces it. Only the genuine
+              // first load shows this; later changes keep the rows in place.
               <div aria-hidden="true">
                 <div class="hidden grid-cols-[1.25rem_2.5rem_minmax(0,1fr)_4rem_7rem_1rem] items-center gap-3 border-b border-line px-pad py-2.5 text-small text-mute md:grid">
                   <span>#</span>
@@ -657,11 +817,22 @@ export default function TopMusicPage() {
                   <span />
                 </div>
 
-                <ol class="list-none">
+                <ol
+                  ref={(element: HTMLOListElement) => {
+                    listFrame = element;
+                  }}
+                  class={`list-none transition-opacity duration-[var(--dur-hover)] ${busy() ? "opacity-55" : ""}`}
+                >
                   <For each={rows()}>
                     {(row, index) => {
-                      const enters = () => index() < firstPageCount();
-                      const style = () => (enters() ? staggerStyle(index()) : undefined);
+                      // Captured when the row is created: only the genuine
+                      // first page staggers, and a replacement crossfades as a
+                      // list instead of re-running the entrance.
+                      const enters = untrack(
+                        () => listCycle() === 0 && index() < firstPageCount(),
+                      );
+                      const style = () =>
+                        enters ? staggerStyle(index()) : undefined;
                       // A stored URL is upstream data, not a safe link: only
                       // an http(s) one gets a link and an open action.
                       const href = () => externalHref(row.externalUrl);
@@ -682,7 +853,7 @@ export default function TopMusicPage() {
                               <div
                                 id={rowId(index())}
                                 tabindex="-1"
-                                class={`${rowClass} outline-none focus:bg-prev ${enters() ? "enter" : ""}`}
+                                class={`${rowClass} outline-none focus:bg-prev ${enters ? "enter" : ""}`}
                                 style={style()}
                               >
                                 <RowContent row={row} index={index()} kind={kind()} />
@@ -698,7 +869,7 @@ export default function TopMusicPage() {
                                 aria-label={label()}
                                 tabindex="-1"
                                 data-shortcut-row
-                                class={`${rowClass} outline-none transition-colors duration-[var(--dur-hover)] hover:bg-prev focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cobalt ${enters() ? "enter" : ""}`}
+                                class={`${rowClass} outline-none transition-colors duration-[var(--dur-hover)] hover:bg-prev focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cobalt ${enters ? "enter" : ""}`}
                                 style={style()}
                               >
                                 <RowContent row={row} index={index()} kind={kind()} />
@@ -718,7 +889,7 @@ export default function TopMusicPage() {
                       {" "}
                       of {formatNumber(total() ?? 0)}
                     </Show>{" "}
-                    {kindInfo().label.toLowerCase()}
+                    {noun()}
                   </p>
                   <Show when={nextOffset() !== null}>
                     <Button
@@ -736,7 +907,7 @@ export default function TopMusicPage() {
                 <Show when={moreError() !== null}>
                   <div class="flex flex-wrap items-center justify-between gap-2 border-t border-line px-pad py-3">
                     <p class="text-small text-down" role="alert">
-                      Loading more failed: {moreError()}
+                      Couldn't load more: {moreError()}
                     </p>
                     <Button
                       variant="secondary"
@@ -755,8 +926,15 @@ export default function TopMusicPage() {
         </section>
 
         <aside class="hidden min-w-0 flex-col gap-gap lg:flex">
-          <Card title="In this range">
-            <dl class="flex flex-col gap-2.5 text-body">
+          <Card
+            title={
+              source() === "history" ? "In this range" : "Your history in this range"
+            }
+          >
+            <dl
+              aria-busy={insightsBusy() ? "true" : "false"}
+              class={`flex flex-col gap-2.5 text-body transition-opacity duration-[var(--dur-hover)] ${insightsBusy() ? "opacity-55" : ""}`}
+            >
               <div class="flex items-baseline justify-between gap-3">
                 <dt class="text-ink">Plays</dt>
                 <dd class="font-mono text-mono-data text-ink">
@@ -782,7 +960,7 @@ export default function TopMusicPage() {
                 </dd>
               </div>
               <div class="flex items-baseline justify-between gap-3">
-                <dt class="text-ink">New this range</dt>
+                <dt class="text-ink">New tracks</dt>
                 <dd class="font-mono text-mono-data text-ink">
                   {insights() === null
                     ? "—"
@@ -791,67 +969,13 @@ export default function TopMusicPage() {
               </div>
             </dl>
           </Card>
-
-          <Card title="Sources">
-            <div role="radiogroup" aria-label="Top list source" class="flex flex-col gap-3">
-              <For each={availableSources()}>
-                {(option) => (
-                  <label class="flex cursor-pointer items-start gap-2.5">
-                    <input
-                      type="radio"
-                      name="top-source"
-                      class="peer sr-only"
-                      checked={source() === option.value}
-                      onChange={() => setSource(option.value)}
-                    />
-                    <span
-                      aria-hidden="true"
-                      class={`mt-0.5 grid size-4 shrink-0 place-items-center rounded-pill border ${
-                        source() === option.value
-                          ? "border-up bg-up text-white"
-                          : "border-line bg-prev"
-                      }`}
-                    >
-                      <Show when={source() === option.value}>
-                        <svg
-                          class="size-2.5"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="3"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                        >
-                          <path d="m20 6-11 11-5-5" />
-                        </svg>
-                      </Show>
-                    </span>
-                    <span class="min-w-0">
-                      <span
-                        class={`block text-body ${
-                          source() === option.value
-                            ? "font-semibold text-ink"
-                            : "text-ink"
-                        }`}
-                      >
-                        {sourceCopy[option.value].label}
-                      </span>
-                      <span class="block text-small text-mute">
-                        {sourceCopy[option.value].description}
-                      </span>
-                    </span>
-                  </label>
-                )}
-              </For>
-            </div>
-          </Card>
         </aside>
       </div>
 
       <Dialog open={helpOpen()} onOpenChange={setHelpOpen}>
         <DialogContent
           title="Keyboard shortcuts"
-          description="This page only. Shortcuts pause while you type in a field."
+          description="Shortcuts for this page. They're off while you type in a field."
         >
           <dl class="flex flex-col gap-2 text-body">
             <For
@@ -861,10 +985,10 @@ export default function TopMusicPage() {
                 ["Enter", "Open the selected row"],
                 ["1", "4 weeks"],
                 ["2", "6 months"],
-                ["3", "1 year (history)"],
+                ["3", "1 year (Your history only)"],
                 ["4", "All time"],
-                ["t", "Switch Tracks / Artists / Albums"],
-                ["?", "This help"],
+                ["t", "Next tab: Tracks, Artists, Albums"],
+                ["?", "Show this help"],
               ]}
             >
               {([keys, description]) => (

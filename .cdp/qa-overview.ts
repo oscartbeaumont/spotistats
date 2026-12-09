@@ -549,7 +549,7 @@ export default {
         );
 
         assert.match(await page.locator("main").innerText(), /Turn on history/);
-        assert.match(await page.locator("main").innerText(), /Your daily listens will appear here/);
+        assert.match(await page.locator("main").innerText(), /No plays to chart yet/);
         // Tiles read as dashes, never as zeros pretending to be data.
         assert.match(await page.locator("main").innerText(), /—/);
         assert.doesNotMatch(await page.locator("main").innerText(), /Top tracks/);

@@ -140,4 +140,25 @@ describe("deleteAllHistory", () => {
     expect(counts(store.sql)).toMatchObject({ plays: 0, tracks: 0 });
     expect(readMeta(store.sql, "timezone")).toBe("Europe/London");
   });
+
+  it("leaves the store ready for new plays to arrive", () => {
+    ingestPlays(store.sql, {
+      source: "spotify",
+      plays: [play("sp-1", start + 180_000, "spotify")],
+    });
+
+    deleteAllHistory(store.sql);
+
+    ingestPlays(store.sql, {
+      source: "spotify",
+      plays: [play("sp-2", start + 360_000, "spotify")],
+      timestamps: "start",
+    });
+
+    expect(counts(store.sql)).toMatchObject({ plays: 1, canonicalPlays: 1 });
+    expect(recent(store.sql, 5)[0]).toMatchObject({
+      source: "spotify",
+      playedAtMs: start + 360_000,
+    });
+  });
 });

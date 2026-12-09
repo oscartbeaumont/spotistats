@@ -96,8 +96,8 @@ const slideLabel = async (page: any): Promise<string> =>
   "";
 
 const pauseStory = async (page: any) => {
-  await page.getByRole("button", { name: "Pause story" }).click();
-  await page.getByRole("button", { name: "Resume story" }).waitFor();
+  await page.getByRole("button", { name: "Pause Rewind" }).click();
+  await page.getByRole("button", { name: "Resume Rewind" }).waitFor();
   // The report should show the card, not the button's focus ring.
   await page.evaluate(() => {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -181,7 +181,7 @@ export default {
           (await page.locator("article .story-value").first().innerText()).trim(),
           "12pm",
         );
-        await page.getByText("is your loudest hour").waitFor();
+        await page.getByText("was your busiest hour").waitFor();
         assert.equal(await page.locator("article .story-bar").count(), 24);
 
         const peak = await page.evaluate(() => {
@@ -194,7 +194,7 @@ export default {
         });
 
         assert.equal(peak, "1");
-        assert.match(await page.locator("article").innerText(), /18% of your plays happen after 10pm/);
+        assert.match(await page.locator("article").innerText(), /18% of your plays were between 10pm and 5am/);
       },
     },
     {
@@ -219,7 +219,7 @@ export default {
       name: "the summary ends on the share action",
       run: async (page: any) => {
         await page.keyboard.press("ArrowRight");
-        await page.getByRole("heading", { name: "That was a lot of music." }).waitFor();
+        await page.getByRole("heading", { name: "Your highlights" }).waitFor();
         await page.getByText("YOUR 30 DAYS").waitFor();
         await page.getByRole("button", { name: /Share your month/ }).waitFor();
         await page.getByText("Longest streak").waitFor();
@@ -242,7 +242,7 @@ export default {
             ?.setAttribute("data-probe", "kept");
         });
 
-        await page.getByRole("button", { name: "Resume story" }).click();
+        await page.getByRole("button", { name: "Resume Rewind" }).click();
         await pauseStory(page);
         await page.waitForTimeout(1_200);
         assert.equal(await slideLabel(page), "7 of 8");
@@ -252,8 +252,8 @@ export default {
             .getAttribute("data-probe"),
           "kept",
         );
-        await page.getByRole("button", { name: "Resume story" }).click();
-        await page.getByRole("button", { name: "Pause story" }).waitFor();
+        await page.getByRole("button", { name: "Resume Rewind" }).click();
+        await page.getByRole("button", { name: "Pause Rewind" }).waitFor();
       },
     },
     {

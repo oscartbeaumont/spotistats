@@ -22,12 +22,35 @@ import {
   matchedRoute,
   pageNameFor,
   requiresSession,
+  routeKey,
   signInPath,
 } from "~/lib/routes";
 import { pageSeoFor } from "~/lib/seo";
 import { runViewTransition } from "~/lib/viewTransition";
 import { Skeleton } from "~/ui/Skeleton";
 import SignInPage from "~/pages/SignIn";
+
+/** The section a tab switch stays inside, where the page updates in place. */
+function tabSection(path: string): string | null {
+  const key = routeKey(path);
+
+  if (key.startsWith("/top/")) return "top";
+
+  if (key === "/settings" || key.startsWith("/settings/")) return "settings";
+
+  return null;
+}
+
+/**
+ * Whether two URLs are tabs of the same screen: the Top kinds and the Settings
+ * subpages. Those change the content inside one mounted page, so a page-level
+ * view transition would snapshot over the update instead of letting it land.
+ */
+function sameTabSection(from: string, to: string): boolean {
+  const section = tabSection(from);
+
+  return section !== null && section === tabSection(to);
+}
 
 /**
  * Navigation with a View Transition (DESIGN.md → Motion).
@@ -38,6 +61,9 @@ import SignInPage from "~/pages/SignIn";
  * page wrapper is named. Modified clicks, downloads, new tabs, external links
  * and same-page hash changes keep their normal behaviour; reduced motion
  * returns before a transition starts.
+ *
+ * A tab inside the current section is left to the router: its content updates
+ * in place, and snapshotting the page would only animate a stale frame.
  */
 function interceptNavigation(
   event: MouseEvent,
@@ -99,6 +125,9 @@ function interceptNavigation(
     return;
   }
 
+  // Let the router update the current page in place.
+  if (sameTabSection(window.location.pathname, url.pathname)) return;
+
   event.preventDefault();
 
   void runViewTransition(
@@ -133,11 +162,32 @@ function PageSkeleton() {
  * Marks the document for the length of the first page's entrance.
  *
  * The staggered section entrance (motion.css) must not run inside a page
- * transition: the incoming page would be snapshotted while its sections are
- * still at opacity 0, and the transition would fade in a blank frame. A client
- * navigation already animates the page, so only the document load asks for it.
+ * transition: the incoming page would be snapshotted mid-animation, and the
+ * transition would show that frozen frame. A client navigation already
+ * animates the page, so only the document load asks for it.
+ *
+ * The marker is dropped as soon as the router commits a later page too, so a
+ * quick navigation during the first 700ms cannot snapshot a half-entered page.
  */
 function PageEntrance() {
+  const location = useLocation();
+  let navigated = false;
+
+  createEffect(
+    () => location.pathname,
+    () => {
+      if (!navigated) {
+        navigated = true;
+
+        return;
+      }
+
+      if (typeof document !== "undefined") {
+        document.documentElement.removeAttribute("data-page-enter");
+      }
+    },
+  );
+
   onSettled(() => {
     if (typeof document === "undefined") return;
 
@@ -190,19 +240,24 @@ export function RootLayout(props: { children?: JSX.Element }) {
   // Pages that own the whole viewport (the story) draw their own chrome.
   const bare = () => isBarePath(path());
 
-  // Public pages other than the landing/overview keep the public shell even
-  // for a signed-in visitor.
-  const publicOnly = () => isPublicPath(path()) && path() !== "/";
+  // The landing owns its chrome whether or not there is a session; the sample
+  // overview is a public page but joins the app shell once signed in.
+  const landing = () => path() === "/";
+
+  // Public pages other than the landing and the overview keep the public shell
+  // even for a signed-in visitor.
+  const publicOnly = () =>
+    isPublicPath(path()) && !landing() && path() !== "/overview";
 
   // A protected page opened without a session (a client navigation after the
   // cookie expired). The server redirects a direct request; this catches the
   // in-page case.
   //
-  // A 401 mid-session is the same gate even on "/": the landing page must not
-  // stand in for the page the person was reading.
-  const expiredLanding = () => sessionExpired() && path() === "/";
+  // A 401 mid-session on `/overview` is the same gate: the dashboard must not
+  // stand in for the sign-in screen once the session is gone.
+  const expiredAppHome = () => sessionExpired() && path() === "/overview";
   const gated = () =>
-    !signedIn() && (requiresSession(path()) || expiredLanding());
+    !signedIn() && (requiresSession(path()) || expiredAppHome());
 
   createEffect(
     () => ({
@@ -214,9 +269,18 @@ export function RootLayout(props: { children?: JSX.Element }) {
     (value) => {
       if (typeof window === "undefined") return;
 
-      if (value.expired && !isSignInPath(value.current)) {
+      const needsSession =
+        requiresSession(value.current) || value.current === "/overview";
+
+      if (
+        value.expired &&
+        !isSignInPath(value.current) &&
+        needsSession
+      ) {
         // Keep the page they were on, so signing back in returns there, and
         // carry the notice the sign-in screen already renders for `relogin`.
+        // A public page (the landing, the sample, a policy) is readable
+        // without a session, so it simply re-renders signed out.
         navigate(
           expiredSignInPath(window.location.pathname, window.location.search),
           { replace: true },
@@ -236,7 +300,7 @@ export function RootLayout(props: { children?: JSX.Element }) {
       }
 
       if (value.signedIn && isSignInPath(value.current)) {
-        navigate("/", { replace: true });
+        navigate("/overview", { replace: true });
       }
     },
   );
@@ -265,18 +329,11 @@ export function RootLayout(props: { children?: JSX.Element }) {
   // from the server-resolved view, so the site-wide tags would be a duplicate.
   const profilePage = () => matchedRoute(path()) === "/@:username";
 
-  // Every page owns its copy in `lib/seo`; this only decides whether the
-  // signed-in landing (the overview) may be indexed. A public profile is
-  // excluded because the page publishes its own tags from the resolved view.
+  // Every page owns its copy in `lib/seo`; this only decides whether it may be
+  // indexed. The landing is public content even for a signed-in reader, and
+  // every app page marks itself noindex.
   const seo = () => pageSeoFor(path());
-  const indexable = () =>
-    seo().indexable && !(path() === "/" && signedIn()) && !profilePage();
-
-  // The FAQ is part of the landing page, not the sample overview that the same
-  // URL renders with `?sample=1`. The structured data must match what is on
-  // screen, so the sample gets none.
-  const faqVisible = () =>
-    path() === "/" && !signedIn() && new URLSearchParams(location.search).get("sample") !== "1";
+  const indexable = () => seo().indexable && !profilePage();
 
   return (
     <Show when={!devPage()} fallback={props.children}>
@@ -287,7 +344,6 @@ export function RootLayout(props: { children?: JSX.Element }) {
           path={seo().path}
           breadcrumbs={seo().breadcrumbs}
           publicPage={indexable()}
-          faq={faqVisible()}
         />
       </Show>
 
@@ -298,10 +354,10 @@ export function RootLayout(props: { children?: JSX.Element }) {
             when={gated()}
             fallback={
               <Show
-                when={signedIn() && !publicOnly()}
+                when={landing()}
                 fallback={
                   <Show
-                    when={path() === "/" && !signedIn()}
+                    when={signedIn() && !publicOnly()}
                     fallback={
                       <PublicLayout>
                         <Errored
@@ -316,28 +372,29 @@ export function RootLayout(props: { children?: JSX.Element }) {
                       </PublicLayout>
                     }
                   >
-                    {/* The landing page owns its chrome: its nav links to its
-                        sections, which the quiet public shell has no room
-                        for. */}
-                    <Errored
-                      fallback={(error, reset) => (
-                        <AppError error={error()} reset={reset} />
-                      )}
-                    >
-                      <Loading fallback={<PageSkeleton />}>{props.children}</Loading>
-                    </Errored>
+                    <AppShell>
+                      <Errored
+                        fallback={(error, reset) => (
+                          <AppError error={error()} reset={reset} />
+                        )}
+                      >
+                        <Loading fallback={<PageSkeleton />}>{props.children}</Loading>
+                      </Errored>
+                    </AppShell>
                   </Show>
                 }
               >
-                <AppShell>
-                  <Errored
-                    fallback={(error, reset) => (
-                      <AppError error={error()} reset={reset} />
-                    )}
-                  >
-                    <Loading fallback={<PageSkeleton />}>{props.children}</Loading>
-                  </Errored>
-                </AppShell>
+                {/* The landing page owns its chrome: the wordmark and the
+                    account slot, with no section links. It stays the landing
+                    for a signed-in visitor too, so the account menu is the
+                    only app affordance it needs. */}
+                <Errored
+                  fallback={(error, reset) => (
+                    <AppError error={error()} reset={reset} />
+                  )}
+                >
+                  <Loading fallback={<PageSkeleton />}>{props.children}</Loading>
+                </Errored>
               </Show>
             }
           >

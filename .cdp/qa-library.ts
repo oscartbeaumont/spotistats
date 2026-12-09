@@ -261,7 +261,7 @@ export default {
           .getByRole("link", { name: /Start a transfer/ })
           .waitFor();
         // The page is the signed-in hub, not the empty state.
-        await page.getByText(/Everything we have kept for you/).waitFor();
+        await page.getByText(/Back up your music and export your listening history/).waitFor();
       },
     },
     {
@@ -618,7 +618,7 @@ export default {
           .getByText(/Spotistats couldn't reach that service right now/)
           .waitFor({ timeout: 15_000 });
         await card.getByRole("button", { name: "Try again" }).waitFor();
-        assert.equal(await page.getByText(/Nothing has run yet/).count(), 0);
+        assert.equal(await page.getByText(/No jobs yet/).count(), 0);
 
         // The card sits below the fold on a phone; the screenshot is the evidence.
         await card.scrollIntoViewIfNeeded();
@@ -635,7 +635,7 @@ export default {
         await card.getByRole("button", { name: "Try again" }).click();
         // The retry re-read a real (empty, for this fresh account) list, so the
         // honest empty copy comes back in place of the error.
-        await card.getByText(/Nothing has run yet/).waitFor({ timeout: 15_000 });
+        await card.getByText(/No jobs yet/).waitFor({ timeout: 15_000 });
         assert.equal(
           await card
             .getByText(/Spotistats couldn't reach that service right now/)

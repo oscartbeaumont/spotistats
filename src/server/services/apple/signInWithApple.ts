@@ -331,6 +331,7 @@ export const appleIdentity = (claims: AppleIdentityClaims): ServiceIdentity => (
   // local part is the account name fallback (ARCHITECTURE §5).
   displayName: null,
   email: claims.email,
+  emailVerified: claims.emailVerified,
   avatarUrl: null,
 });
 

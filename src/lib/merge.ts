@@ -194,18 +194,18 @@ export function mergeOfferFailure(
       return {
         title: "This merge link is not valid.",
         description:
-          "It may have been copied incompletely. Start connecting the service again.",
+          "It may be incomplete. Connect the service again to get a new link.",
       };
     case "expired":
       return {
         title: "This merge link has expired.",
         description:
-          "Merge links last ten minutes. Start connecting the service again.",
+          "Merge links last ten minutes. Connect the service again to get a new link.",
       };
     case "same-account":
       return {
         title: "That is the same account.",
-        description: "There is nothing to merge; you are already signed in to it.",
+        description: "You're already signed in to it, so there's nothing to merge.",
       };
     case "forbidden":
       return {

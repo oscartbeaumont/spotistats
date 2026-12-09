@@ -1,68 +1,87 @@
+import { createSignal, onSettled, Show } from "solid-js";
+
+import type { ServiceId } from "~/api";
+import { api } from "~/client/api";
+import { useSession } from "~/client/session";
+import { AccountMenu } from "~/components/AccountMenu";
+import { enabledServices } from "~/lib/landing";
 import { LogoLockup } from "~/ui/Logo";
 
 import { ArrowRightIcon } from "./Icons";
-
-const sections = [
-  { href: "#features", label: "Features" },
-  { href: "#how-it-works", label: "How it works" },
-  { href: "#faq", label: "FAQ" },
-  { href: "/privacy", label: "Privacy" },
-] as const;
+import { SignInDialog } from "./SignInDialog";
 
 /**
- * The landing page's own chrome.
+ * The landing page's own chrome: the wordmark and the account slot.
  *
- * The landing is the only public page that leaves the shared public shell: it
- * has its own sections to link to, and its reference nav is a product nav
- * rather than the quiet policy nav. Sign-in and the policies keep
- * `PublicLayout`.
+ * There are no section links: the page is short enough to scroll, and the
+ * sample and sign-in calls to action live in the hero and the final band.
+ * The sign-in state comes from the server session snapshot, so the slot never
+ * starts as the wrong control; it fades in once hydration has settled, with
+ * its space reserved so the logo does not move.
+ *
+ * Signed out, the button opens the same dialog as the hero and final call to
+ * action. The flags start at the documented Spotify default and are refined
+ * after hydration, so the server and first client render still agree.
  */
 export function LandingNav() {
+  const session = useSession();
+  const [ready, setReady] = createSignal(false);
+  const [enabled, setEnabled] = createSignal<readonly ServiceId[]>(["spotify"]);
+
+  onSettled(() => {
+    setReady(true);
+
+    if (session.signedIn()) return;
+
+    void api
+      .config()
+      .then((config) => {
+        const next = enabledServices(config);
+
+        setEnabled((current) =>
+          current.length === next.length &&
+          current.every((service, index) => service === next[index])
+            ? current
+            : next,
+        );
+      })
+      .catch(() => {
+        // The documented default is enough to keep the sign-in button usable.
+      });
+  });
+
   return (
     <header class="relative z-10 pt-[var(--safe-top)]">
-      <div class="mx-auto flex min-h-[72px] w-full max-w-[1440px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-page py-3 md:h-[72px] md:flex-nowrap md:py-0">
+      <div class="mx-auto flex min-h-[72px] w-full max-w-[1440px] items-center justify-between gap-4 px-page py-3 md:h-[72px] md:py-0">
         <a href="/" aria-label="Spotistats home" class="no-underline shrink-0">
           <LogoLockup size={28} class="max-md:gap-2" />
         </a>
 
-        <nav aria-label="Landing" class="hidden items-center gap-8 md:flex">
-          {sections.map((section) => (
-            <a
-              href={section.href}
-              class="no-underline text-body text-mute transition-colors duration-[var(--dur-hover)] hover:text-ink"
-            >
-              {section.label}
-            </a>
-          ))}
-          <a
-            href="https://github.com/oscartbeaumont/spotistats"
-            rel="external"
-            class="no-underline text-body text-mute transition-colors duration-[var(--dur-hover)] hover:text-ink"
+        <div
+          class="auth-slot flex min-h-11 min-w-11 shrink-0 items-center justify-end"
+          data-ready={ready()}
+        >
+          <Show
+            when={session.signedIn()}
+            fallback={
+              <SignInDialog
+                enabled={enabled()}
+                trigger={(triggerProps) => (
+                  <button
+                    {...triggerProps}
+                    type="button"
+                    class="no-underline inline-flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-control bg-ink px-3.5 text-small font-semibold text-white transition-colors duration-[var(--dur-hover)] hover:bg-ink/90 md:h-10 md:px-4"
+                  >
+                    <span class="max-md:hidden">Sign in</span>
+                    <span class="md:hidden">Sign in</span>
+                    <ArrowRightIcon class="size-4 md:hidden" />
+                  </button>
+                )}
+              />
+            }
           >
-            GitHub
-          </a>
-        </nav>
-
-        <div class="flex shrink-0 items-center gap-1.5">
-          <a
-            href="/signin"
-            class="no-underline inline-flex h-11 shrink-0 items-center whitespace-nowrap px-2 text-body font-semibold text-ink max-[359px]:hidden md:hidden"
-          >
-            Sign in
-          </a>
-          <a
-            href="/signin"
-            class="no-underline hidden h-10 items-center gap-2 rounded-control bg-ink px-4 text-small font-semibold text-white transition-colors duration-[var(--dur-hover)] hover:bg-ink/90 md:inline-flex"
-          >
-            Sign in
-          </a>
-          <a
-            href="/signin"
-            class="no-underline inline-flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-control bg-ink px-3.5 text-small font-semibold text-white transition-colors duration-[var(--dur-hover)] hover:bg-ink/90 md:hidden"
-          >
-            Get started
-            <ArrowRightIcon class="size-4" />
-          </a>
+            <AccountMenu />
+          </Show>
         </div>
       </div>
     </header>

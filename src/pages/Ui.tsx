@@ -135,7 +135,7 @@ export default function UiPage() {
         <Section title="Buttons" note="primary · secondary · ghost · danger · loading · disabled">
           <Card>
             <div class="flex flex-wrap items-center gap-3">
-              <Button variant="primary">Play your month</Button>
+              <Button variant="primary">Rewind</Button>
               <Button variant="secondary">Export</Button>
               <Button variant="ghost">Cancel</Button>
               <Button variant="danger">Delete account</Button>

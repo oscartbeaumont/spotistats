@@ -14,6 +14,7 @@ import {
   apiHandler,
   handleJobLive,
   handleNowPlaying,
+  handlePlaybackToken,
   sessionView,
 } from "./handler";
 import { DatabaseLive } from "./db";
@@ -206,6 +207,7 @@ export default createMiddleware(
       (await backupRoutes.upload(request)) ?? (await backupRoutes.download(request)),
     handleHistoryExport: historyExports.handle,
     handleNowPlaying,
+    handlePlaybackToken,
     authHandler,
     appleHandler: createAppleHandler({
       db: env.DB,

@@ -15,7 +15,6 @@ import {
   profileImageAlt,
   profileImagePath,
   siteDescription,
-  siteFaq,
   siteImage,
   siteUrl,
   titleForPath,
@@ -24,6 +23,7 @@ import {
 describe("public route helpers", () => {
   it("treats the landing, sign-in, policies and public profiles as public", () => {
     expect(isPublicPath("/")).toBe(true);
+    expect(isPublicPath("/overview")).toBe(true);
     expect(isPublicPath("/signin")).toBe(true);
     expect(isPublicPath("/privacy")).toBe(true);
     expect(isPublicPath("/security")).toBe(true);
@@ -58,6 +58,7 @@ describe("public route helpers", () => {
   it("treats case and slash variants of the public pages as public", () => {
     expect(isPublicPath("/Privacy")).toBe(true);
     expect(isPublicPath("/privacy/")).toBe(true);
+    expect(isPublicPath("/Overview/")).toBe(true);
     expect(isContentPath("/SECURITY/")).toBe(true);
   });
 
@@ -80,6 +81,7 @@ describe("public route helpers", () => {
     expect(isContentPath("/terms")).toBe(true);
     expect(isContentPath("/@danalopez")).toBe(true);
     expect(isContentPath("/")).toBe(false);
+    expect(isContentPath("/overview")).toBe(false);
     expect(isContentPath("/signin")).toBe(false);
   });
 
@@ -143,6 +145,15 @@ describe("page metadata", () => {
     }
   });
 
+  it("keeps the signed-in overview useful but out of the index", () => {
+    const overview = pageSeoFor("/overview");
+
+    expect(overview.indexable).toBe(false);
+    expect(overview.title).not.toBe(pageSeoFor("/").title);
+    expect(overview.description.length).toBeGreaterThan(70);
+    expect(overview.path).toBe("/overview");
+  });
+
   it("names the canonical path in lowercase without a trailing slash", () => {
     expect(pageSeoFor("/Privacy/").path).toBe("/privacy");
     expect(pageSeoFor("/SECURITY").path).toBe("/security");
@@ -164,7 +175,7 @@ describe("page metadata", () => {
   });
 
   it("keeps the app pages and the 404 out of the index", () => {
-    for (const path of ["/library", "/top/tracks", "/settings", "/story"]) {
+    for (const path of ["/overview", "/library", "/top/tracks", "/settings", "/rewind"]) {
       expect(pageSeoFor(path).indexable, path).toBe(false);
     }
 
@@ -187,12 +198,8 @@ describe("page metadata", () => {
   });
 
   it("does not call a coming-soon service live", () => {
-    const answers = siteFaq.map((item) => item.answer).join(" ");
-
     expect(siteDescription).not.toMatch(/Apple Music|YouTube Music|Last\.fm|SoundCloud/);
-    expect(answers).toMatch(/coming soon/i);
-    expect(answers).not.toMatch(/works across Spotify, Apple Music/);
-    expect(siteFaq.some((item) => /not yet/i.test(item.answer))).toBe(true);
+    expect(pageSeoFor("/").description).toBe(siteDescription);
   });
 });
 
@@ -207,12 +214,8 @@ describe("structured data", () => {
     expect(graph).not.toContain('"FAQPage"');
   });
 
-  it("emits FAQPage only when asked, with every visible question", () => {
-    const questions = JSON.stringify(jsonLdFor({ faq: true })).match(
-      /"@type":"Question"/g,
-    );
-
-    expect(questions).toHaveLength(siteFaq.length);
+  it("never emits FAQPage now the landing has no FAQ section", () => {
+    expect(JSON.stringify(jsonLdFor())).not.toContain("FAQPage");
   });
 
   it("emits a breadcrumb list with positions", () => {

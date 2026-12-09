@@ -6,6 +6,7 @@ import {
 import { createEffect } from "solid-js";
 
 import { scaleXFrom } from "~/lib/motion";
+import { shouldEaseProgress } from "~/ui/progressMotion";
 
 /** A determinate progress bar; `value: null` sweeps while the total is unknown. */
 export function ProgressBar(props: {
@@ -26,9 +27,9 @@ export function ProgressBar(props: {
     props.value === null ? null : Math.min(100, Math.max(0, props.value));
 
   let track: HTMLDivElement | undefined;
-  // The fill starts empty, so the first real value grows out of the left edge
-  // instead of appearing at full length.
-  let shown = 0;
+  // The value the fill was last drawn at. `null` means it has not been drawn
+  // yet, so the first value is a starting position rather than a movement.
+  let shown: number | null = null;
 
   // The SDK writes the new value as a width; the transition is a scaleX from
   // the old fraction, which keeps the bar on the compositor (DESIGN.md).
@@ -39,6 +40,10 @@ export function ProgressBar(props: {
 
       const previous = shown;
       shown = next;
+
+      // A card that mounts mid-track paints its current position directly;
+      // only the updates after that are worth easing.
+      if (!shouldEaseProgress(previous, next)) return;
 
       const indicator = track?.querySelector<HTMLElement>(
         '[data-slot="progress-indicator"]',

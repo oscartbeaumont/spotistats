@@ -10,6 +10,7 @@
 /** Pages whose address has no parameters. */
 export const appPaths = [
   "/",
+  "/overview",
   "/signin",
   "/top/tracks",
   "/top/artists",
@@ -21,7 +22,7 @@ export const appPaths = [
   "/settings/connections",
   "/settings/connections/merge",
   "/settings/data",
-  "/story",
+  "/rewind",
   "/terms",
   "/privacy",
   "/security",
@@ -61,6 +62,7 @@ export const legacyRedirects = [
   ["/account", "/settings"],
   ["/discover", "/"],
   ["/login", "/signin"],
+  ["/story", "/rewind"],
 ] as const satisfies ReadonlyArray<readonly [string, string]>;
 
 const legacyRedirectMap = new Map<string, string>(legacyRedirects);
@@ -131,12 +133,16 @@ export function redirectFor(path: string): string | null {
 }
 
 /**
- * Pages a signed-out visitor may open: the landing page (which doubles as the
- * signed-in overview), sign-in, the policies and a public profile. Everything
- * else needs a session.
+ * Pages a signed-out visitor may open: the landing page, the read-only sample
+ * overview at `/overview`, sign-in, the policies and a public profile.
+ * Everything else needs a session.
+ *
+ * `/overview` is public so its sample can be opened without an account, but
+ * it is still the signed-in dashboard: the layout renders the app shell for it
+ * whenever there is a session.
  */
 const publicPathSet = new Set(
-  ["/", "/signin", "/terms", "/privacy", "/security"].map(routeKey),
+  ["/", "/overview", "/signin", "/terms", "/privacy", "/security"].map(routeKey),
 );
 
 export function isPublicPath(path: string): boolean {
@@ -157,10 +163,10 @@ export function requiresSession(path: string): boolean {
 export const isSignInPath = (path: string) => routeKey(path) === "/signin";
 
 /**
- * Pages that render without either shell: the story viewer owns the whole
+ * Pages that render without either shell: the Rewind viewer owns the whole
  * viewport and draws its own chrome (T35).
  */
-export const isBarePath = (path: string) => routeKey(path) === "/story";
+export const isBarePath = (path: string) => routeKey(path) === "/rewind";
 
 /** The query value the sign-in screen returns to, kept relative on purpose. */
 export function signInPath(returnTo?: string): string {
@@ -182,7 +188,7 @@ export type RoutePage =
   | "job"
   | "settings"
   | "profile"
-  | "story"
+  | "rewind"
   | "legal"
   | "not-found";
 
@@ -191,6 +197,8 @@ export function pageNameFor(path: string): RoutePage {
 
   switch (route) {
     case "/":
+      return "landing";
+    case "/overview":
       return "overview";
     case "/signin":
       return "signin";
@@ -212,8 +220,8 @@ export function pageNameFor(path: string): RoutePage {
       return "settings";
     case "/@:username":
       return "profile";
-    case "/story":
-      return "story";
+    case "/rewind":
+      return "rewind";
     case "/terms":
     case "/privacy":
     case "/security":

@@ -409,11 +409,21 @@ const serviceFor = (
 const mergedProfile = (
   existing: Identity | null,
   identity: ServiceIdentity,
-) => ({
-  displayName: identity.displayName ?? existing?.displayName ?? null,
-  email: identity.email ?? existing?.email ?? null,
-  avatarUrl: identity.avatarUrl ?? existing?.avatarUrl ?? null,
-});
+) => {
+  const email = identity.email ?? existing?.email ?? null;
+
+  return {
+    displayName: identity.displayName ?? existing?.displayName ?? null,
+    email,
+    // The provider only speaks for an address it just returned; a reused row
+    // keeps the verification the provider gave it earlier.
+    emailVerified:
+      identity.email !== null
+        ? identity.emailVerified === true
+        : existing?.emailVerified === true,
+    avatarUrl: identity.avatarUrl ?? existing?.avatarUrl ?? null,
+  };
+};
 
 interface SealedTokens {
   readonly accessTokenEnc: string;
@@ -435,6 +445,7 @@ const newIdentity = (
   externalUserId: identity.externalUserId,
   displayName: identity.displayName,
   email: identity.email,
+  emailVerified: identity.emailVerified === true,
   avatarUrl: identity.avatarUrl,
   scopes: tokens.scopes ?? "",
   accessTokenEnc: tokens.accessTokenEnc,

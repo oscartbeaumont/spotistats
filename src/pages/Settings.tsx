@@ -1,134 +1,108 @@
 import { useLocation } from "@solidjs/router";
-import { For, Match, Switch } from "solid-js";
+import { createEffect, createSignal, onCleanup } from "solid-js";
 
-import { useSession } from "~/client/session";
 import { ConnectionsSection } from "~/components/settings/ConnectionsSection";
 import { DataSection } from "~/components/settings/DataSection";
 import { ProfileSection } from "~/components/settings/ProfileSection";
 
-const tabs = [
-  {
-    href: "/settings/profile",
-    label: "Profile",
-    mobileLabel: "Profile",
-  },
-  {
-    href: "/settings/connections",
-    label: "Connections",
-    mobileLabel: "Connections",
-    count: true,
-  },
-  {
-    href: "/settings/data",
-    label: "Data and deletion",
-    mobileLabel: "Data",
-  },
-] as const;
+/**
+ * The section a deep link asks for. `/settings` itself is the top of the page,
+ * so it does not scroll anywhere.
+ */
+function sectionForPath(path: string): string | null {
+  if (path.startsWith("/settings/profile")) return "profile";
+  if (path.startsWith("/settings/connections")) return "connections";
+  if (path.startsWith("/settings/data")) return "data";
+
+  return null;
+}
 
 /**
  * Settings (T33): the account, the services connected to it, and what happens
- * to the data. One shell with a side rail on desktop and tabs on a phone; each
- * section loads only its own data.
+ * to the data.
+ *
+ * There are few enough options to show them as one page. The old side rail and
+ * phone tabs are gone; the deep links remain, and each one scrolls to its
+ * section. Every section loads its own data, so one slow request never holds
+ * up the headings and explanations around it.
  */
 export default function SettingsPage() {
   const location = useLocation();
-  const session = useSession();
+  const [highlighted, setHighlighted] = createSignal<string | null>(null);
 
-  /** `/settings` itself is the profile section, so a bare link still works. */
-  const active = () => {
-    const path = location.pathname;
+  let highlightTimer: ReturnType<typeof setTimeout> | undefined;
 
-    if (path.startsWith("/settings/connections")) return 1;
-    if (path.startsWith("/settings/data")) return 2;
+  onCleanup(() => clearTimeout(highlightTimer));
 
-    return 0;
-  };
+  createEffect(
+    () => location.pathname,
+    (path) => {
+      const id = sectionForPath(path);
 
-  const identityCount = () => {
-    const state = session.state();
+      if (id === null) return;
 
-    return state.status === "signed-in" ? state.data.identities.length : 0;
-  };
+      // The tab bar used to change what was rendered; now the link only moves
+      // the page. A brief tint says the section arrived.
+      document.getElementById(id)?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+      setHighlighted(id);
+      clearTimeout(highlightTimer);
+      highlightTimer = setTimeout(() => setHighlighted(null), 2_000);
+    },
+  );
+
+  const headingClass = (id: string) =>
+    `scroll-mt-24 text-[1.375rem] font-semibold leading-tight tracking-[-0.02em] transition-colors duration-300 md:text-[1.625rem] ${
+      highlighted() === id ? "text-cobalt" : "text-ink"
+    }`;
 
   return (
-    <main class="page-enter mx-auto w-full max-w-[1440px] px-page py-8 md:py-10">
+    <main class="page-enter mx-auto w-full max-w-[1040px] px-page py-8 md:py-10">
       <h1 class="text-h2 text-ink">Settings</h1>
       <p class="mt-3 max-w-[62ch] text-body text-mute">
         Your account, the services you connect, and what happens to your data.
       </p>
 
-      <nav
-        aria-label="Settings"
-        class="mt-6 flex gap-6 border-b border-line md:hidden"
-      >
-        <For each={tabs}>
-          {(tab, index) => (
-            <a
-              href={tab.href}
-              aria-current={active() === index() ? "page" : undefined}
-              class={`no-underline relative -mb-px py-3 text-body transition-colors duration-[var(--dur-hover)] ${
-                active() === index()
-                  ? "font-semibold text-ink after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-ink"
-                  : "text-mute hover:text-ink"
-              }`}
-            >
-              {tab.mobileLabel}
-            </a>
-          )}
-        </For>
-      </nav>
+      <div class="mt-10 space-y-16 md:mt-12 md:space-y-20">
+        <section id="profile" class="scroll-mt-24" aria-labelledby="settings-profile">
+          <h2 id="settings-profile" class={headingClass("profile")}>
+            Profile
+          </h2>
+          <p class="mt-2 max-w-[62ch] text-body text-mute">
+            Your name, your public page, and the emails we send you.
+          </p>
+          <div class="mt-6">
+            <ProfileSection />
+          </div>
+        </section>
 
-      <div class="mt-6 md:mt-8 md:grid md:grid-cols-[198px_minmax(0,1fr)] md:gap-8">
-        <nav aria-label="Settings sections" class="hidden md:block">
-          <ul class="space-y-1">
-            <For each={tabs}>
-              {(tab, index) => (
-                <li>
-                  <a
-                    href={tab.href}
-                    aria-current={active() === index() ? "page" : undefined}
-                    class={`no-underline flex items-center gap-2 rounded-control px-3.5 py-2.5 text-body transition-colors duration-[var(--dur-hover)] ${
-                      active() === index()
-                        ? "bg-surface font-semibold text-ink shadow-[0_1px_2px_rgb(18_18_18_/_0.08)] ring-1 ring-line/70"
-                        : "text-mute hover:text-ink"
-                    }`}
-                  >
-                    <span class="min-w-0 flex-1">{tab.label}</span>
-                    <ShowCount tab={tab} count={identityCount()} />
-                  </a>
-                </li>
-              )}
-            </For>
-          </ul>
-        </nav>
+        <section id="connections" class="scroll-mt-24" aria-labelledby="settings-connections">
+          <h2 id="settings-connections" class={headingClass("connections")}>
+            Connections
+          </h2>
+          <p class="mt-2 max-w-[62ch] text-body text-mute">
+            The services linked to your account, what each one can access, and
+            whether its history is syncing.
+          </p>
+          <div class="mt-6">
+            <ConnectionsSection />
+          </div>
+        </section>
 
-        <div class="min-w-0">
-          <Switch fallback={<ProfileSection />}>
-            <Match when={active() === 1}>
-              <ConnectionsSection />
-            </Match>
-            <Match when={active() === 2}>
-              <DataSection />
-            </Match>
-          </Switch>
-        </div>
+        <section id="data" class="scroll-mt-24" aria-labelledby="settings-data">
+          <h2 id="settings-data" class={headingClass("data")}>
+            Data and deletion
+          </h2>
+          <p class="mt-2 max-w-[62ch] text-body text-mute">
+            Clear your listening history or delete your account.
+          </p>
+          <div class="mt-6">
+            <DataSection />
+          </div>
+        </section>
       </div>
     </main>
-  );
-}
-
-/** The connection count beside "Connections", when there is one. */
-function ShowCount(props: {
-  tab: (typeof tabs)[number];
-  count: number;
-}) {
-  return (
-    <>
-      {"count" in props.tab && props.tab.count === true && props.count > 0 ? (
-        <span class="rounded-pill bg-prev px-1.5 py-0.5 font-mono text-mono-data leading-none text-mute">
-          {props.count}
-        </span>
-      ) : null}
-    </>
   );
 }

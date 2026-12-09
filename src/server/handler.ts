@@ -32,6 +32,7 @@ import { JobsLive } from "./jobs/jobs";
 import { createJobLiveHandler } from "./jobs/live";
 import { JobWorkflowsLive } from "./jobs/workflows";
 import { createNowPlayingHandler } from "./nowPlaying";
+import { createPlaybackTokenHandler } from "./playbackToken";
 import { ProfileService } from "./profiles";
 import { Rankings } from "./rankings";
 import { musicServices } from "./services";
@@ -251,6 +252,9 @@ export const handleJobLive = createJobLiveHandler(workerEnv);
 
 /** `GET /api/now-playing`; the overview polls it every 15 seconds (T29). */
 export const handleNowPlaying = createNowPlayingHandler(workerEnv);
+
+/** `GET /api/spotify/playback-token`; Rewind's browser player (T35). */
+export const handlePlaybackToken = createPlaybackTokenHandler(workerEnv);
 
 export const apiHandler = HttpRouter.toWebHandler(AppLive, {
   disableLogger: false,

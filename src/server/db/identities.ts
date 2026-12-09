@@ -20,6 +20,8 @@ export interface Identity {
   readonly externalUserId: string;
   readonly displayName: string | null;
   readonly email: string | null;
+  /** Whether the provider itself vouched for the email; unknown means false. */
+  readonly emailVerified: boolean;
   readonly avatarUrl: string | null;
   /** Space-separated granted scopes, as the provider returns them. */
   readonly scopes: string;
@@ -54,6 +56,7 @@ export interface NewIdentity {
   readonly externalUserId: string;
   readonly displayName?: string | null;
   readonly email?: string | null;
+  readonly emailVerified?: boolean;
   readonly avatarUrl?: string | null;
   readonly scopes?: string;
   readonly accessTokenEnc?: string | null;
@@ -76,11 +79,21 @@ export interface TokenUpdate {
   readonly refreshTokenEnc?: string | null;
 }
 
+/** SQLite stores the flag as an integer; the repository exposes a boolean. */
+interface IdentityRow extends Omit<Identity, "emailVerified"> {
+  readonly emailVerified: number;
+}
+
+const toIdentity = (row: IdentityRow): Identity => ({
+  ...row,
+  emailVerified: row.emailVerified === 1,
+});
+
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient;
 
   const byExternal = (service: string, externalUserId: string) =>
-    sql<Identity>`
+    sql<IdentityRow>`
       SELECT
         id,
         account_id AS accountId,
@@ -88,6 +101,7 @@ const make = Effect.gen(function* () {
         external_user_id AS externalUserId,
         display_name AS displayName,
         email,
+        email_verified AS emailVerified,
         avatar_url AS avatarUrl,
         scopes,
         access_token_enc AS accessTokenEnc,
@@ -107,7 +121,9 @@ const make = Effect.gen(function* () {
       LIMIT 1
     `.pipe(
       Effect.mapError(databaseError("Failed to read the identity")),
-      Effect.map((rows): Identity | null => rows[0] ?? null),
+      Effect.map((rows): Identity | null =>
+        rows[0] === undefined ? null : toIdentity(rows[0]),
+      ),
     );
 
   /**
@@ -120,15 +136,17 @@ const make = Effect.gen(function* () {
    */
   const link = (input: NewIdentity, now: number) =>
     Effect.gen(function* () {
-      const inserted = yield* sql<Identity>`
+      const inserted = yield* sql<IdentityRow>`
         INSERT INTO identities
-          (id, account_id, service, external_user_id, display_name, email, avatar_url, scopes,
+          (id, account_id, service, external_user_id, display_name, email, email_verified,
+           avatar_url, scopes,
            access_token_enc, access_expires_at, refresh_token_enc, status, history_sync,
            history_consented_at, sync_cursor, next_sync_after, last_sync_at, last_error,
            created_at, updated_at)
         VALUES
           (${ulid()}, ${input.accountId}, ${input.service}, ${input.externalUserId},
-           ${input.displayName ?? null}, ${input.email ?? null}, ${input.avatarUrl ?? null},
+           ${input.displayName ?? null}, ${input.email ?? null},
+           ${input.emailVerified === true ? 1 : 0}, ${input.avatarUrl ?? null},
            ${input.scopes ?? ""}, ${input.accessTokenEnc ?? null}, ${input.accessExpiresAt ?? null},
            ${input.refreshTokenEnc ?? null}, 'active', ${input.historySync ?? "off"},
            ${input.historyConsentedAt ?? null}, NULL, 0, NULL, NULL, ${now}, ${now})
@@ -140,6 +158,7 @@ const make = Effect.gen(function* () {
           external_user_id AS externalUserId,
           display_name AS displayName,
           email,
+          email_verified AS emailVerified,
           avatar_url AS avatarUrl,
           scopes,
           access_token_enc AS accessTokenEnc,
@@ -160,7 +179,12 @@ const make = Effect.gen(function* () {
 
       const created = inserted[0];
 
-      if (created) return { identity: created, created: true } satisfies LinkedIdentity;
+      if (created) {
+        return {
+          identity: toIdentity(created),
+          created: true,
+        } satisfies LinkedIdentity;
+      }
 
       const existing = yield* byExternal(input.service, input.externalUserId);
 
@@ -176,10 +200,11 @@ const make = Effect.gen(function* () {
     });
 
   const byId = (id: string) =>
-    sql<Identity>`
+    sql<IdentityRow>`
       SELECT
         id, account_id AS accountId, service, external_user_id AS externalUserId,
-        display_name AS displayName, email, avatar_url AS avatarUrl, scopes,
+        display_name AS displayName, email, email_verified AS emailVerified,
+        avatar_url AS avatarUrl, scopes,
         access_token_enc AS accessTokenEnc, access_expires_at AS accessExpiresAt,
         refresh_token_enc AS refreshTokenEnc, status, history_sync AS historySync,
         history_consented_at AS historyConsentedAt, sync_cursor AS syncCursor,
@@ -190,15 +215,18 @@ const make = Effect.gen(function* () {
       LIMIT 1
     `.pipe(
       Effect.mapError(databaseError("Failed to read the identity")),
-      Effect.map((rows): Identity | null => rows[0] ?? null),
+      Effect.map((rows): Identity | null =>
+        rows[0] === undefined ? null : toIdentity(rows[0]),
+      ),
     );
 
   /** Every connection a signed-in user sees in Settings. */
   const listByAccount = (accountId: string) =>
-    sql<Identity>`
+    sql<IdentityRow>`
       SELECT
         id, account_id AS accountId, service, external_user_id AS externalUserId,
-        display_name AS displayName, email, avatar_url AS avatarUrl, scopes,
+        display_name AS displayName, email, email_verified AS emailVerified,
+        avatar_url AS avatarUrl, scopes,
         access_token_enc AS accessTokenEnc, access_expires_at AS accessExpiresAt,
         refresh_token_enc AS refreshTokenEnc, status, history_sync AS historySync,
         history_consented_at AS historyConsentedAt, sync_cursor AS syncCursor,
@@ -207,7 +235,10 @@ const make = Effect.gen(function* () {
       FROM identities
       WHERE account_id = ${accountId}
       ORDER BY created_at ASC, id ASC
-    `.pipe(Effect.mapError(databaseError("Failed to list the account's identities")));
+    `.pipe(
+      Effect.mapError(databaseError("Failed to list the account's identities")),
+      Effect.map((rows): ReadonlyArray<Identity> => rows.map(toIdentity)),
+    );
 
   /**
    * The 15-minute cron's work list: identities whose history sync is on, whose
@@ -228,7 +259,7 @@ const make = Effect.gen(function* () {
         ? sql``
         : sql`AND ${sql.in("service", [...services])}`;
 
-    return sql<Identity>`
+    return sql<IdentityRow>`
       SELECT
         identities.id,
         identities.account_id AS accountId,
@@ -236,6 +267,7 @@ const make = Effect.gen(function* () {
         identities.external_user_id AS externalUserId,
         identities.display_name AS displayName,
         identities.email,
+        identities.email_verified AS emailVerified,
         identities.avatar_url AS avatarUrl,
         identities.scopes,
         identities.access_token_enc AS accessTokenEnc,
@@ -259,7 +291,10 @@ const make = Effect.gen(function* () {
         ${filter}
       ORDER BY identities.next_sync_after ASC, identities.id ASC
       LIMIT ${limit}
-    `.pipe(Effect.mapError(databaseError("Failed to list the due identities")));
+    `.pipe(
+      Effect.mapError(databaseError("Failed to list the due identities")),
+      Effect.map((rows): ReadonlyArray<Identity> => rows.map(toIdentity)),
+    );
   };
 
   const updateProfile = (
@@ -267,6 +302,7 @@ const make = Effect.gen(function* () {
     profile: {
       readonly displayName: string | null;
       readonly email: string | null;
+      readonly emailVerified: boolean;
       readonly avatarUrl: string | null;
     },
     now: number,
@@ -276,6 +312,7 @@ const make = Effect.gen(function* () {
       SET
         display_name = ${profile.displayName},
         email = ${profile.email},
+        email_verified = ${profile.emailVerified ? 1 : 0},
         avatar_url = ${profile.avatarUrl},
         updated_at = ${now}
       WHERE id = ${id}
@@ -425,10 +462,11 @@ const make = Effect.gen(function* () {
    * expires every hour and would otherwise be flagged every night.
    */
   const expiringAccessTokens = (services: readonly string[], before: number) =>
-    sql<Identity>`
+    sql<IdentityRow>`
       SELECT
         id, account_id AS accountId, service, external_user_id AS externalUserId,
-        display_name AS displayName, email, avatar_url AS avatarUrl, scopes,
+        display_name AS displayName, email, email_verified AS emailVerified,
+        avatar_url AS avatarUrl, scopes,
         access_token_enc AS accessTokenEnc, access_expires_at AS accessExpiresAt,
         refresh_token_enc AS refreshTokenEnc, status, history_sync AS historySync,
         history_consented_at AS historyConsentedAt, sync_cursor AS syncCursor,
@@ -442,6 +480,7 @@ const make = Effect.gen(function* () {
       ORDER BY access_expires_at ASC, id ASC
     `.pipe(
       Effect.mapError(databaseError("Failed to list the expiring credentials")),
+      Effect.map((rows): ReadonlyArray<Identity> => rows.map(toIdentity)),
     );
 
   /** The nightly auto-pause; returns how many identities were paused. */
@@ -546,6 +585,7 @@ export interface IdentitiesService {
     profile: {
       readonly displayName: string | null;
       readonly email: string | null;
+      readonly emailVerified: boolean;
       readonly avatarUrl: string | null;
     },
     now: number,

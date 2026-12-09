@@ -327,6 +327,7 @@ const make = (config: LastfmConfig) => {
           externalUserId: response.user.name,
           displayName: response.user.realname ?? response.user.name,
           email: null,
+          emailVerified: false,
           avatarUrl:
             response.user.image?.findLast(
               (image) => image["#text"] !== "",

@@ -168,7 +168,6 @@ export default function PublicProfilePage() {
               title={seo().title}
               path={profilePath(profile().username)}
               publicPage
-              faq={false}
               description={seo().description}
               image={seo().image}
               imageAlt={seo().imageAlt}
@@ -406,7 +405,7 @@ export default function PublicProfilePage() {
                   Make your own on Spotistats
                 </h2>
                 <p class="mt-1.5 text-small text-white/70">
-                  Every play, kept and explained.
+                  Every play, saved in one place you own.
                   <span class="hidden sm:inline"> Free and open source.</span>
                 </p>
               </div>

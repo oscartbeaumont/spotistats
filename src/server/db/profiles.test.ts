@@ -35,6 +35,9 @@ describe("Profiles", () => {
       showTopTracks: true,
       showAvatar: false,
       period: "30d",
+      marketingEmails: true,
+      contactEmail: null,
+      contactEmailVerified: false,
       summaryVersion: null,
       lastRenamedAt: null,
       updatedAt: 1_000,
@@ -84,7 +87,61 @@ describe("Profiles", () => {
     expect(profile?.showTotals).toBe(true);
     expect(profile?.showTopArtists).toBe(true);
     expect(profile?.showTopTracks).toBe(true);
+    expect(profile?.marketingEmails).toBe(true);
     expect(profile?.updatedAt).toBe(2_000);
+  });
+
+  it("turns marketing emails off without touching the other settings", async () => {
+    await run((profiles) => profiles.ensure("account-1", 1_000));
+
+    const profile = await run((profiles) =>
+      profiles.update("account-1", { marketingEmails: false }, 2_000),
+    );
+
+    expect(profile?.marketingEmails).toBe(false);
+    expect(profile?.isPublic).toBe(false);
+    expect(profile?.showTotals).toBe(true);
+  });
+
+  it("stores a contact email and its verification", async () => {
+    await run((profiles) => profiles.ensure("account-1", 1_000));
+
+    const profile = await run((profiles) =>
+      profiles.update(
+        "account-1",
+        {
+          contactEmail: "oscar@example.test",
+          contactEmailVerified: true,
+        },
+        2_000,
+      ),
+    );
+
+    expect(profile?.contactEmail).toBe("oscar@example.test");
+    expect(profile?.contactEmailVerified).toBe(true);
+    expect(profile?.marketingEmails).toBe(true);
+  });
+
+  it("clears a contact email and its verification", async () => {
+    const profile = await run((profiles) =>
+      Effect.gen(function* () {
+        yield* profiles.ensure("account-1", 1_000);
+        yield* profiles.update(
+          "account-1",
+          { contactEmail: "oscar@example.test", contactEmailVerified: true },
+          2_000,
+        );
+
+        return yield* profiles.update(
+          "account-1",
+          { contactEmail: null, contactEmailVerified: false },
+          3_000,
+        );
+      }),
+    );
+
+    expect(profile?.contactEmail).toBeNull();
+    expect(profile?.contactEmailVerified).toBe(false);
   });
 
   it("can hide everything and go back to private", async () => {
@@ -240,5 +297,22 @@ describe("Profiles", () => {
 
     expect([stored, missing]).toEqual([true, false]);
     expect(profile?.summaryVersion).toBe("abc123");
+  });
+
+  it("clears the summary version when the history changes", async () => {
+    await run((profiles) => profiles.ensure("account-1", 1_000));
+    await run((profiles) =>
+      profiles.setSummaryVersion("account-1", "abc123", 2_000),
+    );
+
+    const cleared = await run((profiles) =>
+      profiles.clearSummaryVersion("account-1", 3_000),
+    );
+
+    const profile = await run((profiles) => profiles.byAccount("account-1"));
+
+    expect(cleared).toBe(true);
+    expect(profile?.summaryVersion).toBeNull();
+    expect(profile?.updatedAt).toBe(3_000);
   });
 });

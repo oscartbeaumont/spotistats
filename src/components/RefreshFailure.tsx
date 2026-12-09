@@ -19,7 +19,7 @@ export function RefreshFailure(props: {
     >
       <p>
         <span class="font-semibold">Couldn't refresh.</span> {props.message} Showing
-        the last numbers.
+        the last numbers that loaded.
       </p>
       <button
         type="button"

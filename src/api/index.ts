@@ -290,6 +290,7 @@ export const SessionIdentity = Schema.Struct({
   externalUserId: Schema.String,
   displayName: Schema.NullOr(Schema.String),
   email: Schema.NullOr(Schema.String),
+  emailVerified: Schema.Boolean,
   avatarUrl: Schema.NullOr(Schema.String),
   /** Space-separated, exactly as the provider granted them. */
   scopes: Schema.String,
@@ -622,6 +623,12 @@ export const ProfileView = Schema.Struct({
   showTopTracks: Schema.Boolean,
   showAvatar: Schema.Boolean,
   period: PublicSummaryPeriod,
+  /** Occasional product updates and listening recaps, on unless turned off. */
+  marketingEmails: Schema.Boolean,
+  /** The address to contact, or null when none is chosen. */
+  contactEmail: Schema.NullOr(Schema.String),
+  /** True only when a linked identity proved the same address. */
+  contactEmailVerified: Schema.Boolean,
   /** When the weekly rename cooldown ends; null when a rename is available. */
   nextRenameAt: Schema.NullOr(Schema.Finite),
 });
@@ -642,6 +649,14 @@ export const ProfileSettingsPatch = Schema.Struct({
   showTopTracks: Schema.optional(Schema.Boolean),
   showAvatar: Schema.optional(Schema.Boolean),
   period: Schema.optional(PublicSummaryPeriod),
+  marketingEmails: Schema.optional(Schema.Boolean),
+  /**
+   * Null or an empty string clears the choice. The verified flag is computed
+   * from the account's linked identities and is not accepted from a client.
+   */
+  contactEmail: Schema.optional(
+    Schema.NullOr(Schema.String.check(Schema.isMaxLength(254))),
+  ),
 });
 
 export type ProfileSettingsPatch = typeof ProfileSettingsPatch.Type;
@@ -747,6 +762,17 @@ export const ProfileGroup = HttpApiGroup.make("profile").add(
       HttpApiError.BadRequest,
       HttpApiSchema.status(502)(UpstreamError),
     ],
+  }),
+  /**
+   * Clears the signed-in account's listening history but keeps the account,
+   * its connections and their tokens, so syncing continues afterwards.
+   *
+   * This is deliberately separate from deleting the account: someone might
+   * want to start their charts again without losing how they sign in.
+   */
+  del("clearHistory", "/api/account/data", {
+    success: Schema.Struct({ cleared: Schema.Literal(true) }),
+    error: profileErrors,
   }),
 );
 

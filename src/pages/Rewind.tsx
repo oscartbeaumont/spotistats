@@ -16,6 +16,14 @@ import type { JSX } from "@solidjs/web";
 import type { ListeningInsights } from "~/api";
 import { captureError } from "~/client/analytics";
 import { api, apiFailureMessage } from "~/client/api";
+import { useSession } from "~/client/session";
+import {
+  pause as pausePlayback,
+  playbackStatus,
+  resume as resumePlayback,
+  startRewindPlayback,
+  stop as stopPlayback,
+} from "~/client/spotifyPlayback";
 import { CoverImage } from "~/components/CoverImage";
 import { formatHour } from "~/lib/insights";
 import { prefersReducedMotion } from "~/lib/motion";
@@ -25,6 +33,7 @@ import {
   storyMonthName,
   storyRangeFromStats,
   storyShareUrl,
+  weekStartFromParam,
   type BusiestCard,
   type HoursCard,
   type IntroCard,
@@ -40,6 +49,7 @@ import {
   storyNavReducer,
   type StoryNavAction,
 } from "~/lib/storyNav";
+import { formatWeekRange } from "~/lib/weeks";
 import { toast } from "~/ui/Toast";
 
 /** How long a card holds before the story moves on, in milliseconds. */
@@ -143,7 +153,7 @@ function IntroSlide(props: { card: IntroCard }) {
 function TimeSlide(props: { card: TimeCard }) {
   return (
     <>
-      <p class="story-label">Time well spent</p>
+      <p class="story-label">Listening time</p>
       <div class="story-reveal mt-5">
         <p class="story-value">{props.card.headline}</p>
         <p class="story-unit mt-1">{props.card.unit}</p>
@@ -258,7 +268,7 @@ function HoursSlide(props: { card: HoursCard }) {
       <p class="story-label">When you listen</p>
       <div class="story-reveal mt-4">
         <p class="story-value">{formatHour(props.card.peakHour)}</p>
-        <p class="story-unit--quiet mt-1">is your loudest hour</p>
+        <p class="story-unit--quiet mt-1">was your busiest hour</p>
       </div>
       <div class="mt-8 flex h-16 items-end gap-[3px]" aria-hidden="true">
         <For each={props.card.hours}>
@@ -290,7 +300,7 @@ function HoursSlide(props: { card: HoursCard }) {
       <Show when={props.card.lateNightShare}>
         {(share) => (
           <p class="mt-5 text-[0.9375rem]">
-            {share()}% of your plays happen after 10pm
+            {share()}% of your plays were between 10pm and 5am
           </p>
         )}
       </Show>
@@ -345,7 +355,7 @@ function StreakSlide(props: { card: StreakCard }) {
 function BusiestSlide(props: { card: BusiestCard }) {
   return (
     <>
-      <p class="story-label">Biggest day</p>
+      <p class="story-label">Busiest day</p>
       <div class="story-reveal mt-4">
         <p class="story-value">
           <time datetime={props.card.dateIso}>{props.card.date}</time>
@@ -357,7 +367,7 @@ function BusiestSlide(props: { card: BusiestCard }) {
       <Show when={props.card.onePlayText}>
         {(text) => (
           <div class="mt-8 rounded-[10px] bg-surface p-4 text-ink">
-            <p class="text-small font-semibold">That day</p>
+            <p class="text-small font-semibold">Across this range</p>
             <p class="mt-1 text-small text-mute">{text()}</p>
           </div>
         )}
@@ -374,7 +384,7 @@ function SummarySlide(props: { card: SummaryCard; onShare: () => void }) {
     <>
       <p class="story-label">{props.card.rangeLabel}</p>
       <h2 class="story-name story-name--song story-reveal mt-4">
-        That was a lot of music.
+        Your highlights
       </h2>
       <dl class="mt-6">
         <Show when={props.card.topArtist}>
@@ -467,8 +477,9 @@ interface SlideView {
  * closes. The cards themselves come from `buildStoryCards`, which keeps the
  * data rules pure and tested.
  */
-export default function StoryPage() {
+export default function RewindPage() {
   const navigate = useNavigate();
+  const session = useSession();
   const [params] = useSearchParams();
 
   /** A custom range only means something with both dates; otherwise a month. */
@@ -480,6 +491,26 @@ export default function StoryPage() {
   const from = () => dateParam(params.from);
   const to = () => dateParam(params.to);
 
+  /**
+   * The named week behind `?range=7d&week=YYYY-MM-DD`. The Overview's week
+   * navigator puts it in the link, and the week endpoint is the only read that
+   * returns that exact Monday-to-Sunday window rather than the last 7 days.
+   */
+  const week = () =>
+    range() === "7d" ? weekStartFromParam(dateParam(params.week)) : undefined;
+
+  /**
+   * The intro's label names the week when there is one. The cards are still
+   * built from the week's insights, and the share URL carries the same week.
+   */
+  const weekLabel = () => {
+    const selected = week();
+
+    return selected === undefined
+      ? undefined
+      : `WEEK OF ${formatWeekRange(selected).toUpperCase()}`;
+  };
+
   const range = () =>
     requestedRange() === "custom" && (from() === undefined || to() === undefined)
       ? "30d"
@@ -489,6 +520,74 @@ export default function StoryPage() {
   const [nav, setNav] = createSignal(initialStoryNav(1));
   const [progress, setProgress] = createSignal(0);
 
+  /** The period every playback and share action refers to. */
+  const playbackQuery = () => ({
+    range: range(),
+    from: range() === "custom" ? from() : undefined,
+    to: range() === "custom" ? to() : undefined,
+    week: week(),
+  });
+
+  /**
+   * A query flag rather than a preference: the Overview only adds it to a
+   * plain click, which is the gesture the browser needs to allow audio.
+   */
+  const playbackRequested = () =>
+    params.play === "1" && session.signedIn();
+
+  const playback = playbackStatus;
+  const playbackPlaying = () => playback().state === "playing";
+  const playbackConnecting = () => playback().state === "connecting";
+
+  /** Toggle from whichever state the player is in, starting it if needed. */
+  const togglePlayback = () => {
+    const current = playback();
+
+    if (current.state === "connecting") return;
+
+    if (current.state === "playing") {
+      void pausePlayback();
+
+      return;
+    }
+
+    if (current.state === "paused") {
+      void resumePlayback();
+
+      return;
+    }
+
+    void startRewindPlayback(playbackQuery());
+  };
+
+  const playbackMessage = () => {
+    const current = playback();
+
+    switch (current.state) {
+      case "connecting":
+        return "Connecting to Spotify…";
+      case "paused":
+        return "Music paused";
+      case "error":
+        return current.message;
+      default:
+        return null;
+    }
+  };
+
+  const playbackFailed = () => playback().state === "error";
+
+  const playbackNeedsSettings = () => {
+    const current = playback();
+
+    return (
+      current.state === "error" &&
+      (current.code === "no-connection" ||
+        current.code === "missing-scopes" ||
+        current.code === "reauth-required")
+    );
+  };
+
   const dispatch = (action: StoryNavAction) =>
     setNav((current) => storyNavReducer(current, action));
 
@@ -497,6 +596,7 @@ export default function StoryPage() {
       ? buildStoryCards(
           (state() as { insights: ListeningInsights }).insights,
           storyRangeFromStats(range()),
+          { rangeLabel: weekLabel() },
         )
       : [],
   );
@@ -536,11 +636,15 @@ export default function StoryPage() {
     setState({ status: "loading" });
 
     try {
-      const insights = await api.insights({
-        range: range(),
-        from: range() === "custom" ? from() : undefined,
-        to: range() === "custom" ? to() : undefined,
-      });
+      const selectedWeek = week();
+      const insights =
+        selectedWeek === undefined
+          ? await api.insights({
+              range: range(),
+              from: range() === "custom" ? from() : undefined,
+              to: range() === "custom" ? to() : undefined,
+            })
+          : (await api.week(selectedWeek)).insights;
 
       setState({ status: "ready", insights });
     } catch (error) {
@@ -552,7 +656,7 @@ export default function StoryPage() {
   // The server renders the shell; the browser fetches the numbers after
   // hydration, exactly like the overview.
   createEffect(
-    () => range(),
+    () => [range(), week()] as const,
     () => {
       untrack(() => void load());
     },
@@ -566,7 +670,19 @@ export default function StoryPage() {
     },
   );
 
-  const close = () => navigate("/");
+  // Start with the Overview's plain click as the user gesture. The visual
+  // story never waits for this, and its cleanup pauses whatever was playing.
+  onSettled(() => {
+    if (playbackRequested()) {
+      void startRewindPlayback(playbackQuery());
+    }
+
+    return () => {
+      void stopPlayback();
+    };
+  });
+
+  const close = () => navigate("/overview");
 
   const share = async () => {
     if (typeof window === "undefined") return;
@@ -576,11 +692,12 @@ export default function StoryPage() {
       range(),
       from(),
       to(),
+      week(),
     );
 
     try {
       if (typeof navigator.share === "function") {
-        await navigator.share({ title: "My listening story", url });
+        await navigator.share({ title: "My Spotistats Rewind", url });
 
         return;
       }
@@ -775,7 +892,7 @@ export default function StoryPage() {
 
   return (
     <main class="story-root relative flex min-h-dvh flex-col bg-ink" tabindex="-1">
-      <h1 class="sr-only">Your listening story</h1>
+      <h1 class="sr-only">Your Rewind</h1>
       <p class="sr-only" aria-live="polite">
         {count() === 0
           ? ""
@@ -867,11 +984,69 @@ export default function StoryPage() {
       </div>
 
       <Show when={state().status === "ready" && count() > 0}>
+        <div class="pointer-events-none absolute bottom-[calc(3.75rem+var(--safe-bottom))] left-[calc(1rem+var(--safe-left))] z-20 max-w-[min(24rem,70%)] text-small text-paper/85 md:bottom-[max(1.5rem,var(--safe-bottom))] md:left-[max(1.5rem,var(--safe-left))]">
+          <Show when={playbackMessage()}>
+            {(message) => (
+              <p
+                class="pointer-events-auto inline-flex flex-wrap items-center gap-2 rounded-control bg-ink/70 px-3 py-1.5 backdrop-blur-sm"
+                role="status"
+                aria-live="polite"
+              >
+                <span>{message()}</span>
+                <Show when={playbackFailed()}>
+                  <button
+                    type="button"
+                    class="font-semibold text-paper underline underline-offset-2"
+                    onClick={() => void startRewindPlayback(playbackQuery())}
+                  >
+                    Try again
+                  </button>
+                </Show>
+                <Show when={playbackNeedsSettings()}>
+                  <a
+                    href="/settings/connections"
+                    class="font-semibold text-paper underline underline-offset-2"
+                  >
+                    Open Settings
+                  </a>
+                </Show>
+              </p>
+            )}
+          </Show>
+        </div>
+
         <div class="absolute bottom-[calc(1rem+var(--safe-bottom))] right-[calc(1rem+var(--safe-right))] z-20 flex gap-2 md:bottom-[max(1.5rem,var(--safe-bottom))] md:right-[max(1.5rem,var(--safe-right))]">
+          <Show when={session.signedIn()}>
+            <button
+              type="button"
+              class="grid size-10 place-items-center rounded-full bg-paper text-ink shadow-sm transition-opacity duration-[var(--dur-hover)] hover:opacity-85 disabled:opacity-60"
+              aria-label={
+                playbackPlaying() ? "Pause music" : "Play music"
+              }
+              aria-pressed={playbackPlaying() ? "true" : "false"}
+              aria-busy={playbackConnecting() ? "true" : "false"}
+              disabled={playbackConnecting()}
+              onClick={togglePlayback}
+            >
+              <Show
+                when={playbackPlaying()}
+                fallback={
+                  <svg viewBox="0 0 24 24" fill="currentColor" class="size-4" aria-hidden="true">
+                    <path d="M8 5.5v13l11-6.5-11-6.5Z" />
+                  </svg>
+                }
+              >
+                <svg viewBox="0 0 24 24" fill="currentColor" class="size-4" aria-hidden="true">
+                  <rect x="7" y="5" width="3.5" height="14" rx="1" />
+                  <rect x="13.5" y="5" width="3.5" height="14" rx="1" />
+                </svg>
+              </Show>
+            </button>
+          </Show>
           <button
             type="button"
             class="grid size-10 place-items-center rounded-full bg-paper text-ink shadow-sm transition-opacity duration-[var(--dur-hover)] hover:opacity-85"
-            aria-label={nav().paused ? "Resume story" : "Pause story"}
+            aria-label={nav().paused ? "Resume Rewind" : "Pause Rewind"}
             aria-pressed={nav().paused ? "true" : "false"}
             onClick={() => dispatch({ type: "togglePause" })}
           >
@@ -892,7 +1067,7 @@ export default function StoryPage() {
           <button
             type="button"
             class="grid size-10 place-items-center rounded-full bg-paper text-ink shadow-sm transition-opacity duration-[var(--dur-hover)] hover:opacity-85"
-            aria-label="Close story"
+            aria-label="Close Rewind"
             onClick={close}
           >
             <svg
@@ -937,12 +1112,12 @@ function StoryPlaceholder(props: {
             when={props.state.status === "error"}
             fallback={
               <p class="story-label" role="status">
-                Loading your story…
+                Loading your Rewind…
               </p>
             }
           >
             <div class="w-full rounded-tile bg-surface p-6 text-ink">
-              <h2 class="text-card-title font-semibold">The story didn't load</h2>
+              <h2 class="text-card-title font-semibold">Rewind didn't load</h2>
               <p class="mt-2 text-small text-mute">
                 {props.state.status === "error" ? props.state.message : ""}
               </p>
@@ -967,10 +1142,10 @@ function StoryPlaceholder(props: {
         }
       >
         <div class="w-full rounded-tile bg-surface p-6 text-ink">
-          <h2 class="text-card-title font-semibold">Nothing to tell yet</h2>
+          <h2 class="text-card-title font-semibold">Nothing to rewind yet</h2>
           <p class="mt-2 text-small text-mute">
-            Turn on history for a service, and your next listens become a
-            story.
+            Turn on history for a service. Rewind uses the plays recorded
+            after that.
           </p>
           <div class="mt-5 flex flex-col gap-2">
             <button

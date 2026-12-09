@@ -76,7 +76,7 @@ describe("share card content", () => {
 
   it("keeps the site card's copy from the reference frame", () => {
     expect(siteCard.headline.join(" ")).toBe(
-      "Your listening, kept and explained.",
+      "Keep a full history of your listening.",
     );
     expect(siteCard.tiles.map((tile) => tile.tone)).toEqual([
       "cobalt",

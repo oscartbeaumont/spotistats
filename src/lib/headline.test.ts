@@ -49,7 +49,7 @@ describe("headlineFor", () => {
 
   it("skips the hours sentence when no duration was recorded", () => {
     expect(headlineFor({ ...rich, listeningMs: 0 })).toBe(
-      "A louder month than the last, and Low Season led it.",
+      "More plays than the previous month, mostly Low Season.",
     );
   });
 

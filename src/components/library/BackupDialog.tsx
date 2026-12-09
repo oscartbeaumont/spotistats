@@ -105,7 +105,7 @@ export function BackupDialog(props: {
       props.onStarted(job);
       props.onOpenChange(false);
       toast("Backup started", {
-        description: `${serviceLabel(service)} is being saved. It appears in Recent jobs, and the download lasts 24 hours.`,
+        description: `We're saving your ${serviceLabel(service)} library. The download appears in Recent jobs and stays available for 24 hours.`,
       });
     } catch (cause) {
       setError(apiFailureMessage(cause));
@@ -123,7 +123,7 @@ export function BackupDialog(props: {
     >
       <DialogContent
         title="Back up a service"
-        description="A zip of your library and history, ready to restore later. The download lasts 24 hours."
+        description="Download a zip of your library and history that you can restore later. The download stays available for 24 hours."
         footer={
           <>
             <Button onClick={() => props.onOpenChange(false)}>Cancel</Button>
@@ -143,8 +143,8 @@ export function BackupDialog(props: {
           fallback={
             <div class="space-y-4">
               <p class="text-body text-mute">
-                Connect a service first. A backup reads its playlists and saves
-                them; history comes from Spotistats itself.
+                Connect a service first. A backup saves that service's playlists
+                and library, plus the history stored in Spotistats.
               </p>
               <a
                 href="/settings/connections"
@@ -196,7 +196,7 @@ export function BackupDialog(props: {
                         </span>
                         <Show when={category.key === "history"}>
                           <span class="block text-small text-mute">
-                            Every play you have kept, from all services.
+                            Every play stored in Spotistats, from all services.
                           </span>
                         </Show>
                         <Show when={!category.available}>

@@ -132,7 +132,7 @@ export function SourceStep(props: {
                 ) : (
                   <span class="text-down">
                     {serviceLabel(identity.service)} has listening history but no
-                    playlists to move. Connect it later to compare.
+                    playlists to move.
                   </span>
                 )
               }
@@ -143,7 +143,7 @@ export function SourceStep(props: {
                       Why?
                     </summary>
                     <p class="mt-2 max-w-[30ch] rounded-control bg-prev px-3 py-2 text-small text-ink">
-                      {serviceLabel(identity.service)} scrobbles are one-way: it
+                      {serviceLabel(identity.service)} only records what you play. It
                       has no playlists, liked songs or saved albums to read.
                     </p>
                   </details>
@@ -346,7 +346,7 @@ export function WhatStep(props: {
                   </p>
                   <p class="mt-1 text-small text-mute">
                     {query() === ""
-                      ? "This library has no playlists. The other categories below still apply."
+                      ? "This library has no playlists. You can still move the items below."
                       : "Try a different word, or clear the search."}
                   </p>
                 </div>
@@ -509,8 +509,8 @@ export function TargetStep(props: {
               }
               note={
                 ready()
-                  ? "We will ask once for permission to create playlists."
-                  : "Reconnect to allow playlist creation. Signing in again does not touch your history."
+                  ? "New playlists are created in this account."
+                  : "Reconnect to allow playlist access. Your history isn't affected."
               }
               noteTone={ready() ? "mute" : "danger"}
               aside={
@@ -547,13 +547,13 @@ export function TargetStep(props: {
           <div class="min-w-0 flex-1">
             <h3 class="text-body font-semibold text-ink">Connect another service</h3>
             <p class="mt-0.5 text-small text-mute">
-              Spotify, Apple Music, YouTube Music or Last.fm
+              Add a service to transfer into
             </p>
           </div>
           <Pill>Add</Pill>
         </div>
         <div class="flex items-center justify-between gap-3 border-t border-line px-4 py-3 md:px-[18px]">
-          <p class="text-small text-mute">Already have a second account? Start here.</p>
+          <p class="text-small text-mute">Connect it in Settings, then come back here.</p>
           <a
             href="/settings/connections"
             class="shrink-0 text-small font-medium text-cobalt no-underline"
@@ -586,8 +586,8 @@ export function OptionsStep(props: {
 
       <div class="mt-4 border-t border-line pt-4">
         <Switch
-          label="Add confident matches automatically"
-          description="Only the unsure ones wait for you. We never accept a match below 80% confidence without asking."
+          label="Accept likely matches automatically"
+          description="Likely matches are added without asking, and tracks we can't find are skipped. Turn this off to review them yourself before anything is written."
           checked={props.draft.autoAccept}
           onCheckedChange={(checked) =>
             props.onDraft({ ...props.draft, autoAccept: checked })
@@ -599,7 +599,7 @@ export function OptionsStep(props: {
         <label class="block" for="playlist-prefix">
           <span class="text-body font-medium text-ink">Playlist name prefix</span>
           <span class="mt-0.5 block text-small text-mute">
-            Optional. Helps you tell moved playlists apart in the destination.
+            Optional. Added to the start of each new playlist's name.
           </span>
         </label>
         <div class="mt-3 max-w-[420px]">
@@ -658,7 +658,7 @@ function ArchiveSummary(props: { upload: UploadResult }) {
         </div>
       </dl>
       <p class="mt-3 border-t border-line pt-3 text-small text-mute">
-        A restore writes what the file contains. There is nothing to choose here.
+        A restore writes everything in the file, so there's nothing to choose.
       </p>
     </section>
   );
@@ -759,9 +759,9 @@ export function WriteRail(props: { target: ServiceId | null }) {
         What we write
       </h2>
       <ul class="mt-3 space-y-2 text-small text-mute">
-        <li>Playlists, in the order you reviewed them</li>
+        <li>Playlists, with tracks in their original order</li>
         <li>Liked songs, saved albums and followed artists where the service supports them</li>
-        <li>Nothing else — we never touch your profile</li>
+        <li>Nothing else. Your profile isn't changed.</li>
       </ul>
       <Show when={props.target}>
         {(service) => (
@@ -811,8 +811,8 @@ export function ReadyRail(props: {
         </div>
       </dl>
       <p class="mt-3 border-t border-line pt-3 text-small text-mute">
-        You can close this tab. We keep going and the results wait for you in
-        Library.
+        You can close this tab. The transfer keeps running, and the results
+        appear in Library.
       </p>
     </section>
   );
@@ -822,10 +822,10 @@ export function ReadyRail(props: {
 export function TravelNote() {
   return (
     <section class="rounded-tile bg-surface p-pad">
-      <h2 class="text-card-title font-semibold text-ink">Some items may not travel</h2>
+      <h2 class="text-card-title font-semibold text-ink">Some items may not transfer</h2>
       <p class="mt-2 text-small text-mute">
-        Saved albums and followed artists are not supported by every service. We
-        flag anything that cannot be written before you start.
+        Not every service supports saved albums and followed artists. We flag
+        anything that can't be written before you start.
       </p>
     </section>
   );

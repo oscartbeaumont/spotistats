@@ -647,6 +647,7 @@ export const createYouTubeMusicService = (
             externalUserId: info.sub,
             displayName: snippetText(info.name),
             email: info.email ?? null,
+            emailVerified: info.verified_email === true,
             avatarUrl: info.picture ?? null,
           }),
         ),

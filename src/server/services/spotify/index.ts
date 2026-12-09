@@ -104,6 +104,17 @@ export const spotifyReadScopes = [
   "playlist-read-collaborative",
   "user-library-read",
   "user-follow-read",
+  // Rewind plays the period's top tracks in the browser (T35). Both are read
+  // scopes: the Web Playback SDK needs `streaming`, and starting playback on
+  // the browser device needs `user-modify-playback-state`.
+  "streaming",
+  "user-modify-playback-state",
+] as const;
+
+/** The scopes Rewind's browser player cannot work without. */
+export const spotifyPlaybackScopes = [
+  "streaming",
+  "user-modify-playback-state",
 ] as const;
 
 /** The scopes a transfer or restore asks for incrementally. */
@@ -692,6 +703,8 @@ export const createSpotifyService = (
             externalUserId: profile.id,
             displayName: profile.display_name ?? null,
             email: profile.email ?? null,
+            // /me carries an address but no word on whether Spotify verified it.
+            emailVerified: false,
             avatarUrl: imageUrl(profile.images),
           }),
         ),
