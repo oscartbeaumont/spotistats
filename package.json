@@ -26,7 +26,7 @@
     "@noble/hashes": "^2.5.0",
     "@solidjs/meta": "2.0.0",
     "@solidjs/router": "2.0.1",
-    "@solidjs/web": "2.0.4",
+    "@solidjs/web": "2.0.5",
     "@ui-sdk/core": "0.1.0-beta.24",
     "@ui-sdk/solid": "0.1.0-beta.24",
     "effect": "^4.2.0",
@@ -34,11 +34,11 @@
     "motion": "^15.0.1",
     "obscenity": "^0.4.6",
     "posthog-js": "^1.457.11",
-    "solid-js": "2.0.4"
+    "solid-js": "2.0.5"
   },
   "devDependencies": {
     "@cloudflare/oxlint-config": "0.2.0",
-    "@cloudflare/vite-plugin": "2.0.0-rc.7",
+    "@cloudflare/vite-plugin": "2.0.0-rc.9",
     "@effect/tsgo": "0.76.0",
     "@solidjs/vite-plugin": "3.0.1",
     "@tailwindcss/vite": "^4.3.5",
