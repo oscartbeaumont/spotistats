@@ -671,9 +671,11 @@ describe("public profile pages", () => {
     displayName: "Dana Lopez",
     avatarUrl: null,
     period: "30d",
+    periods: ["30d"],
     totals: null,
     topArtists: null,
     topTracks: null,
+    summaries: [],
     summaryVersion: "abc.1",
     updatedAt: 1,
   };

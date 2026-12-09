@@ -282,6 +282,11 @@ export const api = {
     runApi(client.profile.claimUsername({ payload: { username } }), {
       retry: "none",
     }),
+  /** Releases the account's name as a 30-day hold; the account stays. */
+  unsetUsername: () =>
+    runApi(client.profile.unsetUsername(), {
+      retry: "none",
+    }),
   usernameAvailable: (name: string) =>
     runApi(client.profile.usernameAvailable({ params: { name } })),
 

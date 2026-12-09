@@ -62,6 +62,9 @@ export type PublicProfileTotals = PublicProfileTotalsData;
  */
 export type PublicProfileView = PublicProfileData;
 
+/** One enabled period's published numbers. */
+type PublicProfilePeriodView = PublicProfileView["summaries"][number];
+
 export type PublicProfileResolution =
   | { readonly _tag: "profile"; readonly view: PublicProfileView }
   | { readonly _tag: "redirect"; readonly to: string }
@@ -260,6 +263,7 @@ const viewOf = (profile: Profile, at: number): ProfileView => {
     showTopTracks: profile.showTopTracks,
     showAvatar: profile.showAvatar,
     period: profile.period,
+    periods: profile.periods,
     marketingEmails: profile.marketingEmails,
     contactEmail: profile.contactEmail,
     contactEmailVerified: profile.contactEmailVerified,
@@ -430,6 +434,38 @@ const make = (now: () => number) =>
       });
 
     /**
+     * Releases the account's active name as a 30-day held name, just like a
+     * rename or deletion, then clears the profile's name and makes it private.
+     * The account, its history and its connections are untouched. Calling it
+     * with no name is the same no-op the settings screen needs after a retry.
+     */
+    const unsetUsername = (
+      accountId: string,
+    ): Effect.Effect<ProfileView, UpstreamError> =>
+      Effect.gen(function* () {
+        const at = now();
+
+        // The row may not exist yet if someone unset before ever viewing the
+        // settings; creating it keeps the result shape stable.
+        yield* profiles.ensure(accountId, at);
+
+        const current = yield* usernames.byAccount(accountId);
+
+        if (current !== null) {
+          yield* usernames.release(current.name, at + redirectHoldMs);
+        }
+
+        // `setUsername(null)` also clears the legacy `is_public` column.
+        yield* profiles.setUsername(accountId, null, at);
+
+        const profile = yield* profiles.byAccount(accountId);
+
+        if (profile === null) return yield* missingProfile();
+
+        return viewOf(profile, at);
+      });
+
+    /**
      * Frees an account's name after deletion. It stays held for 30 days so a
      * new owner cannot inherit links and mentions aimed at the old one.
      */
@@ -463,9 +499,9 @@ const make = (now: () => number) =>
     /**
      * The public page's data, or the redirect or 404 it resolves to.
      *
-     * A name that is not public is indistinguishable from one that does not
-     * exist (ARCHITECTURE §11): the caller gets `not-found` for both, so the
-     * response never confirms a private profile.
+     * An active name is public: `is_public` is kept for older readers but no
+     * longer gates this lookup. A name that is unknown, held or deleted is
+     * still indistinguishable from one that never existed (ARCHITECTURE §11).
      */
     const resolvePublic = (
       raw: string,
@@ -479,10 +515,6 @@ const make = (now: () => number) =>
 
         if (page === null) return { _tag: "not-found" } as const;
 
-        // A former name of a private profile must not confirm that the
-        // profile exists: the redirect is answered only once it is public.
-        if (!page.profile.isPublic) return { _tag: "not-found" } as const;
-
         if (page.username.status === "redirect") {
           return page.username.redirectTo === null
             ? ({ _tag: "not-found" } as const)
@@ -490,29 +522,56 @@ const make = (now: () => number) =>
         }
 
         const at = now();
-        const summary = yield* read(
-          () =>
-            stores
-              .forAccount(page.profile.accountId)
-              .publicSummary(page.profile.period),
-          "Failed to read the public summary",
+        const periods =
+          page.profile.periods.length > 0
+            ? page.profile.periods
+            : [page.profile.period];
+        const store = stores.forAccount(page.profile.accountId);
+
+        const summaries = yield* Effect.forEach(
+          periods,
+          (period) =>
+            read(
+              () => store.publicSummary(period),
+              "Failed to read the public summary",
+            ).pipe(
+              Effect.map(
+                (summary): PublicProfilePeriodView => ({
+                  period,
+                  totals: page.profile.showTotals
+                    ? {
+                        listens: summary.listens,
+                        listeningMs: summary.listeningMs,
+                        artists: summary.artists,
+                        streak: summary.streak,
+                      }
+                    : null,
+                  topArtists: page.profile.showTopArtists
+                    ? summary.topArtists
+                    : null,
+                  topTracks: page.profile.showTopTracks
+                    ? summary.topTracks
+                    : null,
+                }),
+              ),
+            ),
+          { concurrency: 1 },
         );
+
+        // The first enabled period is the default older readers and share
+        // cards use; `summaries` carries every period for the viewer.
+        const first = summaries[0];
 
         const view = {
           username: name,
           displayName: page.account.displayName,
           avatarUrl: page.profile.showAvatar ? page.account.avatarUrl : null,
-          period: page.profile.period,
-          totals: page.profile.showTotals
-            ? {
-                listens: summary.listens,
-                listeningMs: summary.listeningMs,
-                artists: summary.artists,
-                streak: summary.streak,
-              }
-            : null,
-          topArtists: page.profile.showTopArtists ? summary.topArtists : null,
-          topTracks: page.profile.showTopTracks ? summary.topTracks : null,
+          period: first?.period ?? page.profile.period,
+          periods,
+          totals: first?.totals ?? null,
+          topArtists: first?.topArtists ?? null,
+          topTracks: first?.topTracks ?? null,
+          summaries,
         };
 
         const stored =
@@ -571,6 +630,7 @@ const make = (now: () => number) =>
       update,
       availability,
       claimUsername,
+      unsetUsername,
       clearSummaryVersion,
       releaseName,
       releaseExpired,
@@ -591,6 +651,10 @@ export interface ProfileServiceShape {
     accountId: string,
     name: string,
   ) => Effect.Effect<ClaimUsernameResult, UpstreamError>;
+  /** Releases the name as a 30-day hold; the account and history stay. */
+  readonly unsetUsername: (
+    accountId: string,
+  ) => Effect.Effect<ProfileView, UpstreamError>;
   /** Drops the stored public summary so the next render recomputes it. */
   readonly clearSummaryVersion: (
     accountId: string,

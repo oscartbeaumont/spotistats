@@ -1,10 +1,12 @@
 import { useParams } from "@solidjs/router";
-import { createSignal, For, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
 import type { PublicProfile } from "~/api";
 import { api } from "~/client/api";
 import { readPublicProfileSnapshot } from "~/client/profilePage";
 import { useSession } from "~/client/session";
+import { ArtistCover } from "~/components/ArtistCover";
+import { CoverImage } from "~/components/CoverImage";
 import { Seo } from "~/components/Seo";
 import { ShareMenu } from "~/components/ShareMenu";
 import { averagePlayMinutes } from "~/lib/overview";
@@ -12,14 +14,18 @@ import {
   profileHours,
   profileListens,
   profilePath,
+  profilePeriodChoices,
   profilePeriodLabel,
   profilePeriodShortLabel,
   profileSeo,
+  profileSummaryFor,
   profileUpdatedLabel,
 } from "~/lib/profile";
 import { pageSeoFor, siteUrl } from "~/lib/seo";
+import { externalHref } from "~/lib/url";
 import { buttonStyles } from "~/ui/Button";
 import { initialsFor } from "~/ui/initials";
+import { Segmented } from "~/ui/Segmented";
 import { Tile } from "~/ui/Tile";
 
 import NotFoundPage from "./NotFound";
@@ -30,7 +36,8 @@ import NotFoundPage from "./NotFound";
  * The server resolves the view before the render and the document embeds it,
  * so the page, its Open Graph tags and the share card all describe the same
  * numbers, and a social crawler sees them without running JavaScript. A
- * private profile and an unknown name are the same 404 page.
+ * name nobody holds and a name without a public profile are the same 404
+ * page: a handle is the public address, so holding one is what publishes it.
  *
  * The page never draws a hidden block, a timestamp from the history, a recent
  * play or a sparkline: the public summary carries only the high-level totals
@@ -113,9 +120,7 @@ export default function PublicProfilePage() {
     void api
       .profile()
       .then((profile) => {
-        setOwner(
-          profile.isPublic && profile.username === current.username,
-        );
+        setOwner(profile.username === current.username);
       })
       .catch(() => {
         // No session or no public profile: the visitor's menu is correct.
@@ -144,10 +149,22 @@ export default function PublicProfilePage() {
     >
       {(profile) => {
         const seo = () => profileSeo(profile());
-        const totals = () => profile().totals;
+        const periods = () => profile().periods;
+        // The first enabled period is the default every reader starts on, and
+        // the one the share card and OG tags describe. Switching only swaps
+        // which summary block the page draws; no request is made.
+        const [period, setPeriod] = createSignal(
+          profile().periods[0] ?? profile().period,
+        );
+        const summary = createMemo(() =>
+          profileSummaryFor(profile(), period()),
+        );
+        const totals = () => summary().totals;
+        const topArtists = () => summary().topArtists;
+        const topTracks = () => summary().topTracks;
         const shareUrl = () => `${siteUrl}${profilePath(profile().username)}`;
         const perDay = () => {
-          const days = periodDays(profile().period);
+          const days = periodDays(summary().period);
           const listens = totals()?.listens ?? 0;
 
           return days === null || listens === 0
@@ -204,14 +221,16 @@ export default function PublicProfilePage() {
                     <span class="break-all text-small text-mute md:text-body">
                       @{profile().username}
                     </span>
-                    <span class="rounded-pill bg-prev px-2 py-0.5 text-[0.75rem] font-medium leading-[1.4] text-ink">
-                      <span class="hidden md:inline">
-                        {profilePeriodLabel(profile().period)}
+                    <Show when={periods().length === 1}>
+                      <span class="rounded-pill bg-prev px-2 py-0.5 text-[0.75rem] font-medium leading-[1.4] text-ink">
+                        <span class="hidden md:inline">
+                          {profilePeriodLabel(profile().period)}
+                        </span>
+                        <span class="md:hidden">
+                          {profilePeriodShortLabel(profile().period)}
+                        </span>
                       </span>
-                      <span class="md:hidden">
-                        {profilePeriodShortLabel(profile().period)}
-                      </span>
-                    </span>
+                    </Show>
                   </div>
                 </div>
               </div>
@@ -230,6 +249,19 @@ export default function PublicProfilePage() {
               Shared publicly by {profile().displayName}. Updated{" "}
               {profileUpdatedLabel(profile().updatedAt, Date.now())}.
             </p>
+
+            {/* One period is a label; more than one is a choice. The switcher
+                replaces the static chip and only lists what the owner enabled,
+                so a hidden period can never be selected. */}
+            <Show when={periods().length > 1}>
+              <Segmented
+                label="Period"
+                options={profilePeriodChoices(periods())}
+                value={period()}
+                onValueChange={setPeriod}
+                class="mt-4 w-full [&_[data-slot=segmented-control-item]]:flex-1 md:w-auto md:[&_[data-slot=segmented-control-item]]:flex-none"
+              />
+            </Show>
 
             {/* Three across on a phone, fewer once the enlarged value no
                 longer fits: 6.5rem keeps three at 390 without clipping. */}
@@ -281,15 +313,15 @@ export default function PublicProfilePage() {
               )}
             </Show>
 
-            <Show when={profile().topArtists !== null || profile().topTracks !== null}>
+            <Show when={topArtists() !== null || topTracks() !== null}>
               <div
                 class={`mt-gap grid gap-gap ${
-                  profile().topArtists !== null && profile().topTracks !== null
+                  topArtists() !== null && topTracks() !== null
                     ? "md:grid-cols-2"
                     : ""
                 }`}
               >
-                <Show when={profile().topArtists}>
+                <Show when={topArtists()}>
                   {(artists) => {
                     const most = () =>
                       Math.max(1, artists()[0]?.listens ?? 1);
@@ -317,25 +349,31 @@ export default function PublicProfilePage() {
                             </p>
                           }
                         >
-                          <ol class="mt-4 space-y-3.5">
+                          <ol class="mt-4 space-y-3">
                             <For each={artists()}>
                               {(artist) => (
-                                <li>
-                                  <div class="flex items-baseline justify-between gap-3">
-                                    <span class="truncate text-body font-normal text-ink">
-                                      {artist.name}
-                                    </span>
-                                    <span class="shrink-0 font-mono text-[0.6875rem] text-mute">
-                                      {artist.listens.toLocaleString()}
-                                    </span>
-                                  </div>
-                                  <div class="mt-1.5 h-1.5 overflow-hidden rounded-pill bg-prev">
-                                    <div
-                                      class="h-full origin-left rounded-pill bg-ink"
-                                      style={{
-                                        transform: `scaleX(${artist.listens / most()})`,
-                                      }}
-                                    />
+                                <li class="flex items-center gap-2.5">
+                                  <ArtistCover
+                                    src={artist.imageUrl}
+                                    name={artist.name}
+                                  />
+                                  <div class="min-w-0 flex-1">
+                                    <div class="flex items-baseline justify-between gap-3">
+                                      <span class="truncate text-body font-normal text-ink">
+                                        {artist.name}
+                                      </span>
+                                      <span class="shrink-0 font-mono text-[0.6875rem] text-mute">
+                                        {artist.listens.toLocaleString()}
+                                      </span>
+                                    </div>
+                                    <div class="mt-1.5 h-1.5 overflow-hidden rounded-pill bg-prev">
+                                      <div
+                                        class="h-full origin-left rounded-pill bg-ink"
+                                        style={{
+                                          transform: `scaleX(${artist.listens / most()})`,
+                                        }}
+                                      />
+                                    </div>
                                   </div>
                                 </li>
                               )}
@@ -347,7 +385,7 @@ export default function PublicProfilePage() {
                   }}
                 </Show>
 
-                <Show when={profile().topTracks}>
+                <Show when={topTracks()}>
                   {(tracks) => (
                     <section class="min-w-0 overflow-hidden rounded-tile bg-surface">
                       <header class="flex items-center justify-between gap-4 border-b border-line p-pad py-3">
@@ -376,10 +414,23 @@ export default function PublicProfilePage() {
                                 <span class="w-5 shrink-0 font-mono text-[0.6875rem] text-mute">
                                   {String(index() + 1).padStart(2, "0")}
                                 </span>
-                                <span
-                                  aria-hidden="true"
-                                  class={`size-9 shrink-0 rounded-control bg-linear-to-br ${gradient(index())}`}
-                                />
+                                <Show
+                                  when={externalHref(track.imageUrl)}
+                                  fallback={
+                                    <span
+                                      aria-hidden="true"
+                                      class={`size-9 shrink-0 rounded-control bg-linear-to-br ${gradient(index())}`}
+                                    />
+                                  }
+                                >
+                                  {(src) => (
+                                    <CoverImage
+                                      src={src()}
+                                      alt=""
+                                      class="size-9 shrink-0 rounded-control bg-prev object-cover"
+                                    />
+                                  )}
+                                </Show>
                                 <div class="min-w-0 flex-1">
                                   <p class="truncate text-body font-normal leading-tight text-ink">
                                     {track.name}

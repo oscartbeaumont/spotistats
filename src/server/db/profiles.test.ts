@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { Profiles, type ProfilesService } from "./profiles";
+import { parseProfilePeriods, Profiles, type ProfilesService } from "./profiles";
 import { createTestDatabase, type TestDatabase, withService } from "./testDatabase";
 
 let test: TestDatabase;
@@ -22,6 +22,18 @@ const withProfiles = withService(Profiles, Profiles.layer);
 const run = <A, E>(program: (profiles: ProfilesService) => Effect.Effect<A, E>) =>
   withProfiles(test, program);
 
+describe("parseProfilePeriods", () => {
+  it("drops duplicates and unknown periods, and falls back to the default", () => {
+    expect(parseProfilePeriods('["30d", "6m", "30d"]', "30d")).toEqual([
+      "30d",
+      "6m",
+    ]);
+    expect(parseProfilePeriods('["2y", "6m"]', "1y")).toEqual(["6m"]);
+    expect(parseProfilePeriods("not-json", "1y")).toEqual(["1y"]);
+    expect(parseProfilePeriods("[]", "all")).toEqual(["all"]);
+  });
+});
+
 describe("Profiles", () => {
   it("creates a private profile with the documented defaults", async () => {
     const profile = await run((profiles) => profiles.ensure("account-1", 1_000));
@@ -35,6 +47,7 @@ describe("Profiles", () => {
       showTopTracks: true,
       showAvatar: false,
       period: "30d",
+      periods: ["30d"],
       marketingEmails: true,
       contactEmail: null,
       contactEmailVerified: false,
@@ -68,6 +81,49 @@ describe("Profiles", () => {
 
     expect(found?.accountId).toBe("account-1");
     expect(missing).toBeNull();
+  });
+
+  it("keeps period and periods in sync when the list changes", async () => {
+    await run((profiles) => profiles.ensure("account-1", 1_000));
+
+    const profile = await run((profiles) =>
+      profiles.update(
+        "account-1",
+        { period: "all", periods: ["6m", "all"] },
+        2_000,
+      ),
+    );
+
+    expect(profile?.period).toBe("6m");
+    expect(profile?.periods).toEqual(["6m", "all"]);
+  });
+
+  it("publishes one period when a legacy caller only sends period", async () => {
+    await run((profiles) => profiles.ensure("account-1", 1_000));
+
+    const profile = await run((profiles) =>
+      profiles.update("account-1", { period: "1y" }, 2_000),
+    );
+
+    expect(profile?.period).toBe("1y");
+    expect(profile?.periods).toEqual(["1y"]);
+  });
+
+  it("keeps is_public in sync with the claimed name", async () => {
+    await run((profiles) => profiles.ensure("account-1", 1_000));
+
+    const [claimed, cleared] = await run((profiles) =>
+      Effect.gen(function* () {
+        yield* profiles.setUsername("account-1", "oscar", 2_000);
+        const claimed = yield* profiles.byAccount("account-1");
+        yield* profiles.setUsername("account-1", null, 3_000);
+
+        return [claimed, yield* profiles.byAccount("account-1")] as const;
+      }),
+    );
+
+    expect(claimed?.isPublic).toBe(true);
+    expect(cleared?.isPublic).toBe(false);
   });
 
   it("updates only the settings it is given", async () => {
@@ -256,7 +312,8 @@ describe("Profiles", () => {
     const page = await run((profiles) => profiles.byUsername("oscar"));
 
     expect(page?.profile.accountId).toBe("account-1");
-    expect(page?.profile.isPublic).toBe(false);
+    // setUsername keeps the legacy column in step with the active name.
+    expect(page?.profile.isPublic).toBe(true);
     expect(page?.account).toEqual({
       id: "account-1",
       displayName: "Oscar",

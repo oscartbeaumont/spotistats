@@ -1,4 +1,8 @@
-import type { PublicProfile, PublicSummaryPeriod } from "~/api";
+import type {
+  PublicProfile,
+  PublicProfileSummary,
+  PublicSummaryPeriod,
+} from "~/api";
 
 import { profileImage, profileImageAlt, siteUrl } from "./seo";
 
@@ -35,6 +39,39 @@ const shortPeriodLabels: Readonly<Record<PublicSummaryPeriod, string>> = {
 
 export const profilePeriodShortLabel = (period: PublicSummaryPeriod): string =>
   shortPeriodLabels[period];
+
+/** The switcher's options, showing only the periods the owner enabled. */
+export const profilePeriodChoices = (
+  periods: readonly PublicSummaryPeriod[],
+): ReadonlyArray<{ value: PublicSummaryPeriod; label: string }> =>
+  periods.map((value) => ({ value, label: profilePeriodShortLabel(value) }));
+
+/** The default period's block, for a snapshot written before `summaries`. */
+const defaultProfileSummary = (view: PublicProfile): PublicProfileSummary => ({
+  period: view.period,
+  totals: view.totals,
+  topArtists: view.topArtists,
+  topTracks: view.topTracks,
+});
+
+/**
+ * The numbers for one period of a public profile.
+ *
+ * `summaries` carries every enabled period so the viewer can switch without a
+ * request. An older snapshot (or a test fixture) has no summaries and only the
+ * default fields, which are exactly the first period's numbers; that fallback
+ * keeps those pages readable instead of blank.
+ */
+export function profileSummaryFor(
+  view: PublicProfile,
+  period: PublicSummaryPeriod,
+): PublicProfileSummary {
+  const summary =
+    view.summaries.find((candidate) => candidate.period === period) ??
+    view.summaries[0];
+
+  return summary ?? defaultProfileSummary(view);
+}
 
 /** `83.9`: one decimal, as on the share card and the profile tile. */
 export const profileHours = (listeningMs: number): string =>

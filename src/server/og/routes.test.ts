@@ -27,14 +27,16 @@ const view = (summaryVersion: string) => ({
   displayName: "Dana Lopez",
   avatarUrl: null,
   period: "30d" as const,
+  periods: ["30d"] as const,
   totals: {
     listens: 1734,
     listeningMs: 302_100_000,
     artists: 96,
     streak: { current: 12, longest: 31 },
   },
-  topArtists: [{ name: "Low Season", listens: 61 }],
+  topArtists: [{ name: "Low Season", listens: 61, imageUrl: null }],
   topTracks: [],
+  summaries: [],
   summaryVersion,
   updatedAt: 0,
 });

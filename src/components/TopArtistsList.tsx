@@ -3,46 +3,11 @@ import { For, Show } from "solid-js";
 import type { ListeningInsights } from "~/api";
 import { useSession } from "~/client/session";
 import { openInTargets } from "~/lib/openIn";
-import { externalHref } from "~/lib/url";
-import { initialsFor } from "~/ui/initials";
 
-import { CoverImage } from "./CoverImage";
+import { ArtistCover } from "./ArtistCover";
 import { OpenInMenu } from "./OpenInMenu";
 
 const tones = ["bg-cobalt", "bg-coral", "bg-lilac", "bg-butter", "bg-cobalt"];
-
-/**
- * The artist's best cover, or a tinted initial when no track image exists.
- * Artists have no artwork of their own in the store, so the image comes from
- * the track it was played on; the fallback keeps the row's rhythm when there
- * is none.
- */
-function ArtistCover(props: { src?: string | null; name: string }) {
-  const src = () => externalHref(props.src);
-  const initial = () => initialsFor(props.name).slice(0, 1);
-
-  return (
-    <Show
-      when={src()}
-      fallback={
-        <span
-          aria-hidden="true"
-          class="grid size-8 shrink-0 place-items-center rounded-pill bg-gradient-to-br from-cobalt to-lilac text-[0.6875rem] font-semibold text-white"
-        >
-          {initial() || "♪"}
-        </span>
-      }
-    >
-      {(url) => (
-        <CoverImage
-          src={url()}
-          alt=""
-          class="size-8 shrink-0 rounded-pill bg-prev object-cover"
-        />
-      )}
-    </Show>
-  );
-}
 
 /**
  * The ranked artist list with a proportional bar per row. The bar is the

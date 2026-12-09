@@ -4,7 +4,6 @@ import type {
   ServiceId,
   SessionIdentity,
 } from "~/api";
-import { serviceLabel } from "~/ui/services";
 import type { UsernameReason } from "./usernames";
 
 /**
@@ -194,6 +193,34 @@ export const periodLabels: Record<PublicSummaryPeriod, string> = {
   all: "All time",
 };
 
+/** The periods a public page can publish, in the order it lists them. */
+export const publicPeriodOrder: readonly PublicSummaryPeriod[] = [
+  "30d",
+  "6m",
+  "1y",
+  "all",
+];
+
+/**
+ * Turns one period on or off and returns the list in canonical order. Turning
+ * off the last period returns the list unchanged: a public page needs at
+ * least one, and the API rejects an empty list.
+ */
+export function togglePublicPeriod(
+  current: readonly PublicSummaryPeriod[],
+  period: PublicSummaryPeriod,
+  on: boolean,
+): PublicSummaryPeriod[] {
+  const next = new Set(current);
+
+  if (on) next.add(period);
+  else next.delete(period);
+
+  if (next.size === 0) return publicPeriodOrder.filter((p) => current.includes(p));
+
+  return publicPeriodOrder.filter((p) => next.has(p));
+}
+
 /** The path of the public page, so a link and a preview cannot disagree. */
 export const publicProfilePathFor = (username: string): string =>
   `/@${username}`;
@@ -287,24 +314,8 @@ export function defaultContactEmailOption(
   return contactEmailOptions(identities)[0] ?? null;
 }
 
-/** "Verified by Google", using the provider people recognise. */
-export function verificationSourceLabel(service: ServiceId): string {
-  switch (service) {
-    case "youtube-music":
-      return "Google";
-    case "apple-music":
-      return "Apple";
-    default:
-      return serviceLabel(service);
-  }
-}
-
 export function contactEmailVerificationLabel(
   option: ContactEmailOption,
 ): string {
-  if (!option.verified) return "Not verified";
-
-  return option.service === null
-    ? "Verified"
-    : `Verified by ${verificationSourceLabel(option.service)}`;
+  return option.verified ? "Verified" : "Not verified";
 }

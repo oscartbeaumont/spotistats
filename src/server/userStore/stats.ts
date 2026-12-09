@@ -1409,12 +1409,16 @@ export const publicSummary = (
     topArtists: readTopArtists(sql, range).map((row) => ({
       name: row.name,
       listens: row.listens,
+      // The only image a public page may show comes from the store's own
+      // column, never from a request or a provider response read here.
+      imageUrl: row.imageUrl,
     })),
     // §11: title and artist only, so a public profile never shows how often
     // something was played. The ranking order still comes from the play count.
     topTracks: readTopTracks(sql, range).map((row) => ({
       name: row.name,
       artistNames: artistNames(row.artists),
+      imageUrl: row.imageUrl,
     })),
   };
 };

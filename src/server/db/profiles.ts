@@ -15,6 +15,33 @@ import type { Username, UsernameStatus } from "./usernames";
  */
 export type ProfilePeriod = "30d" | "6m" | "1y" | "all";
 
+const isProfilePeriod = (value: unknown): value is ProfilePeriod =>
+  value === "30d" || value === "6m" || value === "1y" || value === "all";
+
+/**
+ * Reads the JSON column into periods, dropping anything a hand edit or an
+ * older build could have left there. A row with nothing usable falls back to
+ * its single `period`, so a profile always publishes at least one.
+ */
+export const parseProfilePeriods = (
+  value: string,
+  fallback: ProfilePeriod,
+): readonly ProfilePeriod[] => {
+  let parsed: unknown;
+
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    return [fallback];
+  }
+
+  if (!Array.isArray(parsed)) return [fallback];
+
+  const periods = parsed.filter(isProfilePeriod);
+
+  return periods.length === 0 ? [fallback] : [...new Set(periods)];
+};
+
 export interface Profile {
   readonly accountId: string;
   /** The current active name; `usernames` owns its uniqueness. */
@@ -24,7 +51,10 @@ export interface Profile {
   readonly showTopArtists: boolean;
   readonly showTopTracks: boolean;
   readonly showAvatar: boolean;
+  /** The default (first enabled) period, used by share cards. */
   readonly period: ProfilePeriod;
+  /** Every period the public page publishes, in display order. */
+  readonly periods: readonly ProfilePeriod[];
   /** Occasional product updates and listening recaps, on unless turned off. */
   readonly marketingEmails: boolean;
   /** The address to contact, or null when none is chosen. */
@@ -44,6 +74,7 @@ export interface ProfileSettings {
   readonly showTopTracks?: boolean;
   readonly showAvatar?: boolean;
   readonly period?: ProfilePeriod;
+  readonly periods?: readonly ProfilePeriod[];
   readonly marketingEmails?: boolean;
   readonly contactEmail?: string | null;
   /** Written by the server from the linked identities, never by a client. */
@@ -77,6 +108,7 @@ interface ProfileRow {
   showTopTracks: number;
   showAvatar: number;
   period: string;
+  periods: string;
   marketingEmails: number;
   contactEmail: string | null;
   contactEmailVerified: number;
@@ -105,6 +137,7 @@ const toProfile = (row: ProfileRow): Profile => ({
   showTopTracks: row.showTopTracks === 1,
   showAvatar: row.showAvatar === 1,
   period: row.period as ProfilePeriod,
+  periods: parseProfilePeriods(row.periods, row.period as ProfilePeriod),
   marketingEmails: row.marketingEmails === 1,
   contactEmail: row.contactEmail,
   contactEmailVerified: row.contactEmailVerified === 1,
@@ -122,6 +155,7 @@ const profileColumns = `
   show_top_tracks AS showTopTracks,
   show_avatar AS showAvatar,
   period,
+  periods,
   marketing_emails AS marketingEmails,
   contact_email AS contactEmail,
   contact_email_verified AS contactEmailVerified,
@@ -158,8 +192,8 @@ const make = Effect.gen(function* () {
       const inserted = yield* sql<ProfileRow>`
         INSERT INTO profiles
           (account_id, username, is_public, show_totals, show_top_artists, show_top_tracks,
-           show_avatar, period, marketing_emails, summary_version, last_renamed_at, updated_at)
-        VALUES (${accountId}, NULL, 0, 1, 1, 1, 0, '30d', 1, NULL, NULL, ${now})
+           show_avatar, period, periods, marketing_emails, summary_version, last_renamed_at, updated_at)
+        VALUES (${accountId}, NULL, 0, 1, 1, 1, 0, '30d', '["30d"]', 1, NULL, NULL, ${now})
         ON CONFLICT (account_id) DO NOTHING
         RETURNING ${sql.literal(profileColumns)}
       `.pipe(Effect.mapError(databaseError("Failed to create the profile")));
@@ -196,6 +230,7 @@ const make = Effect.gen(function* () {
         p.show_top_tracks AS showTopTracks,
         p.show_avatar AS showAvatar,
         p.period AS period,
+        p.periods AS periods,
         p.marketing_emails AS marketingEmails,
         p.contact_email AS contactEmail,
         p.contact_email_verified AS contactEmailVerified,
@@ -242,6 +277,18 @@ const make = Effect.gen(function* () {
 
   const update = (accountId: string, settings: ProfileSettings, now: number) => {
     const contactEmailSet = settings.contactEmail !== undefined;
+    // `periods` is authoritative when present; a legacy caller sending only
+    // `period` publishes that one period. Either way the first entry is the
+    // default `period`, so the two columns cannot disagree.
+    const enabled =
+      settings.periods !== undefined
+        ? settings.periods
+        : settings.period !== undefined
+          ? [settings.period]
+          : null;
+    const nextPeriod =
+      enabled !== null && enabled.length > 0 ? (enabled[0] ?? null) : null;
+    const periodsJson = enabled === null ? null : JSON.stringify(enabled);
 
     return sql<ProfileRow>`
       UPDATE profiles
@@ -254,7 +301,8 @@ const make = Effect.gen(function* () {
         show_top_artists = COALESCE(${flag(settings.showTopArtists)}, show_top_artists),
         show_top_tracks = COALESCE(${flag(settings.showTopTracks)}, show_top_tracks),
         show_avatar = COALESCE(${flag(settings.showAvatar)}, show_avatar),
-        period = COALESCE(${settings.period ?? null}, period),
+        period = COALESCE(${nextPeriod}, period),
+        periods = COALESCE(${periodsJson}, periods),
         marketing_emails = COALESCE(${flag(settings.marketingEmails)}, marketing_emails),
         contact_email = CASE WHEN ${contactEmailSet ? 1 : 0} = 1
           THEN ${settings.contactEmail ?? null} ELSE contact_email END,
@@ -307,7 +355,12 @@ const make = Effect.gen(function* () {
   const setUsername = (accountId: string, username: string | null, now: number) =>
     sql<{ accountId: string }>`
       UPDATE profiles
-      SET username = ${username}, updated_at = ${now}
+      SET
+        username = ${username},
+        -- An active name is what makes a page public; keeping the legacy
+        -- column in step means an older reader agrees with resolvePublic.
+        is_public = ${username === null ? 0 : 1},
+        updated_at = ${now}
       WHERE account_id = ${accountId}
       RETURNING account_id AS accountId
     `.pipe(
@@ -319,7 +372,11 @@ const make = Effect.gen(function* () {
   const markRenamed = (accountId: string, username: string, now: number) =>
     sql<{ accountId: string }>`
       UPDATE profiles
-      SET username = ${username}, last_renamed_at = ${now}, updated_at = ${now}
+      SET
+        username = ${username},
+        is_public = 1,
+        last_renamed_at = ${now},
+        updated_at = ${now}
       WHERE account_id = ${accountId}
       RETURNING account_id AS accountId
     `.pipe(
@@ -344,10 +401,10 @@ const make = Effect.gen(function* () {
   /**
    * Every published profile, for `/sitemap.xml`.
    *
-   * The query is deliberately narrow: an active name, a public profile and a
-   * live account. A private, held or redirecting name never appears, so the
-   * sitemap cannot advertise a 404. The cap keeps one request bounded even if
-   * the site grows past what a single sitemap should hold.
+   * The query is deliberately narrow: an active name on a live account. The
+   * active name is what publishes a profile now; a held or redirecting name
+   * never appears, so the sitemap cannot advertise a 404. The cap keeps one
+   * request bounded even if the site grows past what a single sitemap holds.
    */
   const listPublic = (limit: number) =>
     sql<{ username: string; updatedAt: number }>`
@@ -355,7 +412,7 @@ const make = Effect.gen(function* () {
       FROM usernames u
       INNER JOIN profiles p ON p.account_id = u.account_id
       INNER JOIN accounts a ON a.id = u.account_id
-      WHERE u.status = 'active' AND p.is_public = 1 AND a.deleted_at IS NULL
+      WHERE u.status = 'active' AND a.deleted_at IS NULL
       ORDER BY p.updated_at DESC
       LIMIT ${limit}
     `.pipe(

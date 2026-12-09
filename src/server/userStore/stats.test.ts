@@ -1000,12 +1000,12 @@ describe("publicSummary", () => {
       // "Now" is weeks after the last play, so the run is not current.
       streak: { current: 0, longest: 1 },
       topArtists: [
-        { name: "Artist A", listens: 2 },
-        { name: "Artist B", listens: 1 },
+        { name: "Artist A", listens: 2, imageUrl: null },
+        { name: "Artist B", listens: 1, imageUrl: null },
       ],
       topTracks: [
-        { name: "One", artistNames: "Artist A" },
-        { name: "Two", artistNames: "Artist B" },
+        { name: "One", artistNames: "Artist A", imageUrl: null },
+        { name: "Two", artistNames: "Artist B", imageUrl: null },
       ],
     });
     // No timestamps, per-day data, recent plays or per-track counts may leave
@@ -1013,6 +1013,31 @@ describe("publicSummary", () => {
     expect(summary).not.toHaveProperty("trend");
     expect(summary).not.toHaveProperty("recent");
     expect(summary.topTracks[0]).not.toHaveProperty("listens");
+  });
+
+  it("carries only the store's own cover images", () => {
+    const one = addTrack({
+      id: "t1",
+      title: "One",
+      artists: ["Artist A"],
+      durationMs: 180_000,
+      imageUrl: "https://i.scdn.co/image/track.jpg",
+    });
+
+    addPlay(one, start + 10 * hour);
+
+    const summary = publicSummary(store.sql, "UTC", "all", later);
+
+    expect(summary.topArtists[0]).toEqual({
+      name: "Artist A",
+      listens: 1,
+      imageUrl: "https://i.scdn.co/image/track.jpg",
+    });
+    expect(summary.topTracks[0]).toEqual({
+      name: "One",
+      artistNames: "Artist A",
+      imageUrl: "https://i.scdn.co/image/track.jpg",
+    });
   });
 });
 

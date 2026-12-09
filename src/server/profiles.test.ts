@@ -30,23 +30,38 @@ const summary: PublicSummary = {
   listeningMs: 3_600_000,
   artists: 40,
   streak: { current: 3, longest: 9 },
-  topArtists: [{ name: "M83", listens: 120 }],
-  topTracks: [{ name: "Midnight City", artistNames: "M83" }],
+  topArtists: [
+    {
+      name: "M83",
+      listens: 120,
+      imageUrl: "https://i.scdn.co/image/artist.jpg",
+    },
+  ],
+  topTracks: [
+    {
+      name: "Midnight City",
+      artistNames: "M83",
+      imageUrl: "https://i.scdn.co/image/track.jpg",
+    },
+  ],
 };
 
 let test: TestDatabase;
 let clock: number;
 let requestedPeriod: PublicSummaryPeriod | null;
+let requestedPeriods: PublicSummaryPeriod[];
 let storeSummary: PublicSummary;
+let storeSummaryByPeriod: Partial<Record<PublicSummaryPeriod, PublicSummary>>;
 let storeFailure: Error | null;
 
 const summaryStore = {
   publicSummary: (period: PublicSummaryPeriod) => {
     requestedPeriod = period;
+    requestedPeriods.push(period);
 
     if (storeFailure !== null) throw storeFailure;
 
-    return storeSummary;
+    return storeSummaryByPeriod[period] ?? { ...storeSummary, period };
   },
 };
 
@@ -76,7 +91,9 @@ beforeEach(() => {
     .run();
   clock = 1_000;
   requestedPeriod = null;
+  requestedPeriods = [];
   storeSummary = summary;
+  storeSummaryByPeriod = {};
   storeFailure = null;
 });
 
@@ -112,11 +129,12 @@ const usernameRow = (name: string) =>
 const profileRow = (accountId: string) =>
   test.database
     .prepare(
-      "SELECT username, last_renamed_at AS lastRenamedAt, summary_version AS summaryVersion FROM profiles WHERE account_id = ?",
+      "SELECT username, is_public AS isPublic, last_renamed_at AS lastRenamedAt, summary_version AS summaryVersion FROM profiles WHERE account_id = ?",
     )
     .get(accountId) as
     | {
         username: string | null;
+        isPublic: number;
         lastRenamedAt: number | null;
         summaryVersion: string | null;
       }
@@ -151,9 +169,11 @@ describe("public profile paths", () => {
           displayName: "Oscar",
           avatarUrl: null,
           period: "30d",
+          periods: ["30d"],
           totals: null,
           topArtists: null,
           topTracks: null,
+          summaries: [],
           summaryVersion: "v",
           updatedAt: 0,
         },
@@ -175,9 +195,11 @@ describe("public profile responses", () => {
       displayName: "Oscar",
       avatarUrl: null,
       period: "30d" as const,
+      periods: ["30d"] as const,
       totals: null,
       topArtists: null,
       topTracks: null,
+      summaries: [],
       summaryVersion: "v1",
       updatedAt: 0,
     };
@@ -215,9 +237,11 @@ describe("publicProfilePage", () => {
     displayName: "Oscar",
     avatarUrl: null,
     period: "30d" as const,
+    periods: ["30d"] as const,
     totals: null,
     topArtists: null,
     topTracks: null,
+    summaries: [],
     summaryVersion: "v1",
     updatedAt: 0,
   };
@@ -274,6 +298,7 @@ describe("ProfileService settings", () => {
       showTopTracks: true,
       showAvatar: false,
       period: "30d",
+      periods: ["30d"],
       marketingEmails: true,
       contactEmail: null,
       contactEmailVerified: false,
@@ -537,6 +562,49 @@ describe("ProfileService claimUsername", () => {
   });
 });
 
+describe("ProfileService unsetUsername", () => {
+  it("holds the name for 30 days and clears the profile", async () => {
+    const view = await run((profiles) =>
+      Effect.gen(function* () {
+        yield* claim(profiles, "melody");
+
+        return yield* profiles.unsetUsername("account-1");
+      }),
+    );
+
+    expect(view.username).toBeNull();
+    expect(view.isPublic).toBe(false);
+    expect(view.periods).toEqual(["30d"]);
+    expect(profileRow("account-1")?.username).toBeNull();
+    expect(profileRow("account-1")?.isPublic).toBe(0);
+    expect(usernameRow("melody")).toMatchObject({
+      accountId: null,
+      status: "held",
+      redirectTo: null,
+      holdUntil: 1_000 + redirectHoldMs,
+    });
+    // A held name is unavailable until the hold ends.
+    expect(
+      await run((profiles) => claim(profiles, "melody", "account-2")),
+    ).toEqual({ _tag: "taken" });
+  });
+
+  it("is idempotent when the account has no name", async () => {
+    const views = await run((profiles) =>
+      Effect.gen(function* () {
+        return [
+          yield* profiles.unsetUsername("account-1"),
+          yield* profiles.unsetUsername("account-1"),
+        ] as const;
+      }),
+    );
+
+    expect(views[0].username).toBeNull();
+    expect(views[1].username).toBeNull();
+    expect(profileRow("account-1")?.username).toBeNull();
+  });
+});
+
 describe("ProfileService releaseExpired", () => {
   it("frees redirects after their hold", async () => {
     const released = await run((profiles) =>
@@ -560,16 +628,24 @@ describe("ProfileService releaseExpired", () => {
 });
 
 describe("ProfileService resolvePublic", () => {
-  it("never reveals a private profile", async () => {
+  it("serves an active name even when the legacy is_public flag is off", async () => {
     const resolution = await run((profiles) =>
       Effect.gen(function* () {
         yield* claim(profiles, "melody");
+        // An account that claimed a name before this rule existed still has
+        // the old flag at zero; the active name alone makes the page public.
+        test.database
+          .prepare("UPDATE profiles SET is_public = 0 WHERE account_id = 'account-1'")
+          .run();
 
         return yield* profiles.resolvePublic("melody");
       }),
     );
 
-    expect(resolution).toEqual({ _tag: "not-found" });
+    expect(resolution).toMatchObject({
+      _tag: "profile",
+      view: { username: "melody", periods: ["30d"] },
+    });
   });
 
   it("serves the published summary for the profile's period", async () => {
@@ -600,6 +676,125 @@ describe("ProfileService resolvePublic", () => {
       },
     });
     expect(requestedPeriod).toBe("1y");
+  });
+
+  it("serves every enabled period with its images and a default period", async () => {
+    const resolution = await run((profiles) =>
+      Effect.gen(function* () {
+        yield* claim(profiles, "melody");
+        yield* profiles.update("account-1", {
+          periods: ["6m", "all"],
+          showAvatar: true,
+        });
+
+        return yield* profiles.resolvePublic("melody");
+      }),
+    );
+
+    expect(resolution).toMatchObject({
+      _tag: "profile",
+      view: {
+        username: "melody",
+        avatarUrl: "https://example.test/me.png",
+        period: "6m",
+        periods: ["6m", "all"],
+        totals: {
+          listens: 1_200,
+          listeningMs: 3_600_000,
+          artists: 40,
+          streak: { current: 3, longest: 9 },
+        },
+        topArtists: summary.topArtists,
+        topTracks: summary.topTracks,
+        summaries: [
+          {
+            period: "6m",
+            totals: {
+              listens: 1_200,
+              listeningMs: 3_600_000,
+              artists: 40,
+              streak: { current: 3, longest: 9 },
+            },
+            topArtists: summary.topArtists,
+            topTracks: summary.topTracks,
+          },
+          {
+            period: "all",
+            totals: {
+              listens: 1_200,
+              listeningMs: 3_600_000,
+              artists: 40,
+              streak: { current: 3, longest: 9 },
+            },
+            topArtists: summary.topArtists,
+            topTracks: summary.topTracks,
+          },
+        ],
+      },
+    });
+    expect(requestedPeriods).toEqual(["6m", "all"]);
+    // Covers are the store's own columns, carried through both periods.
+    expect(resolution._tag === "profile" && resolution.view.topArtists?.[0]?.imageUrl).toBe(
+      "https://i.scdn.co/image/artist.jpg",
+    );
+    expect(resolution._tag === "profile" && resolution.view.topTracks?.[0]?.imageUrl).toBe(
+      "https://i.scdn.co/image/track.jpg",
+    );
+  });
+
+  it("applies the section toggles to every enabled period", async () => {
+    const resolution = await run((profiles) =>
+      Effect.gen(function* () {
+        yield* claim(profiles, "melody");
+        yield* profiles.update("account-1", {
+          periods: ["30d", "all"],
+          showTotals: false,
+          showTopTracks: false,
+        });
+
+        return yield* profiles.resolvePublic("melody");
+      }),
+    );
+
+    expect(resolution).toMatchObject({
+      _tag: "profile",
+      view: {
+        totals: null,
+        topArtists: summary.topArtists,
+        topTracks: null,
+        summaries: [
+          { period: "30d", totals: null, topTracks: null },
+          { period: "all", totals: null, topTracks: null },
+        ],
+      },
+    });
+  });
+
+  it("hashes every period, not just the default one", async () => {
+    const versions = await run((profiles) =>
+      Effect.gen(function* () {
+        yield* claim(profiles, "melody");
+        yield* profiles.update("account-1", { periods: ["30d", "all"] });
+
+        const first = yield* profiles.resolvePublic("melody");
+
+        storeSummaryByPeriod = {
+          all: { ...summary, period: "all", listens: 9_999 },
+        };
+        clock += 60 * 60_000;
+
+        const second = yield* profiles.resolvePublic("melody");
+
+        return {
+          first: first._tag === "profile" ? first.view.summaryVersion : null,
+          second: second._tag === "profile" ? second.view.summaryVersion : null,
+        };
+      }),
+    );
+
+    expect(versions.first).not.toBeNull();
+    expect(versions.second).not.toBeNull();
+    expect(versions.second).not.toBe(versions.first);
   });
 
   it("drops every section the owner turned off", async () => {
@@ -644,18 +839,21 @@ describe("ProfileService resolvePublic", () => {
     expect(resolution).toEqual({ _tag: "redirect", to: "melody_2" });
   });
 
-  it("does not confirm a private profile through its former name", async () => {
+  it("redirects a former name although the legacy is_public flag is off", async () => {
     const resolution = await run((profiles) =>
       Effect.gen(function* () {
         yield* claim(profiles, "melody");
         clock += renameCooldownMs;
         yield* claim(profiles, "melody_2");
+        test.database
+          .prepare("UPDATE profiles SET is_public = 0 WHERE account_id = 'account-1'")
+          .run();
 
         return yield* profiles.resolvePublic("melody");
       }),
     );
 
-    expect(resolution).toEqual({ _tag: "not-found" });
+    expect(resolution).toEqual({ _tag: "redirect", to: "melody_2" });
   });
 
   it("misses unknown and held names", async () => {

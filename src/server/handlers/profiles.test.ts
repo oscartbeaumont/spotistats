@@ -39,6 +39,7 @@ const view: ProfileView = {
   showTopTracks: true,
   showAvatar: false,
   period: "30d",
+  periods: ["30d"],
   marketingEmails: true,
   contactEmail: null,
   contactEmailVerified: false,
@@ -63,6 +64,10 @@ const service = {
   claimUsername: vi.fn(
     (): Effect.Effect<ClaimUsernameResult, UpstreamError> =>
       Effect.succeed({ _tag: "claimed", profile: view, username: "melody" }),
+  ),
+  unsetUsername: vi.fn(
+    (): Effect.Effect<ProfileView, UpstreamError> =>
+      Effect.succeed({ ...view, username: null, isPublic: false }),
   ),
   clearSummaryVersion: vi.fn(() => Effect.void),
   releaseName: vi.fn(() => Effect.void),
@@ -356,6 +361,53 @@ describe("PUT /api/profile", () => {
     expect(service.update).not.toHaveBeenCalled();
   });
 
+  it("passes the published periods through", async () => {
+    use();
+
+    const response = await request(
+      "/api/profile",
+      json("PUT", { periods: ["30d", "all"] }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(service.update).toHaveBeenCalledWith("account-1", {
+      periods: ["30d", "all"],
+    });
+  });
+
+  it("rejects an empty period list", async () => {
+    use();
+
+    const response = await request("/api/profile", json("PUT", { periods: [] }));
+
+    expect(response.status).toBe(400);
+    expect(service.update).not.toHaveBeenCalled();
+  });
+
+  it("rejects duplicate periods", async () => {
+    use();
+
+    const response = await request(
+      "/api/profile",
+      json("PUT", { periods: ["30d", "30d"] }),
+    );
+
+    expect(response.status).toBe(400);
+    expect(service.update).not.toHaveBeenCalled();
+  });
+
+  it("rejects an unknown period in the list", async () => {
+    use();
+
+    const response = await request(
+      "/api/profile",
+      json("PUT", { periods: ["30d", "2y"] }),
+    );
+
+    expect(response.status).toBe(400);
+    expect(service.update).not.toHaveBeenCalled();
+  });
+
   it("saves the display name trimmed with the rest of the settings", async () => {
     use();
 
@@ -452,6 +504,31 @@ describe("POST /api/profile/username", () => {
 
     expect(response.status).toBe(404);
     expect(service.claimUsername).not.toHaveBeenCalled();
+  });
+});
+
+describe("DELETE /api/profile/username", () => {
+  it("returns the profile after releasing the name", async () => {
+    use();
+
+    const response = await request("/api/profile/username", {
+      method: "DELETE",
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ username: null, isPublic: false });
+    expect(service.unsetUsername).toHaveBeenCalledWith("account-1");
+  });
+
+  it("404s while public profiles are off", async () => {
+    use({ FLAGS_OVERRIDE: '{"feature-public-profiles":false}' });
+
+    const response = await request("/api/profile/username", {
+      method: "DELETE",
+    });
+
+    expect(response.status).toBe(404);
+    expect(service.unsetUsername).not.toHaveBeenCalled();
   });
 });
 

@@ -378,6 +378,19 @@ export const PublicSummaryPeriod = Schema.Literals(["30d", "6m", "1y", "all"]);
 
 export type PublicSummaryPeriod = typeof PublicSummaryPeriod.Type;
 
+/**
+ * The periods a public profile publishes, in display order. The first one is
+ * the default the share card and older readers use. At least one is required:
+ * a public profile with no period has nothing to show, and duplicates would
+ * render the same list twice.
+ */
+export const ProfilePeriods = Schema.Array(PublicSummaryPeriod).check(
+  Schema.isMinLength(1),
+  Schema.isUnique(),
+);
+
+export type ProfilePeriods = typeof ProfilePeriods.Type;
+
 /** An ISO calendar day, so date inputs need no timezone arithmetic. */
 const Day = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/));
 
@@ -446,6 +459,23 @@ export const TopPage = Schema.Struct({
 export type TopPage = typeof TopPage.Type;
 
 /**
+ * One public top artist. `imageUrl` is copied from the store's own image
+ * column, never accepted from a request.
+ */
+const PublicSummaryArtist = Schema.Struct({
+  name: Schema.String,
+  listens: Schema.Finite,
+  imageUrl: Schema.NullOr(Schema.String),
+});
+
+/** One public top track, again with a store-supplied cover only. */
+const PublicSummaryTrack = Schema.Struct({
+  name: Schema.String,
+  artistNames: Schema.NullOr(Schema.String),
+  imageUrl: Schema.NullOr(Schema.String),
+});
+
+/**
  * A public profile's summary (ARCHITECTURE §11): high-level totals and top
  * lists only, never a timestamp, a recent play or a per-day breakdown.
  */
@@ -458,15 +488,8 @@ export const PublicSummary = Schema.Struct({
     current: Schema.Finite,
     longest: Schema.Finite,
   }),
-  topArtists: Schema.Array(
-    Schema.Struct({ name: Schema.String, listens: Schema.Finite }),
-  ),
-  topTracks: Schema.Array(
-    Schema.Struct({
-      name: Schema.String,
-      artistNames: Schema.NullOr(Schema.String),
-    }),
-  ),
+  topArtists: Schema.Array(PublicSummaryArtist),
+  topTracks: Schema.Array(PublicSummaryTrack),
 });
 
 export type PublicSummary = typeof PublicSummary.Type;
@@ -485,12 +508,29 @@ export const PublicProfileTotals = Schema.Struct({
 export type PublicProfileTotals = typeof PublicProfileTotals.Type;
 
 /**
+ * One enabled period's public numbers. Every section the owner hid is `null`,
+ * exactly like the default fields on the profile itself.
+ */
+export const PublicProfileSummary = Schema.Struct({
+  period: PublicSummaryPeriod,
+  totals: Schema.NullOr(PublicProfileTotals),
+  topArtists: Schema.NullOr(Schema.Array(PublicSummaryArtist)),
+  topTracks: Schema.NullOr(Schema.Array(PublicSummaryTrack)),
+});
+
+export type PublicProfileSummary = typeof PublicProfileSummary.Type;
+
+/**
  * What `GET /@name` renders (ARCHITECTURE §11).
  *
  * Every section the owner hid is `null`, not merely unrendered, so a hidden
  * block's data never reaches the page, its HTML or its meta tags. The page is
  * server-rendered, so this schema is also what the document embeds for
  * hydration, and the client decodes it with the same definition.
+ *
+ * `period`, `totals`, `topArtists` and `topTracks` describe the default
+ * (first enabled) period for existing meta/OG readers; `summaries` carries
+ * every enabled period so the viewer can switch without a request.
  */
 export const PublicProfile = Schema.Struct({
   username: Schema.String,
@@ -498,20 +538,11 @@ export const PublicProfile = Schema.Struct({
   /** Present only when the owner publishes an avatar. */
   avatarUrl: Schema.NullOr(Schema.String),
   period: PublicSummaryPeriod,
+  periods: ProfilePeriods,
   totals: Schema.NullOr(PublicProfileTotals),
-  topArtists: Schema.NullOr(
-    Schema.Array(
-      Schema.Struct({ name: Schema.String, listens: Schema.Finite }),
-    ),
-  ),
-  topTracks: Schema.NullOr(
-    Schema.Array(
-      Schema.Struct({
-        name: Schema.String,
-        artistNames: Schema.NullOr(Schema.String),
-      }),
-    ),
-  ),
+  topArtists: Schema.NullOr(Schema.Array(PublicSummaryArtist)),
+  topTracks: Schema.NullOr(Schema.Array(PublicSummaryTrack)),
+  summaries: Schema.Array(PublicProfileSummary),
   /** The `v` query on the share card's URL; recomputed at most hourly. */
   summaryVersion: Schema.String,
   /** When the summary was last recomputed, for the page's "updated" line. */
@@ -651,7 +682,10 @@ export const ProfileView = Schema.Struct({
   showTopArtists: Schema.Boolean,
   showTopTracks: Schema.Boolean,
   showAvatar: Schema.Boolean,
+  /** The default (first enabled) period, kept for share cards. */
   period: PublicSummaryPeriod,
+  /** Every period the public page publishes, in display order. */
+  periods: ProfilePeriods,
   /** Occasional product updates and listening recaps, on unless turned off. */
   marketingEmails: Schema.Boolean,
   /** The address to contact, or null when none is chosen. */
@@ -677,7 +711,16 @@ export const ProfileSettingsPatch = Schema.Struct({
   showTopArtists: Schema.optional(Schema.Boolean),
   showTopTracks: Schema.optional(Schema.Boolean),
   showAvatar: Schema.optional(Schema.Boolean),
+  /**
+   * The default (first enabled) period. A client that predates `periods`
+   * still works: it becomes the only enabled period.
+   */
   period: Schema.optional(PublicSummaryPeriod),
+  /**
+   * The periods the public page publishes. An empty or duplicate list is a
+   * bad request; the first entry also becomes `period`.
+   */
+  periods: Schema.optional(ProfilePeriods),
   marketingEmails: Schema.optional(Schema.Boolean),
   /**
    * Null or an empty string clears the choice. The verified flag is computed
@@ -750,6 +793,9 @@ const claimUsernameErrors = [
   HttpApiSchema.status(429)(UsernameCooldown),
 ] as const;
 
+/** Releasing a name has none of the claim's validation or cooldown errors. */
+const unsetUsernameErrors = [...profileErrors, HttpApiError.NotFound] as const;
+
 /** Profile settings and the username claim (ARCHITECTURE §11, §12). */
 export const ProfileGroup = HttpApiGroup.make("profile").add(
   HttpApiEndpoint.get("profile", "/api/profile", {
@@ -768,6 +814,14 @@ export const ProfileGroup = HttpApiGroup.make("profile").add(
     }),
     success: ProfileView,
     error: claimUsernameErrors,
+  }),
+  /**
+   * Releases the account's name but keeps the account, its history and its
+   * connections. The name stays held for 30 days like a rename or deletion.
+   */
+  del("unsetUsername", "/api/profile/username", {
+    success: ProfileView,
+    error: unsetUsernameErrors,
   }),
   HttpApiEndpoint.get("usernameAvailable", "/api/usernames/:name/available", {
     params: { name: Schema.String.check(Schema.isMaxLength(64)) },

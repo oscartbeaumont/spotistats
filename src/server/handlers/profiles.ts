@@ -161,6 +161,20 @@ export const ProfileGroupLive = <R = never>(
           }
         }),
       )
+      .handle("unsetUsername", ({ request }) =>
+        Effect.gen(function* () {
+          const accountId = yield* resolveAccount(request);
+
+          // The username routes disappear together when the feature is off.
+          if (!(yield* publicProfilesEnabled(source, accountId))) {
+            return yield* new HttpApiError.NotFound({});
+          }
+
+          const service = yield* ProfileService;
+
+          return yield* service.unsetUsername(accountId);
+        }),
+      )
       .handle("usernameAvailable", ({ request, params }) =>
         Effect.gen(function* () {
           const accountId = yield* resolveAccount(request);

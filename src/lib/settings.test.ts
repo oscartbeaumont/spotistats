@@ -18,6 +18,7 @@ import {
   periodLabels,
   publicProfilePathFor,
   relativeTime,
+  togglePublicPeriod,
   usernameReasonMessage,
 } from "./settings";
 
@@ -280,9 +281,7 @@ describe("contactEmailOptions", () => {
         service: "youtube-music",
       },
     ]);
-    expect(contactEmailVerificationLabel(options[0]!)).toBe(
-      "Verified by Google",
-    );
+    expect(contactEmailVerificationLabel(options[0]!)).toBe("Verified");
   });
 
   it("offers the first linked address as the required default", () => {
@@ -324,5 +323,25 @@ describe("contactEmailOptions", () => {
         service: "spotify",
       }),
     ).toBe("Not verified");
+  });
+});
+
+describe("togglePublicPeriod", () => {
+  it("keeps the periods in canonical order whatever order they were picked", () => {
+    expect(togglePublicPeriod(["all"], "30d", true)).toEqual(["30d", "all"]);
+    expect(togglePublicPeriod(["1y", "30d"], "6m", true)).toEqual([
+      "30d",
+      "6m",
+      "1y",
+    ]);
+  });
+
+  it("removes a period and ignores duplicates", () => {
+    expect(togglePublicPeriod(["30d", "6m"], "30d", false)).toEqual(["6m"]);
+    expect(togglePublicPeriod(["30d"], "30d", true)).toEqual(["30d"]);
+  });
+
+  it("never returns an empty list", () => {
+    expect(togglePublicPeriod(["1y"], "1y", false)).toEqual(["1y"]);
   });
 });

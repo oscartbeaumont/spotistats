@@ -64,17 +64,7 @@ export function PublicLayout(props: { children?: JSX.Element }) {
                 <LogoWordmark size={34} />
               </a>
               <nav aria-label="Site" class="flex items-center gap-4 text-small">
-                <Show
-                  when={!session.signedIn()}
-                  fallback={
-                    <a
-                      href="/overview"
-                      class="no-underline font-semibold text-ink transition-colors duration-[var(--dur-hover)] hover:text-mute"
-                    >
-                      Your overview
-                    </a>
-                  }
-                >
+                <Show when={!session.signedIn()}>
                   {/* At 390 the share action beside the name is the one
                       action, so the quieter sign-in link appears only from sm
                       up. */}

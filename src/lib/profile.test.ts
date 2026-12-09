@@ -7,9 +7,11 @@ import {
   profileHours,
   profileListens,
   profilePath,
+  profilePeriodChoices,
   profilePeriodLabel,
   profilePeriodShortLabel,
   profileSeo,
+  profileSummaryFor,
   profileUpdatedLabel,
 } from "./profile";
 
@@ -18,14 +20,18 @@ const view = (overrides: Partial<PublicProfile> = {}): PublicProfile => ({
   displayName: "Dana Lopez",
   avatarUrl: null,
   period: "30d",
+  periods: ["30d"],
   totals: {
     listens: 1734,
     listeningMs: 83.9 * 3_600_000,
     artists: 96,
     streak: { current: 12, longest: 31 },
   },
-  topArtists: [{ name: "Low Season", listens: 61 }],
-  topTracks: [{ name: "Neon Hours", artistNames: "Low Season" }],
+  topArtists: [{ name: "Low Season", listens: 61, imageUrl: null }],
+  topTracks: [
+    { name: "Neon Hours", artistNames: "Low Season", imageUrl: null },
+  ],
+  summaries: [],
   summaryVersion: "abc.def",
   updatedAt: 1_000,
   ...overrides,
@@ -102,5 +108,98 @@ describe("profileSeo", () => {
       image: expect.stringMatching(/\/@danalopez\/og\.png\?v=abc\.def$/),
       canonical: "https://spotistats.otbeaumont.me/@danalopez",
     });
+  });
+});
+
+describe("profilePeriodChoices", () => {
+  it("lists only the enabled periods, in their stored order", () => {
+    expect(profilePeriodChoices(["30d", "all"])).toEqual([
+      { value: "30d", label: "30 days" },
+      { value: "all", label: "All time" },
+    ]);
+  });
+});
+
+describe("profileSummaryFor", () => {
+  const firstSummary = {
+    period: "30d" as const,
+    totals: view().totals,
+    topArtists: [{ name: "Low Season", listens: 61, imageUrl: null }],
+    topTracks: [
+      { name: "Neon Hours", artistNames: "Low Season", imageUrl: null },
+    ],
+  };
+
+  const yearlySummary = {
+    period: "1y" as const,
+    totals: null,
+    topArtists: null,
+    topTracks: null,
+  };
+
+  it("picks the block for the chosen period", () => {
+    const withSummaries = view({
+      summaries: [firstSummary, yearlySummary],
+    });
+
+    expect(profileSummaryFor(withSummaries, "30d")).toBe(firstSummary);
+    expect(profileSummaryFor(withSummaries, "1y")).toBe(yearlySummary);
+  });
+
+  it("uses the default fields when a snapshot has no summaries", () => {
+    const old = view({ summaries: [] });
+
+    expect(profileSummaryFor(old, "all")).toEqual({
+      period: "30d",
+      totals: old.totals,
+      topArtists: old.topArtists,
+      topTracks: old.topTracks,
+    });
+  });
+
+  it("falls back to the first summary when the period is not published", () => {
+    const withSummaries = view({
+      summaries: [firstSummary, yearlySummary],
+    });
+
+    expect(profileSummaryFor(withSummaries, "6m")).toBe(firstSummary);
+  });
+
+  it("keeps a hidden block null instead of inventing one", () => {
+    const withSummaries = view({
+      summaries: [firstSummary, yearlySummary],
+    });
+    const hidden = profileSummaryFor(withSummaries, "1y");
+
+    expect(hidden.totals).toBeNull();
+    expect(hidden.topArtists).toBeNull();
+    expect(hidden.topTracks).toBeNull();
+  });
+
+  it("carries the stored covers the ranked lists draw", () => {
+    const withCovers = view({
+      summaries: [
+        {
+          period: "30d",
+          totals: null,
+          topArtists: [
+            {
+              name: "Low Season",
+              listens: 61,
+              imageUrl: "https://i.scdn.co/image/artist",
+            },
+          ],
+          topTracks: [
+            { name: "Neon Hours", artistNames: "Low Season", imageUrl: null },
+          ],
+        },
+      ],
+    });
+    const summary = profileSummaryFor(withCovers, "30d");
+
+    expect(summary.topArtists?.[0]?.imageUrl).toBe(
+      "https://i.scdn.co/image/artist",
+    );
+    expect(summary.topTracks?.[0]?.imageUrl).toBeNull();
   });
 });

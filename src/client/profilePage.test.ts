@@ -7,6 +7,7 @@ const view = {
   displayName: "Dana Lopez",
   avatarUrl: null,
   period: "30d" as const,
+  periods: ["30d"] as const,
   totals: {
     listens: 1734,
     listeningMs: 302_040_258,
@@ -15,6 +16,7 @@ const view = {
   },
   topArtists: null,
   topTracks: null,
+  summaries: [],
   summaryVersion: "abc.1",
   updatedAt: 1,
 };
