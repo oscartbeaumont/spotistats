@@ -423,6 +423,47 @@ describe("ingest", () => {
     expect(count("tracks")).toBe(2);
     expect(count("track_sources")).toBe(3);
   });
+  it("matches alternate recordings of long names without a LIKE pattern", () => {
+    // Durable Object SQLite rejects LIKE/GLOB patterns over 50 bytes, which
+    // node:sqlite allows, so the test store refuses them outright the way
+    // production would for a long artist and title.
+    const strictSql: typeof store.sql = {
+      exec: (query, ...params) => {
+        if (/\b(like|glob)\b/i.test(query)) {
+          throw new Error("LIKE or GLOB pattern too complex: SQLITE_ERROR");
+        }
+        return store.sql.exec(query, ...params);
+      },
+      transaction: (run) => store.sql.transaction(run),
+    };
+    const long = {
+      title: "An Extraordinarily Long Song Title That Goes On And On (Extended Version)",
+      artists: ["The Orchestra Of Remarkably Lengthy Band Names"],
+    };
+
+    ingestPlays(strictSql, {
+      source: "spotify",
+      plays: [play("sp-play-1", start + 180_000, spotifyTrack(long))],
+    });
+    ingestPlays(strictSql, {
+      source: "lastfm",
+      plays: [play("lf-play-1", start + 30_000, lastfmTrack({ ...long, durationMs: 240_000 }))],
+    });
+    const result = ingestPlays(strictSql, {
+      source: "apple-music",
+      plays: [
+        play(
+          "am-play-1",
+          start + 600_000,
+          spotifyTrack({ ...long, service: "apple-music", id: "am-1", durationMs: 240_000 }),
+        ),
+      ],
+    });
+
+    expect(result.inserted).toBe(1);
+    expect(count("tracks")).toBe(2);
+    expect(count("track_sources")).toBe(3);
+  });
   it("refuses every write after the store has been deleted", () => {
     ingestPlays(store.sql, {
       source: "spotify",

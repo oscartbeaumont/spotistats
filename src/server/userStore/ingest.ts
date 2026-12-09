@@ -255,13 +255,20 @@ const resolveTrack = (sql: Sql, track: TrackRef): TrackRow => {
   // with artist or title text. Reading the discriminated siblings too means a
   // second source for the same alternate recording joins the row the first
   // source created instead of adding another copy of it.
+  //
+  // The siblings are matched as a range rather than with `like '<key>|%'`:
+  // Durable Object SQLite caps LIKE patterns at 50 bytes, so a long artist and
+  // title failed the whole batch. Under binary collation every key starting
+  // with `<key>|` sorts at or after it and before `<key>}` ('}' follows '|'),
+  // which is exactly the prefix match, and it can use the unique index.
   const candidates = sql.exec<TrackRow>(
     `select id, duration_ms as durationMs, isrc
      from tracks
-     where norm_key = ? or norm_key like ?
+     where norm_key = ? or (norm_key >= ? and norm_key < ?)
      order by case when norm_key = ? then 0 else 1 end, id asc`,
     normKey,
-    `${normKey}|%`,
+    `${normKey}|`,
+    `${normKey}}`,
     normKey,
   );
   const byKey = candidates.find((row) => !isDifferentRecording(track, row));
