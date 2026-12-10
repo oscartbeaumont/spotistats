@@ -2,7 +2,7 @@ import { Context, Effect, Layer } from "effect";
 
 import type { Capabilities, ServiceId } from "~/api";
 
-import { Flags, SERVICE_IDS, serviceFlagKey } from "../flags";
+import { Flags, SERVICE_IDS } from "../flags";
 import { capabilitiesOf } from "./capabilities";
 import { ServiceDisabled, ServiceNotSupported } from "./errors";
 import type { MusicService } from "./MusicService";
@@ -44,7 +44,7 @@ const make = (
       id: ServiceId,
     ): Effect.Effect<MusicService, ServiceDisabled | ServiceNotSupported> =>
       Effect.gen(function* () {
-        if (!(yield* flags.isEnabled(serviceFlagKey(id)))) {
+        if (!(yield* flags.isServiceEnabled(id))) {
           return yield* new ServiceDisabled({ service: id });
         }
 
@@ -63,7 +63,7 @@ const make = (
     const enabled = (): Effect.Effect<ReadonlyArray<ServiceId>> =>
       Effect.gen(function* () {
         const states = yield* Effect.forEach(SERVICE_IDS, (id) =>
-          Effect.map(flags.isEnabled(serviceFlagKey(id)), (on) => ({
+          Effect.map(flags.isServiceEnabled(id), (on) => ({
             id,
             on: on && byId.has(id),
           })),

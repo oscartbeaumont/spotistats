@@ -21,7 +21,7 @@ import { isServiceId } from "~/server/services/model";
 import { withAccount } from "../api";
 import { Identities } from "../db/identities";
 import { CloudflareEnvLive, type Env } from "../env";
-import { Flags, serviceFlagKey } from "../flags";
+import { Flags } from "../flags";
 import { toRecord } from "../jobs/api";
 import { JobHubs, type JobHubStub } from "../jobs/hub";
 import { Jobs } from "../jobs/jobs";
@@ -446,16 +446,12 @@ export const TransferGroupLive = (env: Env) => {
                 payload.source.type === "service" &&
                 payload.retryOf === undefined
               ) {
-                if (
-                  !(yield* flags.isEnabled(
-                    serviceFlagKey(payload.source.service),
-                  ))
-                ) {
+                if (!(yield* flags.isServiceEnabled(payload.source.service))) {
                   return yield* notFound();
                 }
               }
 
-              if (!(yield* flags.isEnabled(serviceFlagKey(payload.target)))) {
+              if (!(yield* flags.isServiceEnabled(payload.target))) {
                 return yield* notFound();
               }
 
@@ -724,7 +720,7 @@ export const TransferGroupLive = (env: Env) => {
                 return yield* notFound();
               }
 
-              if (!(yield* flags.isEnabled(serviceFlagKey(query.service)))) {
+              if (!(yield* flags.isServiceEnabled(query.service))) {
                 return yield* notFound();
               }
 
@@ -807,7 +803,7 @@ export const TransferGroupLive = (env: Env) => {
                 return yield* notFound();
               }
 
-              if (!(yield* flags.isEnabled(serviceFlagKey(query.service)))) {
+              if (!(yield* flags.isServiceEnabled(query.service))) {
                 return yield* notFound();
               }
 

@@ -4,7 +4,7 @@ import { bindings, defineConfig, exports, triggers } from "cf/config";
 const WORKER_NAME = "spotistats";
 
 /**
- * The Flagship app `spotistats` (P0.3). It carries the eight flags from
+ * The Flagship app `spotistats` (P0.3). It carries the flags from
  * ARCHITECTURE §9 at their documented defaults, so a targetable flag can be
  * changed from the dashboard without a redeploy. Development reads
  * `FLAGS_OVERRIDE` instead, because miniflare support for Flagship may lag

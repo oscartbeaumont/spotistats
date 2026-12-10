@@ -13,7 +13,7 @@ import {
 import { withAccount } from "../api";
 import { Identities } from "../db/identities";
 import { CloudflareEnvLive, type Env } from "../env";
-import { Flags, serviceFlagKey } from "../flags";
+import { Flags } from "../flags";
 import { toRecord } from "../jobs/api";
 import { Jobs } from "../jobs/jobs";
 import { originAllowed } from "../middleware-core";
@@ -211,7 +211,7 @@ export const BackupGroupLive = (env: Env) => {
 
             // A service whose flag is off is indistinguishable from one this
             // build does not ship (ARCHITECTURE §9).
-            if (!(yield* flags.isEnabled(serviceFlagKey(service)))) {
+            if (!(yield* flags.isServiceEnabled(service))) {
               return yield* notFound();
             }
 

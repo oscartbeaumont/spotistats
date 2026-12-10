@@ -14,7 +14,6 @@ import { HistoryRow } from "./HistoryRow";
  * them apply.
  */
 export function HistoryCard(props: {
-  importsOn: boolean;
   importRunning: boolean;
   onImport: () => void;
   children?: JSX.Element;
@@ -23,24 +22,22 @@ export function HistoryCard(props: {
     <section class="min-w-0 rounded-tile bg-surface p-pad">
       <h2 class="text-card-title font-semibold text-ink">Listening history</h2>
       <ul class="mt-4">
-        <Show when={props.importsOn}>
-          <HistoryRow
-            title="Import history"
-            badge={
-              <Show when={props.importRunning}>
-                <span class="inline-flex items-center rounded-pill border border-cobalt/40 px-2.5 py-0.5 text-small font-medium text-cobalt">
-                  Importing
-                </span>
-              </Show>
-            }
-            description="Spotify, Apple Music, YouTube or any CSV export."
-            action={
-              <Button variant="secondary" onClick={props.onImport}>
-                {props.importRunning ? "View import" : "Import a file"}
-              </Button>
-            }
-          />
-        </Show>
+        <HistoryRow
+          title="Import history"
+          badge={
+            <Show when={props.importRunning}>
+              <span class="inline-flex items-center rounded-pill border border-cobalt/40 px-2.5 py-0.5 text-small font-medium text-cobalt">
+                Importing
+              </span>
+            </Show>
+          }
+          description="Spotify, Apple Music, YouTube or any CSV export."
+          action={
+            <Button variant="secondary" onClick={props.onImport}>
+              {props.importRunning ? "View import" : "Import a file"}
+            </Button>
+          }
+        />
         {props.children}
       </ul>
     </section>

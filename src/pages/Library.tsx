@@ -63,7 +63,6 @@ export default function LibraryPage() {
   const identities = createMemo(() => snapshot()?.identities ?? []);
 
   const transfersOn = () => config()?.features["feature-transfers"] === true;
-  const importsOn = () => config()?.features["feature-file-imports"] === true;
 
   // A paused service keeps its identity but cannot backfill: the card is only
   // useful while the flag is on (ARCHITECTURE §9).
@@ -163,7 +162,6 @@ export default function LibraryPage() {
             <EmptyLibrary
               services={enabledServices()}
               config={config()}
-              importsOn={importsOn()}
               transfersOn={transfersOn()}
             />
           }
@@ -189,7 +187,6 @@ export default function LibraryPage() {
 
           <div class="mt-gap grid items-start gap-gap lg:grid-cols-2">
             <HistoryCard
-              importsOn={importsOn()}
               importRunning={importRunning()}
               onImport={() => setImportOpen(true)}
             >
@@ -212,14 +209,12 @@ export default function LibraryPage() {
             />
           </div>
 
-          <Show when={importsOn()}>
-            <ImportDialog
-              open={importOpen()}
-              onOpenChange={setImportOpen}
-              onJobsChanged={() => void reloadJobs()}
-              onRunningChange={setImportRunning}
-            />
-          </Show>
+          <ImportDialog
+            open={importOpen()}
+            onOpenChange={setImportOpen}
+            onJobsChanged={() => void reloadJobs()}
+            onRunningChange={setImportRunning}
+          />
         </Show>
       </Show>
 
@@ -248,7 +243,6 @@ function EmptyLibrary(props: {
   services: readonly ServiceId[];
   config: Config | null;
   transfersOn: boolean;
-  importsOn: boolean;
 }) {
   const capabilities = (service: ServiceId) =>
     props.config?.services[service].capabilities ?? null;
@@ -258,9 +252,7 @@ function EmptyLibrary(props: {
       ? ["Move playlists and liked songs between services"]
       : []),
     "Back up your library as a file you can restore",
-    ...(props.importsOn
-      ? ["Import plays from Spotify, Apple Music or YouTube exports"]
-      : []),
+    "Import plays from Spotify, Apple Music or YouTube exports",
   ];
 
   return (

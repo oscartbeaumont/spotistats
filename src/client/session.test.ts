@@ -60,7 +60,6 @@ const snapshot: SessionResponse = {
     features: {
       "feature-transfers": false,
       "feature-public-profiles": false,
-      "feature-file-imports": true,
     },
   },
 };

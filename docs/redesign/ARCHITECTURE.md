@@ -438,14 +438,14 @@ Events: `{ type: 'phase', phase }`, `{ type: 'progress', done, total, label }`, 
 
 | Key | Default | Controls |
 |---|---|---|
-| `service-spotify` | `true` | Sign-in/connect, sync, transfers to and from Spotify |
-| `service-apple-music` | `false` | Same for Apple Music |
+| `service-apple-music` | `false` | Sign-in/connect, sync, transfers to and from Apple Music |
 | `service-youtube-music` | `false` | Same for YouTube |
 | `service-lastfm` | `false` | Same for Last.fm |
 | `service-soundcloud` | `false` | Same for SoundCloud |
 | `feature-transfers` | `false` | Transfer wizard (backups and restore stay available) |
 | `feature-public-profiles` | `false` | `/@username`, username claim, sharing |
-| `feature-file-imports` | `true` | File history imports |
+
+Spotify and file imports are launched, so they have no flag: `FLAGGED_SERVICE_IDS` lists only the services still behind one, and a service leaves that list as it launches.
 
 A disabled service:
 - is hidden from sign-in and connect,

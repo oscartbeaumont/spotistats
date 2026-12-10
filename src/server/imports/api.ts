@@ -15,7 +15,7 @@ import { isTerminal } from "~/lib/jobs";
 import { withAccount } from "../api";
 import { Identities } from "../db/identities";
 import type { Env } from "../env";
-import { Flags, serviceFlagKey } from "../flags";
+import { Flags } from "../flags";
 import { toRecord } from "../jobs/api";
 import { JobHubs } from "../jobs/hub";
 import { Jobs } from "../jobs/jobs";
@@ -121,15 +121,6 @@ export const ImportGroupLive = (
       .handle("create", ({ request, payload }) =>
         withAccount(request, ({ account }) =>
           Effect.gen(function* () {
-            const flags = yield* Flags;
-
-            // A disabled feature hides its routes rather than answering 403:
-            // the client should not be able to tell a dark feature from a
-            // missing one (ARCHITECTURE §9).
-            if (!(yield* flags.isEnabled("feature-file-imports"))) {
-              return yield* notFound();
-            }
-
             if (
               (payload.kind === "csv" && payload.mapping === undefined) ||
               (payload.kind !== "csv" && payload.mapping !== undefined)
@@ -150,7 +141,7 @@ export const ImportGroupLive = (
                 params,
               }),
             );
-          }).pipe(Effect.provide(Flags.layer(env, account.id))),
+          }),
         ),
       )
       .handle("lastfmBackfill", ({ request, payload }) =>
@@ -160,7 +151,7 @@ export const ImportGroupLive = (
 
             // A service whose flag is off is indistinguishable from one this
             // build does not ship (ARCHITECTURE §9).
-            if (!(yield* flags.isEnabled(serviceFlagKey("lastfm")))) {
+            if (!(yield* flags.isServiceEnabled("lastfm"))) {
               return yield* notFound();
             }
 

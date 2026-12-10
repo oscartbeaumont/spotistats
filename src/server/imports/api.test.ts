@@ -133,7 +133,7 @@ const post = (path: string, body: unknown, init: RequestInit = {}) =>
     }),
   );
 
-const build = async (featureFileImports: boolean, lastfmEnabled = true) => {
+const build = async (lastfmEnabled = true) => {
   const database = Layer.orDie(
     D1Client.layer({ db: new SqliteD1(test.database) }),
   );
@@ -183,10 +183,7 @@ const build = async (featureFileImports: boolean, lastfmEnabled = true) => {
     Layer.provide(BackupGroupTestLive),
     Layer.provide(
       ImportGroupLive({
-        FLAGS_OVERRIDE: JSON.stringify({
-          "feature-file-imports": featureFileImports,
-          "service-lastfm": lastfmEnabled,
-        }),
+        FLAGS_OVERRIDE: JSON.stringify({ "service-lastfm": lastfmEnabled }),
       }),
     ),
     Layer.provide(
@@ -236,7 +233,7 @@ beforeEach(async () => {
     )
     .run(sessionId, now, now + 86_400_000, now);
 
-  const built = await build(true);
+  const built = await build();
 
   dispose = built.dispose;
   request = built.request;
@@ -256,22 +253,6 @@ describe("the file imports API", () => {
     });
 
     expect(response.status).toBe(401);
-  });
-
-  it("hides the route when file imports are off", async () => {
-    const disabled = await build(false);
-    const response = await disabled.request(
-      "/api/imports",
-      signedIn({
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: "spotify-extended" }),
-      }),
-    );
-
-    await disabled.dispose();
-
-    expect(response.status).toBe(404);
   });
 
   it("creates an import job and starts its workflow", async () => {
@@ -310,7 +291,7 @@ describe("the file imports API", () => {
   it("hides the Last.fm backfill when the service is off", async () => {
     lastfmIdentity("identity-lastfm", "account-1");
 
-    const disabled = await build(true, false);
+    const disabled = await build(false);
     const response = await disabled.request(
       "/api/imports/lastfm/backfill",
       signedIn({

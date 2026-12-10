@@ -115,7 +115,7 @@ const handlerFor = (options: {
     Layer.provide(TransferGroupTestLive),
     Layer.provide(BackupGroupTestLive),
     Layer.provide(
-      ImportGroupLive({ FLAGS_OVERRIDE: '{"feature-file-imports":false}' }),
+      ImportGroupLive({}),
     ),
     Layer.provide(
       StatsGroupLive(() => Effect.succeed("account-1")).pipe(
@@ -210,8 +210,8 @@ describe("POST /api/connections/:id/sync", () => {
 
   it("hides a disabled service, as its routes are hidden", async () => {
     built = handlerFor({
-      source: { FLAGS_OVERRIDE: '{"service-spotify":false}' },
-      found: identity(),
+      source: { FLAGS_OVERRIDE: '{"service-lastfm":false}' },
+      found: identity({ service: "lastfm" }),
     });
 
     const response = await built.request("/api/connections/identity-1/sync", {

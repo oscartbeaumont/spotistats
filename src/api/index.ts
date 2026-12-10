@@ -203,7 +203,6 @@ const del = HttpApiEndpoint.make("DELETE");
 export const FeatureKey = Schema.Literals([
   "feature-transfers",
   "feature-public-profiles",
-  "feature-file-imports",
 ]);
 
 export type FeatureKey = typeof FeatureKey.Type;

@@ -4,7 +4,7 @@ import { HttpRouter, HttpServer } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { Api, type Config, FeatureKey, ServiceId } from "~/api";
+import { Api, type Config, FeatureKey, type ServiceId } from "~/api";
 
 import { SessionGroupLive, withAccount } from "./api";
 import { Accounts, type Account } from "./db/accounts";
@@ -13,9 +13,11 @@ import type { Session as SessionRow } from "./db/sessions";
 import {
   FLAG_DEFAULTS,
   FLAG_KEYS,
+  FLAGGED_SERVICE_IDS,
   Flags,
   type FlagsService,
   type FlagsSource,
+  isFlaggedService,
   SERVICE_IDS,
   serviceFlagKey,
 } from "./flags";
@@ -91,7 +93,7 @@ const defaults = {
   services: SERVICE_IDS.reduce<Record<string, Config["services"][ServiceId]>>(
     (services, id) => {
       services[id] = {
-        enabled: FLAG_DEFAULTS[serviceFlagKey(id)],
+        enabled: isFlaggedService(id) ? FLAG_DEFAULTS[serviceFlagKey(id)] : true,
         capabilities: CAPABILITIES[id],
       };
 
@@ -102,7 +104,6 @@ const defaults = {
   features: {
     "feature-transfers": false,
     "feature-public-profiles": false,
-    "feature-file-imports": true,
   },
 };
 
@@ -112,7 +113,7 @@ describe("flag keys", () => {
   it("has a default for every flag in the contract and nothing else", () => {
     expect(new Set(Object.keys(FLAG_DEFAULTS))).toEqual(new Set(FLAG_KEYS));
     expect([...FLAG_KEYS]).toEqual([
-      ...ServiceId.literals.map(serviceFlagKey),
+      ...FLAGGED_SERVICE_IDS.map(serviceFlagKey),
       ...FeatureKey.literals,
     ]);
   });
@@ -128,7 +129,7 @@ describe("defaults", () => {
       "readwrite",
     );
     expect(snapshot.services["apple-music"].enabled).toBe(false);
-    expect(snapshot.features["feature-file-imports"]).toBe(true);
+    expect(snapshot.services.lastfm.enabled).toBe(false);
   });
 
   it("treats a flag the binding has never seen as its default", async () => {
@@ -158,10 +159,10 @@ describe("Flagship evaluation", () => {
       false,
       { targetingKey: "account-42" },
     );
-    expect(binding.getBooleanValue).toHaveBeenCalledWith(
+    expect(binding.getBooleanValue).not.toHaveBeenCalledWith(
       "service-spotify",
-      true,
-      { targetingKey: "account-42" },
+      expect.anything(),
+      expect.anything(),
     );
   });
 
@@ -221,14 +222,14 @@ describe("FLAGS_OVERRIDE", () => {
         FLAGS: binding,
         FLAGS_OVERRIDE: JSON.stringify({
           "service-lastfm": true,
-          "service-spotify": false,
+          "feature-transfers": true,
         }),
       },
       (flags) => flags.snapshot(),
     );
 
     expect(snapshot.services.lastfm.enabled).toBe(true);
-    expect(snapshot.services.spotify.enabled).toBe(false);
+    expect(snapshot.features["feature-transfers"]).toBe(true);
     expect(binding.getBooleanValue).not.toHaveBeenCalledWith(
       "service-lastfm",
       expect.anything(),
@@ -318,9 +319,7 @@ const handlerFor = (
     Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: "http://spotistats.test" })),
     Layer.provide(TransferGroupTestLive),
     Layer.provide(BackupGroupTestLive),
-    Layer.provide(
-      ImportGroupLive({ FLAGS_OVERRIDE: '{"feature-file-imports":false}' }),
-    ),
+    Layer.provide(ImportGroupLive({})),
     // Config touches neither stats nor profiles; these only complete the Api
     // layer.
     Layer.provide(

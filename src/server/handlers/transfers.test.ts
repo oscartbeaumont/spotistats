@@ -43,7 +43,6 @@ const sessionId = createHash("sha256").update(token).digest("hex");
 const flags = (overrides: Record<string, boolean> = {}) =>
   JSON.stringify({
     "feature-transfers": true,
-    "service-spotify": true,
     "service-soundcloud": true,
     "service-youtube-music": false,
     "service-lastfm": false,

@@ -213,12 +213,13 @@ describe("sync scheduler", () => {
 
   it("skips a disabled service's identities without touching them", async () => {
     const { run, sendBatch } = start({
-      flags: { FLAGS_OVERRIDE: '{"service-spotify":false}' },
+      flags: { FLAGS_OVERRIDE: '{"service-lastfm":false}' },
+      services: [historyService("lastfm")],
     });
 
     const result = await run(
       Effect.gen(function* () {
-        const seeded = yield* seed();
+        const seeded = yield* seed({ service: "lastfm" });
         const identities = yield* Identities;
         const scheduler = yield* SyncScheduler;
         const count = yield* scheduler.enqueueDue;
@@ -240,12 +241,13 @@ describe("sync scheduler", () => {
 
   it("does not resume a paused connection whose service is off", async () => {
     const { run, sendBatch } = start({
-      flags: { FLAGS_OVERRIDE: '{"service-spotify":false}' },
+      flags: { FLAGS_OVERRIDE: '{"service-lastfm":false}' },
+      services: [historyService("lastfm")],
     });
 
     const result = await run(
       Effect.gen(function* () {
-        const seeded = yield* seed({ historySync: "paused" });
+        const seeded = yield* seed({ service: "lastfm", historySync: "paused" });
         const identities = yield* Identities;
         const scheduler = yield* SyncScheduler;
         const count = yield* scheduler.enqueueDue;
@@ -262,7 +264,7 @@ describe("sync scheduler", () => {
   it("skips a service that has no history source", async () => {
     const { run, sendBatch } = start({
       flags: {
-        FLAGS_OVERRIDE: '{"service-spotify":true,"service-youtube-music":true}',
+        FLAGS_OVERRIDE: '{"service-youtube-music":true}',
       },
       services: [historyService("spotify")],
     });
@@ -343,18 +345,15 @@ describe("sync scheduler", () => {
     expect(sendBatch).not.toHaveBeenCalled();
   });
 
-  it("does nothing when every service is off", async () => {
+  it("does nothing when the only connection's service is off", async () => {
     const { run, sendBatch } = start({
-      flags: {
-        FLAGS_OVERRIDE:
-          '{"service-spotify":false,"service-lastfm":false,"service-apple-music":false}',
-      },
-      services: [historyService("spotify")],
+      flags: { FLAGS_OVERRIDE: '{"service-lastfm":false}' },
+      services: [historyService("lastfm")],
     });
 
     const count = await run(
       Effect.gen(function* () {
-        yield* seed();
+        yield* seed({ service: "lastfm" });
         const scheduler = yield* SyncScheduler;
 
         return yield* scheduler.enqueueDue;

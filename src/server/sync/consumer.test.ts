@@ -461,12 +461,18 @@ describe("sync consumer", () => {
 
   it("leaves a disabled service's identity untouched", async () => {
     const { run, ingest } = start({
-      flags: { FLAGS_OVERRIDE: '{"service-spotify":false}' },
+      service: fakeService("lastfm", {
+        history: Option.some({
+          precision: "exact",
+          fetchSince: () => Stream.empty,
+        }),
+      }),
+      flags: { FLAGS_OVERRIDE: '{"service-lastfm":false}' },
     });
 
     const result = await run(
       Effect.gen(function* () {
-        const { identity } = yield* seed();
+        const { identity } = yield* seed({ service: "lastfm" });
         const consumer = yield* SyncConsumer;
         const identities = yield* Identities;
         const outcome = yield* consumer.sync(identity.id);

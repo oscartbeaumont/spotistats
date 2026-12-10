@@ -14,7 +14,7 @@ import {
 
 import { identityView } from "../api";
 import { Identities, type Identity } from "../db/identities";
-import { Flags, serviceFlagKey, type FlagsSource } from "../flags";
+import { Flags, type FlagsSource } from "../flags";
 import {
   createRateLimiter,
   type RateLimiter,
@@ -59,7 +59,7 @@ const serviceEnabled = (
 
     const flags = yield* Flags;
 
-    return yield* flags.isEnabled(serviceFlagKey(service));
+    return yield* flags.isServiceEnabled(service);
   }).pipe(Effect.provide(Flags.layer(source, accountId)));
 
 /** An internal wrapper so the store's cause stays typed until it is logged. */

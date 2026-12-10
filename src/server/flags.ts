@@ -13,9 +13,23 @@ import { capabilitiesOf } from "./services/capabilities";
  * page that reads a flag twice, or through `snapshot`, asks Flagship once.
  */
 
+/**
+ * The music services still behind a flag. Spotify is launched and has no flag;
+ * each remaining service leaves this list when it launches.
+ */
+export const FLAGGED_SERVICE_IDS = [
+  "apple-music",
+  "youtube-music",
+  "lastfm",
+  "soundcloud",
+] as const satisfies readonly ServiceId[];
+
+export type FlaggedServiceId = (typeof FLAGGED_SERVICE_IDS)[number];
+
 /** The flag that releases a music service, derived so the two cannot drift. */
-export const serviceFlagKey = (service: ServiceId): `service-${ServiceId}` =>
-  `service-${service}`;
+export const serviceFlagKey = (
+  service: FlaggedServiceId,
+): `service-${FlaggedServiceId}` => `service-${service}`;
 
 export type ServiceFlagKey = ReturnType<typeof serviceFlagKey>;
 
@@ -28,25 +42,32 @@ export const FEATURE_KEYS = FeatureKey.literals;
 export type FlagKey = ServiceFlagKey | FeatureKey;
 
 /**
+ * Whether a service is still behind a flag. Spotify is launched, so it has no
+ * flag; a service leaves this list as it launches.
+ */
+const flaggedServiceIds: readonly ServiceId[] = FLAGGED_SERVICE_IDS;
+
+export const isFlaggedService = (id: ServiceId): id is FlaggedServiceId =>
+  flaggedServiceIds.includes(id);
+
+/**
  * What each flag is worth when Flagship cannot answer. A missing binding, an
  * evaluation error and a flag that was never created all resolve here, so the
- * Worker still serves a coherent app with Flagship offline. Only Spotify and
- * file imports are on before launch; everything else is dark.
+ * Worker still serves a coherent app with Flagship offline. Only imports are
+ * on before launch; the other services and features are dark.
  */
 export const FLAG_DEFAULTS = {
-  "service-spotify": true,
   "service-apple-music": false,
   "service-youtube-music": false,
   "service-lastfm": false,
   "service-soundcloud": false,
   "feature-transfers": false,
   "feature-public-profiles": false,
-  "feature-file-imports": true,
 } as const satisfies Record<FlagKey, boolean>;
 
 /** Every flag, in the order `snapshot` reports it. */
 export const FLAG_KEYS: readonly FlagKey[] = [
-  ...SERVICE_IDS.map(serviceFlagKey),
+  ...FLAGGED_SERVICE_IDS.map(serviceFlagKey),
   ...FEATURE_KEYS,
 ];
 
@@ -64,6 +85,11 @@ export interface FlagsSource {
 export interface FlagsService {
   /** Whether `key` is on for this request's targeting key. */
   readonly isEnabled: (key: FlagKey) => Effect.Effect<boolean>;
+  /**
+   * Whether a service may be used. A launched service has no flag and is
+   * always on; a flagged one asks Flagship.
+   */
+  readonly isServiceEnabled: (id: ServiceId) => Effect.Effect<boolean>;
   /** Every flag, for `GET /api/config` and server rendering. */
   readonly snapshot: () => Effect.Effect<Config>;
 }
@@ -166,12 +192,17 @@ const make = (source: FlagsSource, targetingKey: string) =>
         return enabled;
       });
 
+    const isServiceEnabled = (id: ServiceId): Effect.Effect<boolean> =>
+      isFlaggedService(id)
+        ? isEnabled(serviceFlagKey(id))
+        : Effect.succeed(true);
+
     const snapshot = (): Effect.Effect<Config> =>
       Effect.gen(function* () {
         // A disabled service still carries its capabilities: the landing page
         // says what is planned and the UI explains a disabled transfer target.
         const services = yield* Effect.forEach(SERVICE_IDS, (id) =>
-          Effect.map(isEnabled(serviceFlagKey(id)), (enabled) => [
+          Effect.map(isServiceEnabled(id), (enabled) => [
             id,
             { enabled, capabilities: capabilitiesOf(id) },
           ] as const),
@@ -188,7 +219,7 @@ const make = (source: FlagsSource, targetingKey: string) =>
         };
       });
 
-    return { isEnabled, snapshot } satisfies FlagsService;
+    return { isEnabled, isServiceEnabled, snapshot } satisfies FlagsService;
   });
 
 export class Flags extends Context.Service<Flags, FlagsService>()(

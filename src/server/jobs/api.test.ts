@@ -131,7 +131,7 @@ beforeEach(async () => {
     Layer.provide(TransferGroupTestLive),
     Layer.provide(BackupGroupTestLive),
     Layer.provide(
-      ImportGroupLive({ FLAGS_OVERRIDE: '{"feature-file-imports":false}' }),
+      ImportGroupLive({}),
     ),
     Layer.provide(
       Layer.mergeAll(

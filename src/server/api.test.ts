@@ -114,7 +114,6 @@ const flagDefaults = {
   features: {
     "feature-transfers": false,
     "feature-public-profiles": false,
-    "feature-file-imports": true,
   },
 };
 
@@ -127,10 +126,8 @@ const ApiLayer = HttpApiBuilder.layer(Api).pipe(
   Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: "http://spotistats.test" })),
   Layer.provide(TransferGroupTestLive),
     Layer.provide(BackupGroupTestLive),
-  // File imports are off in these tests; the group only completes the Api.
-  Layer.provide(
-    ImportGroupLive({ FLAGS_OVERRIDE: '{"feature-file-imports":false}' }),
-  ),
+  // Imports are not under test here; the group only completes the Api.
+  Layer.provide(ImportGroupLive({})),
   // These tests exercise the session routes; the stats handlers still need
   // their group completed, so they take the same session resolver the worker
   // uses and a store stub they never call.

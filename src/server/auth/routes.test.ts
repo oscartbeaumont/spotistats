@@ -495,9 +495,16 @@ describe("start", () => {
   });
 
   it("answers 404 for a service whose flag is off", async () => {
-    handler = makeHandler({ flags: disabled() });
+    handler = makeHandler({
+      services: [fakeService("lastfm", { auth: makeProvider(recorded) })],
+      flags: disabled("lastfm"),
+    });
 
-    expect((await start()).status).toBe(404);
+    const response = await handler(
+      new Request(`${origin}/api/auth/lastfm/start`),
+    );
+
+    expect(response.status).toBe(404);
   });
 
   it("answers 404 for a service this build does not ship", async () => {
@@ -1299,9 +1306,14 @@ describe("callback failures", () => {
   });
 
   it("answers 404 on the callback of a disabled service", async () => {
-    handler = makeHandler({ flags: disabled() });
+    handler = makeHandler({
+      services: [fakeService("lastfm", { auth: makeProvider(recorded) })],
+      flags: disabled("lastfm"),
+    });
 
-    const response = await callback("?code=code-1&state=whatever");
+    const response = await handler(
+      new Request(`${origin}/api/auth/lastfm/callback?code=code-1&state=whatever`),
+    );
 
     expect(response.status).toBe(404);
   });
