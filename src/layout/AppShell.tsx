@@ -275,7 +275,7 @@ export function AppShell(props: { children?: JSX.Element }) {
       </div>
 
       <Show when={!focused()}>
-        <div class="fixed inset-x-0 bottom-[calc(60px+var(--safe-bottom))] z-40 pl-[var(--safe-left)] pr-[var(--safe-right)] md:hidden">
+        <div class="fixed inset-x-0 bottom-[calc(60px+var(--safe-bottom))] z-40 pl-[var(--safe-left)] pr-[var(--safe-right)] md:bottom-[calc(16px+var(--safe-bottom))] xl:hidden">
           <MiniPlayer />
         </div>
       </Show>

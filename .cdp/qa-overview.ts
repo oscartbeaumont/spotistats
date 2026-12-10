@@ -305,11 +305,19 @@ export default {
     {
       name: "draws the live card, daily chart, hour chart and top lists",
       run: async (page: any) => {
-        await page.getByRole("region", { name: "Now playing" }).waitFor();
-        assert.match(
-          await page.getByRole("region", { name: "Now playing" }).innerText(),
-          /Neon Hours[\s\S]*Low Season/,
-        );
+        // The full card is the wide-screen player; a phone shows the same
+        // track in the fixed mini strip below xl.
+        if ((page.viewportSize()?.width ?? 1440) >= 1280) {
+          await page.getByRole("region", { name: "Now playing" }).waitFor();
+          assert.match(
+            await page.getByRole("region", { name: "Now playing" }).innerText(),
+            /Neon Hours[\s\S]*Low Season/,
+          );
+        } else {
+          const mini = page.locator("[data-mini-player]");
+          await mini.waitFor();
+          assert.match(await mini.innerText(), /Neon Hours[\s\S]*Low Season/);
+        }
 
         // 30 current bars and 30 faded previous bars beside them.
         const daily = page.getByRole("img", { name: /Listens per day/ });
@@ -362,27 +370,17 @@ export default {
       },
     },
     {
-      name: "the mini player yields to the full card on a phone",
-      note: "The same track must not be drawn twice; the mini strip returns once the card is scrolled away.",
+      name: "the phone has one player, the fixed mini strip",
       run: async (page: any) => {
-        if ((page.viewportSize()?.width ?? 1440) >= 768) return;
+        if ((page.viewportSize()?.width ?? 1440) >= 1280) return;
 
-        await page.getByRole("region", { name: "Now playing" }).waitFor();
-        // Step 2 leaves the page scrolled to the ranked lists, so the card is
-        // already out of view and the strip is the only player.
+        await headline(page).waitFor();
         await page.waitForTimeout(400);
         assert.equal(await page.locator("[data-mini-player]").count(), 1);
-
-        await page.evaluate(() => document.scrollingElement?.scrollTo(0, 0));
-        await page.waitForTimeout(400);
         assert.equal(
-          await page.locator("[data-mini-player]").count(),
-          0,
-          "the mini player is removed while the card is visible",
-        );
-        assert.equal(
-          await page.getByRole("region", { name: "Now playing" }).count(),
-          1,
+          await page.getByRole("region", { name: "Now playing" }).isVisible(),
+          false,
+          "the full card is not in the phone's flow",
         );
       },
     },
@@ -502,22 +500,30 @@ export default {
       },
     },
     {
-      name: "the custom range takes dates inline",
+      name: "the custom range takes dates from its editor",
       run: async (page: any) => {
-        await page.getByRole("radio", { name: "Custom" }).click();
-        const from = page.getByLabel("Custom range from date");
-        await from.waitFor();
-        await from.fill("2026-11-01");
-        await from.press("Enter");
-        const to = page.getByLabel("Custom range to date");
-        await to.fill("2026-11-30");
-        await to.press("Enter");
+        await page.getByRole("button", { name: /Custom range/ }).click();
+        await page.getByRole("dialog").waitFor();
+
+        // The range calendar picks both ends. A phone shows one month, and the
+        // editor opens on the end month, so page back to reach November.
+        if ((page.viewportSize()?.width ?? 1440) < 768) {
+          await page.getByRole("button", { name: "Previous month" }).click();
+          await page.waitForTimeout(150);
+        }
+
+        await page.getByLabel(/November 1, 2026/).click();
+        await page.getByLabel(/November 30, 2026/).click();
+        await page.getByRole("button", { name: "Apply" }).click();
 
         await page.waitForFunction(
           () =>
             document.querySelector("main h1")?.textContent?.includes("in this range") ===
             true,
         );
+        assert.match(page.url(), /range=custom/);
+        assert.match(page.url(), /from=2026-11-01/);
+        assert.match(page.url(), /to=2026-11-30/);
       },
     },
     {
@@ -633,7 +639,7 @@ export default {
         });
 
         await page.goto("/", { waitUntil: "domcontentloaded" });
-        await page.getByRole("region", { name: "Now playing" }).waitFor();
+        await headline(page).waitFor();
         await page.waitForTimeout(2_500);
 
         const cls = await page.evaluate(() =>
@@ -713,8 +719,33 @@ export default {
       },
     },
     {
-      name: "nothing playing hides the card and the headline spans the row",
+      name: "a track arriving or ending leaves the page exactly where it was",
       run: async (page: any) => {
+        const layout = () =>
+          page.evaluate(() => {
+            const rect = (element: Element | null | undefined) => {
+              const box = element?.getBoundingClientRect();
+
+              return box === undefined
+                ? null
+                : {
+                    top: Math.round(box.top),
+                    left: Math.round(box.left),
+                    width: Math.round(box.width),
+                    height: Math.round(box.height),
+                  };
+            };
+            const daily = [...document.querySelectorAll("main section")].find(
+              (section) => section.querySelector("h2")?.textContent === "Daily listens",
+            );
+
+            return {
+              headline: rect(document.querySelector("main h1")),
+              tiles: rect(document.querySelector("main .tile-grid")),
+              daily: rect(daily),
+            };
+          });
+
         await page.unroute("**/api/now-playing");
         await page.route("**/api/now-playing", (route: any) => route.fulfill(json(null)));
         await page.setViewportSize({ width: 1440, height: 900 });
@@ -725,22 +756,23 @@ export default {
         assert.equal(
           await page.getByRole("region", { name: "Now playing" }).count(),
           0,
+          "nothing is drawn when nothing is playing",
         );
-        const widths = await page.evaluate(() => {
-          const main = document.querySelector("main");
-          const heading = document.querySelector("main h1");
+        const quiet = await layout();
 
-          return {
-            main: main ? main.getBoundingClientRect().width : 0,
-            heading: heading ? heading.getBoundingClientRect().width : 0,
-          };
-        });
-        assert.ok(
-          widths.heading > widths.main * 0.75,
-          `the headline spans the row (${widths.heading} of ${widths.main})`,
+        // The fourth column stays reserved, so a track that starts playing
+        // cannot reflow the headline, the tiles or the chart below.
+        await page.unroute("**/api/now-playing");
+        await page.route("**/api/now-playing", (route: any) =>
+          route.fulfill(json(nowPlaying)),
         );
+        await page.reload();
+        await page.getByRole("region", { name: "Now playing" }).waitFor();
+        await page.waitForTimeout(400);
 
-        // Restore the now-playing fixture and the run's own viewport.
+        assert.deepEqual(await layout(), quiet);
+
+        // Restore the run's own viewport.
         await page.unroute("**/api/now-playing");
         await installOverviewRoutes(page);
         const original = page.viewportSize();
@@ -753,7 +785,7 @@ export default {
       run: async (page: any) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await page.goto("/overview");
-        await page.getByRole("region", { name: "Now playing" }).waitFor();
+        await headline(page).waitFor();
         await setFontScale(page, 200);
         await page.waitForTimeout(200);
 
@@ -775,7 +807,7 @@ export default {
         await setFontScale(page, 100);
         await page.emulateMedia({ reducedMotion: "reduce" });
         await page.goto("/overview");
-        await page.getByRole("region", { name: "Now playing" }).waitFor();
+        await headline(page).waitFor();
 
         // The count-up is skipped, so the tile is already at its final value.
         assert.match(await page.locator("main").innerText(), /1,734/);
@@ -848,12 +880,10 @@ export default {
         await installOverviewRoutes(page);
         await page.setViewportSize({ width: 390, height: 844 });
         await page.goto("/overview");
-        await page.getByRole("region", { name: "Now playing" }).waitFor();
+        await headline(page).waitFor();
 
-        // Scroll the card away so the mini strip is the visible player.
-        await page.evaluate(() =>
-          document.scrollingElement?.scrollTo(0, document.scrollingElement.scrollHeight),
-        );
+        // Below xl the fixed mini strip is the phone's player; the full card
+        // is not in the flow there.
         await page.waitForTimeout(400);
         assert.equal(await page.locator("[data-mini-player]").count(), 1);
 

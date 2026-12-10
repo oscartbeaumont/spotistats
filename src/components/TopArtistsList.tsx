@@ -71,7 +71,7 @@ export function TopArtistsList(props: {
                         {artist.name}
                       </span>
                       <span class="shrink-0 font-mono text-[0.6875rem] text-mute">
-                        {artist.listens.toLocaleString()}
+                        {artist.listens.toLocaleString()} plays
                       </span>
                     </div>
                     <div class="mt-1.5 h-1.5 overflow-hidden rounded-pill bg-prev">

@@ -19,7 +19,6 @@ import {
   profilePeriodShortLabel,
   profileSeo,
   profileSummaryFor,
-  profileUpdatedLabel,
 } from "~/lib/profile";
 import { pageSeoFor, siteUrl } from "~/lib/seo";
 import { externalHref } from "~/lib/url";
@@ -245,11 +244,6 @@ export default function PublicProfilePage() {
               />
             </header>
 
-            <p class="mt-4 hidden text-small text-mute md:block">
-              Shared publicly by {profile().displayName}. Updated{" "}
-              {profileUpdatedLabel(profile().updatedAt, Date.now())}.
-            </p>
-
             {/* One period is a label; more than one is a choice. The switcher
                 replaces the static chip and only lists what the owner enabled,
                 so a hidden period can never be selected. */}
@@ -306,7 +300,7 @@ export default function PublicProfilePage() {
                         </span>
                       </>
                     }
-                    sub={`longest ${current().streak.longest.toLocaleString()}`}
+                    sub={`longest ${current().streak.longest.toLocaleString()} days`}
                     class="min-h-[84px] md:min-h-[124px]"
                   />
                 </div>
@@ -335,7 +329,7 @@ export default function PublicProfilePage() {
                           <Show when={totals()}>
                             {(current) => (
                               <span class="text-small text-mute">
-                                All {current().artists.toLocaleString()}
+                                All {current().artists.toLocaleString()} artists
                               </span>
                             )}
                           </Show>
@@ -363,7 +357,7 @@ export default function PublicProfilePage() {
                                         {artist.name}
                                       </span>
                                       <span class="shrink-0 font-mono text-[0.6875rem] text-mute">
-                                        {artist.listens.toLocaleString()}
+                                        {artist.listens.toLocaleString()} plays
                                       </span>
                                     </div>
                                     <div class="mt-1.5 h-1.5 overflow-hidden rounded-pill bg-prev">

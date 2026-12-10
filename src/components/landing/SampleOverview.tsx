@@ -150,7 +150,7 @@ export function SampleOverview(props: { enabled: readonly ServiceId[] }) {
                     {artist.name}
                   </span>
                   <span class="shrink-0 font-mono text-mono-data text-mute">
-                    {formatCount(artist.listens)}
+                    {formatCount(artist.listens)} plays
                   </span>
                 </li>
               )}
@@ -183,7 +183,7 @@ export function SampleOverview(props: { enabled: readonly ServiceId[] }) {
                     </span>
                   </span>
                   <span class="shrink-0 font-mono text-mono-data text-mute">
-                    {formatCount(track.listens)}
+                    {formatCount(track.listens)} plays
                   </span>
                 </li>
               )}

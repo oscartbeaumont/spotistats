@@ -24,9 +24,11 @@ import { toast } from "~/ui/Toast";
 /**
  * The share menu (T34, DESIGN.md → Share menu).
  *
- * On a device with the Web Share API the button hands the page to the system
- * sheet; everywhere else it opens this menu. Copy, the intents and Download
- * all use the same absolute URL, so a shared link and a pasted one agree.
+ * A touch device hands the page to the system sheet, where that is the
+ * familiar route. A pointer device opens this anchored menu instead: a desktop
+ * browser's system sheet is positioned by the OS, not by the button, so it can
+ * hang off the control it was opened from. Copy, the intents and Download all
+ * use the same absolute URL, so a shared link and a pasted one agree.
  */
 
 const iconClass = "size-[18px] shrink-0";
@@ -158,6 +160,7 @@ export interface ShareMenuProps {
 export function ShareMenu(props: ShareMenuProps) {
   const menu = createMenuController();
   const [phone, setPhone] = createSignal(false);
+  const [nativeShare, setNativeShare] = createSignal(false);
   let trigger: HTMLButtonElement | undefined;
 
   // A touch-sized window gets the bottom sheet the design draws; a wider one
@@ -173,6 +176,22 @@ export function ShareMenu(props: ShareMenuProps) {
     return () => query.removeEventListener("change", sync);
   });
 
+  // The system sheet belongs to a touch device. A desktop with the API still
+  // gets our menu, which is anchored to the trigger and therefore cannot land
+  // beside it the way the OS sheet can.
+  onSettled(() => {
+    const coarse = window.matchMedia("(pointer: coarse)");
+    const sync = () =>
+      setNativeShare(
+        canWebShare() && (coarse.matches || navigator.maxTouchPoints > 0),
+      );
+
+    sync();
+    coarse.addEventListener("change", sync);
+
+    return () => coarse.removeEventListener("change", sync);
+  });
+
   const heading = () => props.heading ?? "Share this profile";
 
   const openMenu = async (): Promise<void> => {
@@ -182,7 +201,7 @@ export function ShareMenu(props: ShareMenuProps) {
   };
 
   const onShare = async (): Promise<void> => {
-    if (!canWebShare()) {
+    if (!nativeShare()) {
       await openMenu();
 
       return;

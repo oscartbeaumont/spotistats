@@ -49,6 +49,37 @@ export function KpiTiles(props: { insights: ListeningInsights }) {
   const perDay = () => Math.round(totals().listens / activeDays());
   const perPlay = () => averagePlayMinutes(totals().listeningMs, totals().listens);
 
+  /** Listening time to the minute, for the tile's hover card. */
+  const exactTime = () => {
+    const minutes = Math.round(totals().listeningMs / 60_000);
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+
+    if (hours === 0) return `${rest}m`;
+
+    return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`;
+  };
+
+  const playsTooltip = () =>
+    `${totals().listens.toLocaleString()} plays across ${totals().activeDays.toLocaleString()} active ${
+      totals().activeDays === 1 ? "day" : "days"
+    }`;
+
+  const timeTooltip = () =>
+    perPlay() === null ? exactTime() : `${exactTime()} · ${perPlay()}m per track`;
+
+  const artistsTooltip = () => {
+    const top = props.insights.topArtists[0];
+
+    if (top === undefined) {
+      return `${totals().artists.toLocaleString()} artists · ${totals().tracks.toLocaleString()} tracks`;
+    }
+
+    return `${top.name} leads with ${top.listens.toLocaleString()} ${
+      top.listens === 1 ? "play" : "plays"
+    }`;
+  };
+
   // The API has no per-day artist counts. The five top-artist totals are not
   // a time series, and drawing them as bars read as five chunky slabs, so the
   // Artists tile has no sparkline rather than a misleading one.
@@ -67,6 +98,8 @@ export function KpiTiles(props: { insights: ListeningInsights }) {
       <Tile
         tone="cobalt"
         label="Listens"
+        hoverable
+        tooltip={{ label: "Listens", value: playsTooltip() }}
         value={
           <AnimatedNumber
             value={totals().listens}
@@ -82,6 +115,8 @@ export function KpiTiles(props: { insights: ListeningInsights }) {
       <Tile
         tone="coral"
         label="Listening time"
+        hoverable
+        tooltip={{ label: "Listening time", value: timeTooltip() }}
         value={
           <AnimatedNumber
             value={totals().listeningMs / 3_600_000}
@@ -96,6 +131,8 @@ export function KpiTiles(props: { insights: ListeningInsights }) {
       <Tile
         tone="lilac"
         label="Artists"
+        hoverable
+        tooltip={{ label: "Artists", value: artistsTooltip() }}
         value={
           <AnimatedNumber
             value={totals().artists}
@@ -109,6 +146,13 @@ export function KpiTiles(props: { insights: ListeningInsights }) {
       <Tile
         tone="butter"
         label="Streak"
+        hoverable
+        tooltip={{
+          label: "Streak",
+          value: `${props.insights.streak.current.toLocaleString()} ${
+            props.insights.streak.current === 1 ? "day" : "days"
+          } in a row · best ${props.insights.streak.longest.toLocaleString()}`,
+        }}
         value={
           <span class="inline-flex items-baseline gap-1.5">
             {/* The unit is a sibling of the reserved number, so the hidden
@@ -133,7 +177,7 @@ export function KpiTiles(props: { insights: ListeningInsights }) {
             : `since ${streakFrom()}`
         }
         delta={{
-          value: `best ${props.insights.streak.longest.toLocaleString()}`,
+          value: `best ${props.insights.streak.longest.toLocaleString()} days`,
           direction: "flat",
           label: `Longest streak ${props.insights.streak.longest} days`,
         }}

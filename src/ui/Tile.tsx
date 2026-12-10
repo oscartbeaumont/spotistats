@@ -7,6 +7,14 @@ import { Sparkline } from "./Sparkline";
 
 export type TileTone = "cobalt" | "coral" | "lilac" | "butter";
 
+/** The exact figures a hovered tile reveals, over its sparkline. */
+export interface TileTooltip {
+  /** A short uppercase heading, like `Listens`. */
+  readonly label: string;
+  /** The precise breakdown, e.g. `1,734 plays across 42 days`. */
+  readonly value: string;
+}
+
 const tones: Record<TileTone, string> = {
   cobalt: "bg-cobalt text-white",
   coral: "bg-coral text-ink",
@@ -42,17 +50,25 @@ export function Tile(props: {
    * a link or button should lift and press.
    */
   interactive?: boolean;
+  /**
+   * A tile that reveals its exact figures on hover or focus. It lifts like a
+   * card but does not press, because reading it is not an action.
+   */
+  hoverable?: boolean;
+  tooltip?: TileTooltip;
   class?: string;
 }) {
   const lifts = () => props.interactive === true;
+  const hoverable = () => props.hoverable === true;
   const target = () =>
     props.valueTarget ?? (typeof props.value === "string" ? props.value : undefined);
 
   return (
     <section
-      class={`${lifts() ? "lift press " : ""}relative flex min-w-0 flex-col overflow-hidden rounded-tile p-3.5 md:p-[18px] ${
+      tabindex={hoverable() ? "0" : undefined}
+      class={`${lifts() ? "lift press " : ""}${hoverable() ? "lift group " : ""}relative flex min-w-0 flex-col overflow-hidden rounded-tile p-3.5 outline-none md:p-[18px] ${
         tones[props.tone]
-      } ${props.class ?? ""}`}
+      } ${hoverable() ? "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink" : ""} ${props.class ?? ""}`}
     >
       <div class="flex flex-wrap items-start justify-between gap-1 md:gap-2">
         <h2
@@ -112,6 +128,22 @@ export function Tile(props: {
             highlight={props.highlight}
             class="mt-auto pt-3"
           />
+        )}
+      </Show>
+
+      <Show when={hoverable() ? props.tooltip : undefined}>
+        {(tip) => (
+          <div
+            aria-hidden="true"
+            class="pointer-events-none absolute inset-x-3 bottom-3 z-10 hidden rounded-control bg-ink px-2.5 py-1.5 text-white opacity-0 shadow-[0_10px_24px_rgb(18_18_18_/_0.2)] transition-opacity duration-[var(--dur-hover)] group-hover:opacity-100 group-focus-visible:opacity-100 md:block"
+          >
+            <span class="block font-mono text-[0.625rem] uppercase leading-none tracking-[0.08em] text-white/60">
+              {tip().label}
+            </span>
+            <span class="mt-1 block text-small font-semibold leading-tight">
+              {tip().value}
+            </span>
+          </div>
         )}
       </Show>
     </section>

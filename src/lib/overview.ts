@@ -25,6 +25,13 @@ export const overviewRanges: ReadonlyArray<OverviewRangeOption> = [
   { value: "custom", label: "Custom" },
 ];
 
+/**
+ * The fixed windows the segmented control shows. Custom sits beside them as
+ * its own button, because choosing it opens an editor rather than a period.
+ */
+export const overviewPresetRanges: ReadonlyArray<OverviewRangeOption> =
+  overviewRanges.filter((option) => option.value !== "custom");
+
 /** The overview's default range, and the one a clean URL leaves out. */
 export const defaultOverviewRange: StatsRange = "30d";
 
@@ -80,6 +87,136 @@ export function customRangeFromParams(
   const start = isoDayParam(from) ?? shiftIsoDay(end, -29);
 
   return start <= end ? { from: start, to: end } : { from: end, to: start };
+}
+
+/** The custom window Custom opens on with no dates: the 30 days to today. */
+export function defaultCustomRange(today: string): OverviewDateRange {
+  return customRangeFromParams(undefined, undefined, today);
+}
+
+/** Days in a range, counting both ends; null when either end is not a day. */
+export function customRangeDays(from: string, to: string): number | null {
+  const start = isoDayNumber(from);
+  const end = isoDayNumber(to);
+
+  if (start === null || end === null) return null;
+
+  return end - start + 1;
+}
+
+/**
+ * The first month the custom calendar shows (`YYYY-MM`). With two months the
+ * range's end sits in the right-hand grid, so the newest days are on screen
+ * and the month before gives the start some room.
+ */
+export function customRangeMonth(to: string, months: number): string {
+  return shiftIsoMonth(to.slice(0, 7), -Math.max(0, months - 1));
+}
+
+/** Moves a `YYYY-MM` month by whole months, across years. */
+export function shiftIsoMonth(month: string, months: number): string {
+  const year = Number(month.slice(0, 4));
+  const index = Number(month.slice(5, 7)) - 1;
+
+  if (!Number.isInteger(year) || !Number.isInteger(index)) return month;
+
+  const total = year * 12 + index + months;
+
+  return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, "0")}`;
+}
+
+/** A draft range as the custom editor holds it, either end possibly unset. */
+export interface CustomRangeDraft {
+  readonly from: string | null;
+  readonly to: string | null;
+}
+
+export type CustomRangeCheck =
+  | { readonly ok: true; readonly range: OverviewDateRange }
+  | { readonly ok: false; readonly message: string };
+
+/**
+ * Whether a draft can be applied, and if not, the one sentence that says why.
+ *
+ * Unlike `customRangeFromParams`, which repairs a hand-written URL, the
+ * editor refuses a reversed pair: the person is still choosing, so telling
+ * them beats silently swapping the ends they typed.
+ */
+export function checkCustomRange(
+  draft: CustomRangeDraft,
+  today: string,
+): CustomRangeCheck {
+  const from = isoDayParam(draft.from);
+  const to = isoDayParam(draft.to);
+
+  if (from === undefined && to === undefined) {
+    return { ok: false, message: "Choose a start and an end date." };
+  }
+  if (from === undefined) return { ok: false, message: "Choose a start date." };
+  if (to === undefined) return { ok: false, message: "Choose an end date." };
+  if (to < from) {
+    return { ok: false, message: "The end date is before the start date." };
+  }
+  if (isoDayParam(today) !== undefined && from > today) {
+    return { ok: false, message: "The start date is in the future." };
+  }
+
+  return { ok: true, range: { from, to } };
+}
+
+const formatIsoDay = (
+  day: string,
+  options: Intl.DateTimeFormatOptions,
+  locale: string | undefined,
+): string => {
+  const number = isoDayNumber(day);
+
+  if (number === null) return day;
+
+  return new Date(number * DAY_MS).toLocaleDateString(locale, {
+    ...options,
+    timeZone: "UTC",
+  });
+};
+
+/**
+ * The committed custom range as the control shows it: "12 Nov – 9 Dec".
+ *
+ * The year only appears when it is not this year, or when the range crosses
+ * one, so the common case stays short enough for a phone's control row.
+ */
+export function formatCustomRange(
+  range: OverviewDateRange,
+  today: string,
+  locale?: string,
+): string {
+  const startYear = range.from.slice(0, 4);
+  const endYear = range.to.slice(0, 4);
+  const short = { day: "numeric", month: "short" } as const;
+  const long = { day: "numeric", month: "short", year: "numeric" } as const;
+
+  if (startYear !== endYear) {
+    return `${formatIsoDay(range.from, long, locale)} – ${formatIsoDay(range.to, long, locale)}`;
+  }
+
+  const current = startYear === today.slice(0, 4);
+  const end = formatIsoDay(range.to, current ? short : long, locale);
+
+  if (range.from === range.to) return end;
+
+  return `${formatIsoDay(range.from, short, locale)} – ${end}`;
+}
+
+/** The same range written out for a screen reader: "12 November 2026 to 9 December 2026". */
+export function describeCustomRange(
+  range: OverviewDateRange,
+  locale?: string,
+): string {
+  const long = { day: "numeric", month: "long", year: "numeric" } as const;
+
+  if (range.from === range.to) return formatIsoDay(range.from, long, locale);
+
+  return `${formatIsoDay(range.from, long, locale)} to ${formatIsoDay(range.to, long, locale)}`;
 }
 
 export interface OverviewRangeState {

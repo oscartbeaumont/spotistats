@@ -30,6 +30,7 @@ import { HourChart } from "~/components/HourChart";
 import { KpiTiles } from "~/components/KpiTiles";
 import { LoadFailure } from "~/components/LoadFailure";
 import { NowPlayingCard } from "~/components/NowPlayingCard";
+import { OverviewRangeControl } from "~/components/OverviewRangeControl";
 import { OverviewSkeleton, TileSkeletonRow } from "~/components/OverviewSkeleton";
 import { RefreshFailure } from "~/components/RefreshFailure";
 import { OwnerShare } from "~/components/ShareMenu";
@@ -52,10 +53,8 @@ import {
 import { enabledServices } from "~/lib/landing";
 import {
   customRangeFromParams,
-  defaultOverviewRange,
   isoDayParam,
   overviewRangeFromParam,
-  overviewRanges,
   overviewSearchParams,
   peakHour,
   percentChange,
@@ -66,8 +65,6 @@ import {
 import { storyPath } from "~/lib/story";
 import { formatWeekRange } from "~/lib/weeks";
 import { buttonStyles } from "~/ui/Button";
-import { DateRangeControl } from "~/ui/DateRangeControl";
-import { Segmented } from "~/ui/Segmented";
 import { Tile } from "~/ui/Tile";
 import { toast } from "~/ui/Toast";
 
@@ -453,7 +450,15 @@ function SignedInOverview() {
   };
 
   const applyCustomRange = (next: { from: string; to: string }) => {
-    if (next.from === customFrom() && next.to === customTo()) return;
+    // Applying the default window from a preset still has to switch to
+    // Custom, so only an unchanged custom range is a no-op.
+    if (
+      range() === "custom" &&
+      next.from === customFrom() &&
+      next.to === customTo()
+    ) {
+      return;
+    }
 
     setParams(
       overviewSearchParams({
@@ -663,35 +668,16 @@ function SignedInOverview() {
   return (
     <main class="page-enter mx-auto w-full max-w-[1440px] px-page pb-10 pt-3 md:pt-5">
       {/* A quiet, inline row rather than a boxed toolbar: the range belongs to
-          the page heading, and Custom simply replaces the presets while it is
-          active. */}
+          the page heading. The presets stay put; Custom opens its editor
+          above the page, so the row never changes size while it is open. */}
       <div class="flex flex-wrap items-center gap-2">
-        <Show
-          when={range() === "custom"}
-          fallback={
-            <Segmented
-              label="Time range"
-              options={overviewRanges}
-              value={range()}
-              onValueChange={applyRange}
-            />
-          }
-        >
-          <div class="flex flex-wrap items-center gap-2">
-            <DateRangeControl
-              from={customFrom()}
-              to={customTo()}
-              onChange={applyCustomRange}
-            />
-            <button
-              type="button"
-              class={buttonStyles("ghost", "sm")}
-              onClick={() => applyRange(defaultOverviewRange)}
-            >
-              Back to presets
-            </button>
-          </div>
-        </Show>
+        <OverviewRangeControl
+          range={range()}
+          custom={custom()}
+          today={today()}
+          onPreset={applyRange}
+          onCustom={applyCustomRange}
+        />
 
         <Show when={refreshing()}>
           {/* The numbers stay visible while the next range loads; this is the
@@ -727,7 +713,9 @@ function SignedInOverview() {
           </Show>
           {/* The owner's profile is what there is to share; the button only
               appears once a name is public (T33 owns the toggle). */}
-          <OwnerShare class="hidden md:inline-flex" />
+          <div class="hidden md:block">
+            <OwnerShare />
+          </div>
           <a
             href={rewindHref()}
             data-rewind-link
@@ -781,11 +769,7 @@ function SignedInOverview() {
         </Show>
 
         <Show when={state().status !== "error"}>
-          <div
-            class={`order-1 md:col-span-2 xl:row-start-1 ${
-              nowPlaying() === null ? "xl:col-span-4" : "xl:col-span-3"
-            }`}
-          >
+          <div class="order-1 md:col-span-2 xl:col-span-3 xl:row-start-1">
           <Show
             when={state().status !== "loading" || insights() !== null}
             fallback={
@@ -823,19 +807,23 @@ function SignedInOverview() {
                 </Show>
                 {/* The phone has no action row, so the profile's share button
                     lives beside the month's story link instead. */}
-                <OwnerShare class="md:hidden" />
+                <div class="md:hidden">
+                  <OwnerShare />
+                </div>
               </div>
             </div>
           </Show>
           </div>
         </Show>
 
-        {/* Nothing is drawn until a poll says something is playing: an empty
-            slot is better than a skeleton that may never fill. When the card
-            arrives it fades in, and the headline gives up its fourth column. */}
-        <Show when={state().status !== "error" ? nowPlaying() : null}>
-          {(info) => (
-            <div class="fade-in order-3 md:order-2 md:col-span-2 xl:order-none xl:col-span-1 xl:col-start-4 xl:row-start-1">
+        {/* The fourth column is always reserved on a wide screen, whether a
+            track is playing or not: the headline keeps its three columns, and
+            a track arriving or ending cannot move anything. Below xl the
+            phone's fixed mini player is the now-playing surface, so the card
+            is not in the flow to shift it. */}
+        <div class="hidden xl:order-none xl:col-span-1 xl:col-start-4 xl:row-start-1 xl:block xl:min-h-[11.25rem]">
+          <Show when={state().status !== "error" ? nowPlaying() : null}>
+            {(info) => (
               <NowPlayingCard
                 service={info().service}
                 title={info().title}
@@ -844,10 +832,11 @@ function SignedInOverview() {
                 progressMs={info().progressMs ?? undefined}
                 durationMs={info().durationMs ?? undefined}
                 playing={info().isPlaying}
+                class="fade-in h-full"
               />
-            </div>
-          )}
-        </Show>
+            )}
+          </Show>
+        </div>
 
         {/* The KPI cell is in the grid in every state: the skeleton keeps the
             row's exact height, and only its contents swap. */}

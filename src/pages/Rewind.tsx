@@ -207,7 +207,7 @@ function TopArtistSlide(props: { card: TopArtistCard }) {
                 {rank.name}
               </span>
               <span class="shrink-0 font-mono text-[0.75rem]">
-                {number(rank.listens)}
+                {number(rank.listens)} plays
               </span>
             </li>
           )}
@@ -246,7 +246,7 @@ function TopTrackSlide(props: { card: TopTrackCard }) {
                 {rank.name}
               </span>
               <span class="shrink-0 font-mono text-[0.75rem]">
-                {number(rank.listens)}
+                {number(rank.listens)} plays
               </span>
             </li>
           )}

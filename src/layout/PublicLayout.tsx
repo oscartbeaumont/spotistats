@@ -168,10 +168,10 @@ export function PublicLayout(props: { children?: JSX.Element }) {
         {props.children}
       </div>
 
-      {/* Sign-in, the policies and the 404 end on their own content in the
-          reference; the site footer would be a second ending. A public profile
-          keeps it. */}
-      <Show when={!signIn() && !legal() && !notFound()}>
+      {/* Sign-in, the policies, the 404 and a shared profile end on their own
+          content: the site footer would be a second ending, and on a profile
+          it competes with the owner's call to action. */}
+      <Show when={!signIn() && !legal() && !notFound() && !profile()}>
         <footer class="border-t border-line">
           <div class="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-x-6 gap-y-2 px-page py-8 text-small text-mute">
             <span class="font-semibold text-ink">Spotistats</span>
