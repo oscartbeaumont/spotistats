@@ -121,7 +121,7 @@ export function DataSection() {
             </p>
           </div>
           <Button
-            variant="secondary"
+            variant="danger"
             size="sm"
             class="self-start"
             onClick={() => setClearOpen(true)}

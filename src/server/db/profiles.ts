@@ -3,6 +3,7 @@ import { SqlClient } from "effect/sql/SqlClient";
 
 import { UpstreamError } from "~/api";
 
+import { isServiceId, type ServiceId } from "../services/model";
 import { databaseError } from "./error";
 import type { Username, UsernameStatus } from "./usernames";
 
@@ -50,7 +51,11 @@ export interface Profile {
   readonly showTotals: boolean;
   readonly showTopArtists: boolean;
   readonly showTopTracks: boolean;
-  readonly showAvatar: boolean;
+  /**
+   * Which connected service supplies the public avatar. Null is the generated
+   * initials, so a profile always has an avatar to show.
+   */
+  readonly avatarService: ServiceId | null;
   /** The default (first enabled) period, used by share cards. */
   readonly period: ProfilePeriod;
   /** Every period the public page publishes, in display order. */
@@ -72,7 +77,8 @@ export interface ProfileSettings {
   readonly showTotals?: boolean;
   readonly showTopArtists?: boolean;
   readonly showTopTracks?: boolean;
-  readonly showAvatar?: boolean;
+  /** Null clears the choice and falls back to the generated initials. */
+  readonly avatarService?: ServiceId | null;
   readonly period?: ProfilePeriod;
   readonly periods?: readonly ProfilePeriod[];
   readonly marketingEmails?: boolean;
@@ -90,6 +96,7 @@ export interface PublicProfileEntry {
 export interface PublicProfileAccount {
   readonly id: string;
   readonly displayName: string;
+  /** The selected identity's picture; null renders generated initials. */
   readonly avatarUrl: string | null;
 }
 
@@ -106,7 +113,7 @@ interface ProfileRow {
   showTotals: number;
   showTopArtists: number;
   showTopTracks: number;
-  showAvatar: number;
+  avatarService: string | null;
   period: string;
   periods: string;
   marketingEmails: number;
@@ -135,7 +142,9 @@ const toProfile = (row: ProfileRow): Profile => ({
   showTotals: row.showTotals === 1,
   showTopArtists: row.showTopArtists === 1,
   showTopTracks: row.showTopTracks === 1,
-  showAvatar: row.showAvatar === 1,
+  // The column stores the shared service id as text; an unknown value (a
+  // hand edit, or a service this build dropped) renders initials, not a link.
+  avatarService: isServiceId(row.avatarService) ? row.avatarService : null,
   period: row.period as ProfilePeriod,
   periods: parseProfilePeriods(row.periods, row.period as ProfilePeriod),
   marketingEmails: row.marketingEmails === 1,
@@ -153,7 +162,7 @@ const profileColumns = `
   show_totals AS showTotals,
   show_top_artists AS showTopArtists,
   show_top_tracks AS showTopTracks,
-  show_avatar AS showAvatar,
+  avatar_service AS avatarService,
   period,
   periods,
   marketing_emails AS marketingEmails,
@@ -192,8 +201,8 @@ const make = Effect.gen(function* () {
       const inserted = yield* sql<ProfileRow>`
         INSERT INTO profiles
           (account_id, username, is_public, show_totals, show_top_artists, show_top_tracks,
-           show_avatar, period, periods, marketing_emails, summary_version, last_renamed_at, updated_at)
-        VALUES (${accountId}, NULL, 0, 1, 1, 1, 0, '30d', '["30d"]', 1, NULL, NULL, ${now})
+           period, periods, marketing_emails, summary_version, last_renamed_at, updated_at)
+        VALUES (${accountId}, NULL, 0, 1, 1, 1, '30d', '["30d"]', 1, NULL, NULL, ${now})
         ON CONFLICT (account_id) DO NOTHING
         RETURNING ${sql.literal(profileColumns)}
       `.pipe(Effect.mapError(databaseError("Failed to create the profile")));
@@ -228,7 +237,7 @@ const make = Effect.gen(function* () {
         p.show_totals AS showTotals,
         p.show_top_artists AS showTopArtists,
         p.show_top_tracks AS showTopTracks,
-        p.show_avatar AS showAvatar,
+        p.avatar_service AS avatarService,
         p.period AS period,
         p.periods AS periods,
         p.marketing_emails AS marketingEmails,
@@ -238,7 +247,14 @@ const make = Effect.gen(function* () {
         p.last_renamed_at AS lastRenamedAt,
         p.updated_at AS updatedAt,
         a.display_name AS displayName,
-        a.avatar_url AS avatarUrl,
+        -- The public avatar belongs to the selected connection, not the
+        -- sign-in provider: null means the page draws generated initials.
+        (select i.avatar_url from identities i
+          where i.account_id = p.account_id
+            and i.service = p.avatar_service
+            and i.avatar_url is not null
+          order by i.created_at asc, i.id asc
+          limit 1) AS avatarUrl,
         u.name AS name,
         u.status AS status,
         u.redirect_to AS redirectTo,
@@ -300,7 +316,10 @@ const make = Effect.gen(function* () {
         show_totals = COALESCE(${flag(settings.showTotals)}, show_totals),
         show_top_artists = COALESCE(${flag(settings.showTopArtists)}, show_top_artists),
         show_top_tracks = COALESCE(${flag(settings.showTopTracks)}, show_top_tracks),
-        show_avatar = COALESCE(${flag(settings.showAvatar)}, show_avatar),
+        -- Not COALESCE: null is the explicit "draw initials" choice, so it
+        -- must clear the column rather than keeping the previous service.
+        avatar_service = CASE WHEN ${settings.avatarService !== undefined ? 1 : 0} = 1
+          THEN ${settings.avatarService ?? null} ELSE avatar_service END,
         period = COALESCE(${nextPeriod}, period),
         periods = COALESCE(${periodsJson}, periods),
         marketing_emails = COALESCE(${flag(settings.marketingEmails)}, marketing_emails),
@@ -321,6 +340,35 @@ const make = Effect.gen(function* () {
       }),
     );
   };
+
+  /**
+   * Mirrors the chosen public avatar onto the account row, which the top bar
+   * draws. Null clears it back to the generated initials.
+   */
+  const mirrorAvatarToAccount = (
+    accountId: string,
+    service: ServiceId | null,
+    now: number,
+  ) =>
+    sql<{ id: string }>`
+      UPDATE accounts
+      SET
+        avatar_url = (
+          SELECT i.avatar_url
+          FROM identities i
+          WHERE i.account_id = accounts.id
+            AND i.service = ${service}
+            AND i.avatar_url IS NOT NULL
+          ORDER BY i.created_at ASC, i.id ASC
+          LIMIT 1
+        ),
+        updated_at = ${now}
+      WHERE id = ${accountId}
+      RETURNING id
+    `.pipe(
+      Effect.mapError(databaseError("Failed to mirror the avatar")),
+      Effect.map((rows) => rows.length > 0),
+    );
 
   /**
    * Fills a missing contact address from a linked provider, never replacing
@@ -351,6 +399,31 @@ const make = Effect.gen(function* () {
       Effect.map((rows) => rows.length > 0),
     );
   };
+
+  /**
+   * Chooses the connected service that supplies the public avatar, or clears
+   * it (null) back to the generated initials. Sign-in sets it once when the
+   * account is created; Settings goes through `update` instead.
+   */
+  const setAvatarService = (
+    accountId: string,
+    service: ServiceId | null,
+    now: number,
+  ) =>
+    sql<{ accountId: string }>`
+      UPDATE profiles
+      SET
+        avatar_service = ${service},
+        -- The avatar is part of the public card, so the cached OG version
+        -- must be recomputed rather than reused.
+        summary_version = NULL,
+        updated_at = ${now}
+      WHERE account_id = ${accountId}
+      RETURNING account_id AS accountId
+    `.pipe(
+      Effect.mapError(databaseError("Failed to set the profile's avatar service")),
+      Effect.map((rows) => rows.length > 0),
+    );
 
   const setUsername = (accountId: string, username: string | null, now: number) =>
     sql<{ accountId: string }>`
@@ -456,8 +529,10 @@ const make = Effect.gen(function* () {
     byUsername,
     listPublic,
     update,
+    mirrorAvatarToAccount,
     remove,
     setContactEmailIfEmpty,
+    setAvatarService,
     setUsername,
     markRenamed,
     setSummaryVersion,
@@ -485,6 +560,12 @@ export interface ProfilesService {
     settings: ProfileSettings,
     now: number,
   ) => Effect.Effect<Profile | null, UpstreamError>;
+  /** Mirrors the chosen public avatar onto the account row the header draws. */
+  readonly mirrorAvatarToAccount: (
+    accountId: string,
+    service: ServiceId | null,
+    now: number,
+  ) => Effect.Effect<boolean, UpstreamError>;
   readonly remove: (
     accountId: string,
   ) => Effect.Effect<boolean, UpstreamError>;
@@ -493,6 +574,12 @@ export interface ProfilesService {
     accountId: string,
     email: string,
     verified: boolean,
+    now: number,
+  ) => Effect.Effect<boolean, UpstreamError>;
+  /** Sets or clears (null) the connection whose avatar the public page shows. */
+  readonly setAvatarService: (
+    accountId: string,
+    service: ServiceId | null,
     now: number,
   ) => Effect.Effect<boolean, UpstreamError>;
   readonly setUsername: (

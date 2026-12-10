@@ -86,6 +86,9 @@ type OverviewState =
 
 const pollIntervalMs = 15_000;
 
+/** Date-ranged numbers refresh quietly while the page stays open. */
+const dataRefreshIntervalMs = 300_000;
+
 /**
  * How often the empty overview checks whether the first sync has landed any
  * plays. The sync runs from the worker's queue; while the page is open this is
@@ -339,8 +342,11 @@ function SignedInOverview() {
       : `${title} · ${comparison}`;
   };
 
-  const load = async () => {
+  let lastLoadedAt = 0;
+
+  const load = async (silent = false) => {
     const generation = ++loadGeneration;
+    lastLoadedAt = Date.now();
     // Captured once: a signal read after an await could already describe the
     // next request, and the response must be labelled with the range it asked.
     const selected = range();
@@ -353,7 +359,7 @@ function SignedInOverview() {
     if (!retrying()) setRefreshError(null);
 
     if (state().status !== "ready") setState({ status: "loading" });
-    else setRefreshing(true);
+    else if (!silent) setRefreshing(true);
 
     try {
       let next: OverviewView | null;
@@ -532,6 +538,7 @@ function SignedInOverview() {
   };
 
   let syncPollTimer: number | undefined;
+  let dataPollTimer: number | undefined;
   let checkingFirstSync = false;
 
   /**
@@ -580,6 +587,12 @@ function SignedInOverview() {
     ) {
       void poll();
       void pollFirstSync();
+
+      // A tab that was hidden across a refresh window picks up new numbers
+      // the moment it is looked at again.
+      if (Date.now() - lastLoadedAt >= dataRefreshIntervalMs) {
+        void load(true);
+      }
     }
   };
 
@@ -592,6 +605,10 @@ function SignedInOverview() {
       firstSyncPollIntervalMs,
     );
 
+    dataPollTimer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void load(true);
+    }, dataRefreshIntervalMs);
+
     document.addEventListener("visibilitychange", onVisibilityChange);
   });
 
@@ -601,6 +618,7 @@ function SignedInOverview() {
 
     if (pollTimer !== undefined) window.clearInterval(pollTimer);
     if (syncPollTimer !== undefined) window.clearInterval(syncPollTimer);
+    if (dataPollTimer !== undefined) window.clearInterval(dataPollTimer);
 
     document.removeEventListener("visibilitychange", onVisibilityChange);
 

@@ -175,6 +175,18 @@ export const ProfileGroupLive = <R = never>(
           return yield* service.unsetUsername(accountId);
         }),
       )
+      .handle("publicProfile", ({ params }) =>
+        Effect.gen(function* () {
+          const service = yield* ProfileService;
+          const resolution = yield* service.resolvePublic(params.username);
+
+          if (resolution._tag !== "profile") {
+            return yield* new HttpApiError.NotFound({});
+          }
+
+          return resolution.view;
+        }),
+      )
       .handle("usernameAvailable", ({ request, params }) =>
         Effect.gen(function* () {
           const accountId = yield* resolveAccount(request);

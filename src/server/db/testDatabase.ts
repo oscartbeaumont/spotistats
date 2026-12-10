@@ -36,6 +36,8 @@ const migrations = [
   "0009_default_contact_email.sql",
   "0010_spotify_email_verified.sql",
   "0011_profile_periods.sql",
+  "0012_profile_avatar_service.sql",
+  "0013_drop_profile_show_avatar.sql",
 ] as const;
 
 export const createTestDatabase = (): TestDatabase => {

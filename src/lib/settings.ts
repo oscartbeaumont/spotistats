@@ -313,9 +313,3 @@ export function defaultContactEmailOption(
 ): ContactEmailOption | null {
   return contactEmailOptions(identities)[0] ?? null;
 }
-
-export function contactEmailVerificationLabel(
-  option: ContactEmailOption,
-): string {
-  return option.verified ? "Verified" : "Not verified";
-}

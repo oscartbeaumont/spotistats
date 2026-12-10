@@ -6,7 +6,6 @@ import {
   accountConfirmMatches,
   connectionState,
   contactEmailOptions,
-  contactEmailVerificationLabel,
   defaultContactEmailOption,
   normaliseContactEmail,
   connectionStatusLabel,
@@ -281,7 +280,6 @@ describe("contactEmailOptions", () => {
         service: "youtube-music",
       },
     ]);
-    expect(contactEmailVerificationLabel(options[0]!)).toBe("Verified");
   });
 
   it("offers the first linked address as the required default", () => {
@@ -315,15 +313,6 @@ describe("contactEmailOptions", () => {
     ).toBeNull();
   });
 
-  it("labels an unverified address plainly", () => {
-    expect(
-      contactEmailVerificationLabel({
-        email: "oscar@example.com",
-        verified: false,
-        service: "spotify",
-      }),
-    ).toBe("Not verified");
-  });
 });
 
 describe("togglePublicPeriod", () => {

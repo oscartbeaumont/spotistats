@@ -89,6 +89,13 @@ beforeEach(() => {
       "INSERT INTO accounts (id, display_name, avatar_url, timezone, created_at, updated_at, last_seen_at) VALUES ('account-1', 'Oscar', 'https://example.test/me.png', 'UTC', 0, 0, 0), ('account-2', 'Someone', NULL, 'UTC', 0, 0, 0)",
     )
     .run();
+  // The public avatar comes from the selected connection, so every profile
+  // avatar test has one identity with a picture per service.
+  test.database
+    .prepare(
+      "INSERT INTO identities (id, account_id, service, external_user_id, avatar_url, created_at, updated_at) VALUES ('identity-spotify', 'account-1', 'spotify', 'spotify-1', 'https://example.test/me.png', 0, 0), ('identity-lastfm', 'account-1', 'lastfm', 'lastfm-1', 'https://example.test/lastfm.png', 0, 0)",
+    )
+    .run();
   clock = 1_000;
   requestedPeriod = null;
   requestedPeriods = [];
@@ -296,7 +303,7 @@ describe("ProfileService settings", () => {
       showTotals: true,
       showTopArtists: true,
       showTopTracks: true,
-      showAvatar: false,
+      avatarService: null,
       period: "30d",
       periods: ["30d"],
       marketingEmails: true,
@@ -329,14 +336,14 @@ describe("ProfileService settings", () => {
 
         return yield* profiles.update("account-1", {
           isPublic: true,
-          showAvatar: true,
+          avatarService: "spotify",
           period: "1y",
         });
       }),
     );
 
     expect(view.isPublic).toBe(true);
-    expect(view.showAvatar).toBe(true);
+    expect(view.avatarService).toBe("spotify");
     expect(view.period).toBe("1y");
     expect(view.showTotals).toBe(true);
     expect(view.marketingEmails).toBe(true);
@@ -684,7 +691,7 @@ describe("ProfileService resolvePublic", () => {
         yield* claim(profiles, "melody");
         yield* profiles.update("account-1", {
           periods: ["6m", "all"],
-          showAvatar: true,
+          avatarService: "spotify",
         });
 
         return yield* profiles.resolvePublic("melody");
@@ -797,6 +804,54 @@ describe("ProfileService resolvePublic", () => {
     expect(versions.second).not.toBe(versions.first);
   });
 
+  it("publishes the avatar of the connection the owner chose", async () => {
+    const resolution = await run((profiles) =>
+      Effect.gen(function* () {
+        yield* claim(profiles, "melody");
+        yield* profiles.update("account-1", { avatarService: "lastfm" });
+
+        return yield* profiles.resolvePublic("melody");
+      }),
+    );
+
+    expect(resolution).toMatchObject({
+      _tag: "profile",
+      view: {
+        username: "melody",
+        avatarUrl: "https://example.test/lastfm.png",
+      },
+    });
+  });
+
+  it("clears the avatar to initials and recomputes the public version", async () => {
+    const versions = await run((profiles) =>
+      Effect.gen(function* () {
+        yield* claim(profiles, "melody");
+        yield* profiles.update("account-1", { avatarService: "spotify" });
+
+        const first = yield* profiles.resolvePublic("melody");
+        const cleared = yield* profiles.update("account-1", {
+          avatarService: null,
+        });
+        const second = yield* profiles.resolvePublic("melody");
+
+        return {
+          first: first._tag === "profile" ? first.view : null,
+          cleared,
+          second: second._tag === "profile" ? second.view : null,
+        };
+      }),
+    );
+
+    expect(versions.first?.avatarUrl).toBe("https://example.test/me.png");
+    expect(versions.cleared?.avatarService).toBeNull();
+    // Null is the generated-initials fallback, never another identity's face.
+    expect(versions.second?.avatarUrl).toBeNull();
+    expect(versions.second?.summaryVersion).not.toBe(
+      versions.first?.summaryVersion,
+    );
+  });
+
   it("drops every section the owner turned off", async () => {
     const resolution = await run((profiles) =>
       Effect.gen(function* () {
@@ -806,7 +861,7 @@ describe("ProfileService resolvePublic", () => {
           showTotals: false,
           showTopArtists: false,
           showTopTracks: false,
-          showAvatar: true,
+          avatarService: "spotify",
         });
 
         return yield* profiles.resolvePublic("melody");

@@ -37,7 +37,7 @@ const view: ProfileView = {
   showTotals: true,
   showTopArtists: true,
   showTopTracks: true,
-  showAvatar: false,
+  avatarService: null,
   period: "30d",
   periods: ["30d"],
   marketingEmails: true,
@@ -241,6 +241,30 @@ describe("PUT /api/profile", () => {
     expect(service.update).toHaveBeenCalledWith("account-1", {
       isPublic: true,
       period: "1y",
+    });
+  });
+
+  it("passes the chosen avatar service and its clearing through", async () => {
+    use();
+
+    const chosen = await request(
+      "/api/profile",
+      json("PUT", { avatarService: "spotify" }),
+    );
+
+    expect(chosen.status).toBe(200);
+    expect(service.update).toHaveBeenCalledWith("account-1", {
+      avatarService: "spotify",
+    });
+
+    const cleared = await request(
+      "/api/profile",
+      json("PUT", { avatarService: null }),
+    );
+
+    expect(cleared.status).toBe(200);
+    expect(service.update).toHaveBeenCalledWith("account-1", {
+      avatarService: null,
     });
   });
 

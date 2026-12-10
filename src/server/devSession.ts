@@ -96,6 +96,8 @@ interface DevIdentityRequest {
   readonly displayName?: unknown;
   readonly externalUserId?: unknown;
   readonly scopes?: unknown;
+  /** A picture, so a seeded public profile can show a real avatar. */
+  readonly avatarUrl?: unknown;
 }
 
 const serviceOf = (value: unknown): ServiceId | null => {
@@ -169,6 +171,11 @@ const identitiesOf = (
         80,
       ),
       displayName: textOf(request.displayName, accountName, 80),
+      avatarUrl:
+        typeof request.avatarUrl === "string" &&
+        request.avatarUrl.trim() !== ""
+          ? request.avatarUrl.trim().slice(0, 2048)
+          : null,
       scopes:
         typeof request.scopes === "string" ? request.scopes.slice(0, 500) : "",
       // Linked without a credential: the connection is visible to every page
@@ -251,14 +258,13 @@ export function createDevSessionHandler(source: DevSessionSource) {
           now,
         );
 
-        for (const identity of identitiesOf(
-          body,
-          account.id,
-          account.displayName,
-          now,
-        )) {
-          yield* identities.link(identity, now);
-        }
+        const linked = yield* Effect.forEach(
+          identitiesOf(body, account.id, account.displayName, now),
+          (identity) =>
+            identities
+              .link(identity, now)
+              .pipe(Effect.map((result) => result.identity)),
+        );
 
         // T34: a public profile with real summary data, so the SSR page can
         // be screenshotted. A name another QA run already took gets a short
@@ -287,9 +293,29 @@ export function createDevSessionHandler(source: DevSessionSource) {
             if (isPublic) {
               yield* profiles.update(
                 account.id,
-                { isPublic: true, showAvatar: true, period: "30d" },
+                { isPublic: true, period: "30d" },
                 now,
               );
+
+              // A seeded connection with a picture supplies the public
+              // avatar, so QA reviews a real face rather than the initials.
+              // Spotify wins when it is one of them; otherwise the first
+              // connection that has a picture does.
+              const withAvatar = linked.filter(
+                (identity) => identity.avatarUrl !== null,
+              );
+              const avatar =
+                withAvatar.find(
+                  (identity) => identity.service === "spotify",
+                ) ?? withAvatar[0];
+
+              if (avatar !== undefined && isServiceId(avatar.service)) {
+                yield* profiles.setAvatarService(
+                  account.id,
+                  avatar.service,
+                  now,
+                );
+              }
             }
 
             yield* profiles.setUsername(account.id, username, now);

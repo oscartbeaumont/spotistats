@@ -535,7 +535,10 @@ export type PublicProfileSummary = typeof PublicProfileSummary.Type;
 export const PublicProfile = Schema.Struct({
   username: Schema.String,
   displayName: Schema.String,
-  /** Present only when the owner publishes an avatar. */
+  /**
+   * The picture of the connection the owner chose. Null is the generated
+   * initials, which the page always shows instead.
+   */
   avatarUrl: Schema.NullOr(Schema.String),
   period: PublicSummaryPeriod,
   periods: ProfilePeriods,
@@ -717,7 +720,11 @@ export const ProfileView = Schema.Struct({
   showTotals: Schema.Boolean,
   showTopArtists: Schema.Boolean,
   showTopTracks: Schema.Boolean,
-  showAvatar: Schema.Boolean,
+  /**
+   * The connected service whose picture the public page shows. Null means the
+   * page draws the owner's initials, so an avatar is always shown.
+   */
+  avatarService: Schema.NullOr(ServiceId),
   /** The default (first enabled) period, kept for share cards. */
   period: PublicSummaryPeriod,
   /** Every period the public page publishes, in display order. */
@@ -746,7 +753,11 @@ export const ProfileSettingsPatch = Schema.Struct({
   showTotals: Schema.optional(Schema.Boolean),
   showTopArtists: Schema.optional(Schema.Boolean),
   showTopTracks: Schema.optional(Schema.Boolean),
-  showAvatar: Schema.optional(Schema.Boolean),
+  /**
+   * The connection whose avatar the public page shows. Null clears the choice
+   * and falls back to the generated initials; an omitted field keeps it.
+   */
+  avatarService: Schema.optional(Schema.NullOr(ServiceId)),
   /**
    * The default (first enabled) period. A client that predates `periods`
    * still works: it becomes the only enabled period.
@@ -858,6 +869,19 @@ export const ProfileGroup = HttpApiGroup.make("profile").add(
   del("unsetUsername", "/api/profile/username", {
     success: ProfileView,
     error: unsetUsernameErrors,
+  }),
+  /**
+   * The public view for a shared page, polled so a page left open picks up
+   * new plays without a reload. It is the same resolution the server-rendered
+   * page uses, and unknown or held names are a 404 just like the page itself.
+   */
+  HttpApiEndpoint.get("publicProfile", "/api/public-profiles/:username", {
+    params: { username: Schema.String.check(Schema.isMaxLength(64)) },
+    success: PublicProfile,
+    error: [
+      HttpApiSchema.status(502)(UpstreamError),
+      HttpApiError.NotFound,
+    ],
   }),
   HttpApiEndpoint.get("usernameAvailable", "/api/usernames/:name/available", {
     params: { name: Schema.String.check(Schema.isMaxLength(64)) },

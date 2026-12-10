@@ -11,6 +11,7 @@ import {
   type ProfileSettingsPatch,
   type ProfileView,
   type PublicSummaryPeriod,
+  type SessionIdentity,
   type UsernameAvailability,
 } from "~/api";
 import { api, apiFailureMessage } from "~/client/api";
@@ -25,15 +26,23 @@ import {
   usernameReasonMessage,
 } from "~/lib/settings";
 import { normalizeUsername, validateUsername } from "~/lib/usernames";
-import { Button, buttonStyles } from "~/ui/Button";
+import { Avatar } from "~/ui/Avatar";
+import { Button } from "~/ui/Button";
 import { Card } from "~/ui/Card";
 import { Dialog, DialogContent } from "~/ui/Dialog";
 import { Skeleton } from "~/ui/Skeleton";
+import { serviceLabel } from "~/ui/services";
 import { Switch } from "~/ui/Switch";
 import { toast } from "~/ui/Toast";
 
 /** One divided row inside the section's card. */
 const row = "py-4 first:pt-0 last:pb-0";
+
+/** One choice in the avatar picker, selected or not. */
+const avatarChoiceClass = (selected: boolean) =>
+  `flex min-h-14 items-center gap-2.5 rounded-control border px-3 py-2 text-left transition-colors ${
+    selected ? "border-cobalt/40 bg-cobalt/5" : "border-line hover:bg-prev/50"
+  }`;
 
 /**
  * The public page (T33): the handle that publishes it, then what it shows.
@@ -49,6 +58,8 @@ export function PublicPageSection(props: {
   /** The host the page lives on, e.g. spotistats.app. */
   publicHost: string;
   displayName: string;
+  /** The connected accounts whose avatar can be published. */
+  identities: readonly SessionIdentity[];
   onProfile: (updated: ProfileView) => void;
   patch: (value: ProfileSettingsPatch) => Promise<void>;
 }) {
@@ -275,6 +286,24 @@ export function PublicPageSection(props: {
     !checking() &&
     availability()?.available !== false;
 
+  const avatarService = () => props.profile?.avatarService ?? null;
+  const avatarChoices = () =>
+    props.identities.filter((identity) => identity.avatarUrl !== null);
+  /**
+   * A disconnected service (or one whose picture disappeared) leaves the
+   * stored choice unusable; the picker then shows Default, which is what the
+   * page actually renders.
+   */
+  const selectedAvatar = () => {
+    const service = avatarService();
+
+    return service !== null &&
+      avatarChoices().some((identity) => identity.service === service)
+      ? service
+      : null;
+  };
+
+
   const setPeriod = (period: PublicSummaryPeriod, on: boolean) => {
     const next = togglePublicPeriod(periods(), period, on);
 
@@ -324,16 +353,16 @@ export function PublicPageSection(props: {
                         {pageLabel(currentName() ?? "")}
                       </a>
                     </div>
-                    <div class="flex shrink-0 gap-2">
-                      <a
-                        href={publicProfilePathFor(currentName() ?? "")}
-                        target="_blank"
-                        rel="noopener"
-                        class={buttonStyles("secondary", "sm")}
-                        aria-label={`Open ${pageLabel(currentName() ?? "")} in a new tab`}
-                      >
-                        Open
-                      </a>
+                    <div class="flex shrink-0 items-center gap-2">
+                      <ShareMenu
+                        variant="secondary"
+                        size="sm"
+                        heading="Share your profile"
+                        url={pageUrl()}
+                        title={`${props.displayName || "Spotistats"} on Spotistats`}
+                        downloadUrl="/api/me/card.png"
+                        downloadName={`spotistats-${currentName() ?? "card"}.png`}
+                      />
                       <Button
                         variant="secondary"
                         size="sm"
@@ -453,19 +482,93 @@ export function PublicPageSection(props: {
                     </Button>
                   </Show>
                 </div>
+
+                {/* The destructive action lives inside Edit, where the name
+                    being removed is the one in front of the person. */}
+                <Show when={editing() && live()}>
+                  <div class="mt-4 flex flex-col gap-2 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+                    <div class="min-w-0">
+                      <p class="text-body font-semibold text-ink">
+                        Remove username
+                      </p>
+                      <p class="mt-0.5 text-small text-mute">
+                        Takes your page offline and holds the name for 30 days.
+                      </p>
+                    </div>
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      class="self-start"
+                      onClick={() => setRemoveOpen(true)}
+                    >
+                      Remove username
+                    </Button>
+                  </div>
+                </Show>
               </Field>
             </Show>
           </div>
 
           <div class={row}>
-            <Switch
-              label="Show my avatar"
-              description="Shown next to your name."
-              checked={props.profile?.showAvatar === true}
-              onCheckedChange={(checked) =>
-                void props.patch({ showAvatar: checked })
-              }
-            />
+            <h3 class="text-body font-semibold text-ink">Avatar</h3>
+            <p class="mt-1 text-small text-mute">
+              Shown next to your name on your public page.
+            </p>
+            <div
+              role="group"
+              aria-label="Public avatar"
+              class="mt-3 flex flex-wrap gap-2"
+            >
+              <button
+                type="button"
+                aria-pressed={selectedAvatar() === null ? "true" : "false"}
+                onClick={() => void props.patch({ avatarService: null })}
+                class={avatarChoiceClass(selectedAvatar() === null)}
+              >
+                <Avatar name={props.displayName || "You"} size="md" />
+                <span class="min-w-0">
+                  <span class="block text-body font-medium text-ink">
+                    Default
+                  </span>
+                  <span class="block text-small text-mute">Initials</span>
+                </span>
+              </button>
+              <For each={avatarChoices()}>
+                {(identity) => (
+                  <button
+                    type="button"
+                    aria-pressed={
+                      selectedAvatar() === identity.service ? "true" : "false"
+                    }
+                    onClick={() =>
+                      void props.patch({ avatarService: identity.service })
+                    }
+                    class={avatarChoiceClass(
+                      selectedAvatar() === identity.service,
+                    )}
+                  >
+                    <Avatar
+                      name={identity.displayName ?? props.displayName}
+                      src={identity.avatarUrl}
+                      size="md"
+                    />
+                    <span class="min-w-0">
+                      <span class="block text-body font-medium text-ink">
+                        {serviceLabel(identity.service)}
+                      </span>
+                      <span class="block max-w-36 truncate text-small text-mute">
+                        {identity.displayName ?? "Connected account"}
+                      </span>
+                    </span>
+                  </button>
+                )}
+              </For>
+            </div>
+            <Show when={avatarChoices().length === 0}>
+              <p class="mt-2 text-small text-mute">
+                Connect a service with a profile picture, or keep the initials.
+              </p>
+            </Show>
           </div>
 
           <div class={row}>
@@ -501,9 +604,8 @@ export function PublicPageSection(props: {
             </div>
             <Show when={sharesNoData()}>
               <p class="mt-4 text-small text-mute" role="status">
-                Your page shows only your name
-                {props.profile?.showAvatar === true ? " and avatar" : ""}, with
-                no listening data.
+                Your page shows only your name and avatar, with no listening
+                data.
               </p>
             </Show>
           </div>
@@ -536,8 +638,8 @@ export function PublicPageSection(props: {
                         aria-describedby={
                           last() ? "public-periods-minimum" : undefined
                         }
-                        onCheckedChange={(next) =>
-                          setPeriod(period, next === true)
+                        onCheckedChange={() =>
+                          setPeriod(period, !checked())
                         }
                       >
                         <CheckboxIndicator>
@@ -568,49 +670,6 @@ export function PublicPageSection(props: {
             </Show>
           </fieldset>
 
-          <Show when={live()}>
-            <div
-              class={`${row} flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6`}
-            >
-              <div class="min-w-0">
-                <h3 class="text-body font-semibold text-ink">Share</h3>
-                <p class="mt-1 text-small text-mute">
-                  Copy the link or download your share card.
-                </p>
-              </div>
-              <ShareMenu
-                variant="secondary"
-                size="md"
-                heading="Share your profile"
-                url={pageUrl()}
-                title={`${props.displayName || "Spotistats"} on Spotistats`}
-                downloadUrl="/api/me/card.png"
-                downloadName={`spotistats-${currentName() ?? "card"}.png`}
-              />
-            </div>
-
-            <div
-              class={`${row} flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6`}
-            >
-              <div class="min-w-0">
-                <h3 class="text-body font-semibold text-ink">
-                  Remove username
-                </h3>
-                <p class="mt-1 max-w-[60ch] text-small text-mute">
-                  Takes your page offline. Your listening data and settings
-                  stay, and you can claim a username again later.
-                </p>
-              </div>
-              <Button
-                variant="secondary"
-                size="sm"
-                class="self-start text-down"
-                onClick={() => setRemoveOpen(true)}
-              >
-                Remove username
-              </Button>
-            </div>
-          </Show>
         </div>
       </Show>
 

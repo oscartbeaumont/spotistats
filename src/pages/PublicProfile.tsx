@@ -1,5 +1,11 @@
 import { useParams } from "@solidjs/router";
-import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import {
+  createMemo,
+  createSignal,
+  For,
+  onSettled,
+  Show,
+} from "solid-js";
 
 import type { PublicProfile } from "~/api";
 import { api } from "~/client/api";
@@ -104,7 +110,11 @@ export default function PublicProfilePage() {
   // literal character, so the page proves the prefix itself.
   const handle = () => params["handle"] ?? "";
   const isProfilePath = () => handle().startsWith("@");
-  const view = () => (isProfilePath() ? (snapshot?.view ?? null) : null);
+  // The server-rendered snapshot is the first paint; a page left open polls
+  // for new plays and replaces it without a reload.
+  const [view, setView] = createSignal<PublicProfile | null>(
+    isProfilePath() ? (snapshot?.view ?? null) : null,
+  );
 
   // The owner gets the "Download image" item; a visitor does not. The view
   // deliberately carries no account id, so ownership is checked against the
@@ -124,6 +134,58 @@ export default function PublicProfilePage() {
       .catch(() => {
         // No session or no public profile: the visitor's menu is correct.
       });
+  });
+
+  const refreshIntervalMs = 300_000;
+
+  onSettled(() => {
+    if (!isProfilePath()) return;
+
+    let disposed = false;
+    let refreshing = false;
+    let refreshedAt = Date.now();
+
+    const refresh = async () => {
+      const name = view()?.username;
+
+      if (name === undefined || refreshing) return;
+
+      refreshing = true;
+
+      try {
+        const next = await api.publicProfile(name);
+
+        if (disposed) return;
+
+        setView(next);
+        refreshedAt = Date.now();
+      } catch {
+        // A failed refresh keeps the last good numbers; the next tick retries.
+      } finally {
+        refreshing = false;
+      }
+    };
+
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, refreshIntervalMs);
+
+    const onVisibilityChange = () => {
+      if (
+        document.visibilityState === "visible" &&
+        Date.now() - refreshedAt >= refreshIntervalMs
+      ) {
+        void refresh();
+      }
+    };
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   });
 
   return (
@@ -155,8 +217,14 @@ export default function PublicProfilePage() {
         const [period, setPeriod] = createSignal(
           profile().periods[0] ?? profile().period,
         );
+        // A refresh can enable or disable periods; the viewer keeps their
+        // choice while it still exists and falls back to the first one.
+        const currentPeriod = () =>
+          periods().includes(period())
+            ? period()
+            : (periods()[0] ?? profile().period);
         const summary = createMemo(() =>
-          profileSummaryFor(profile(), period()),
+          profileSummaryFor(profile(), currentPeriod()),
         );
         const totals = () => summary().totals;
         const topArtists = () => summary().topArtists;
@@ -251,7 +319,7 @@ export default function PublicProfilePage() {
               <Segmented
                 label="Period"
                 options={profilePeriodChoices(periods())}
-                value={period()}
+                value={currentPeriod()}
                 onValueChange={setPeriod}
                 class="mt-4 w-full [&_[data-slot=segmented-control-item]]:flex-1 md:w-auto md:[&_[data-slot=segmented-control-item]]:flex-none"
               />

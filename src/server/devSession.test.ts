@@ -134,6 +134,38 @@ describe("development sign-in", () => {
     expect(rows().map((row) => row.service)).toEqual(["spotify"]);
   });
 
+  it("gives a seeded public profile the avatar of a connected service", async () => {
+    const response = await signIn({
+      identities: [
+        { service: "lastfm", avatarUrl: "https://example.test/lastfm.png" },
+        { service: "spotify", avatarUrl: "https://example.test/spotify.png" },
+      ],
+      publicProfile: "qaavatar",
+    });
+
+    expect(response.status).toBe(201);
+
+    const body: { account: { id: string } } = await response.json();
+    const profile = test.database
+      .prepare(
+        "SELECT avatar_service AS avatarService FROM profiles WHERE account_id = ?",
+      )
+      .get(body.account.id) as { avatarService: string | null } | undefined;
+
+    expect(profile).toEqual({ avatarService: "spotify" });
+
+    expect(
+      test.database
+        .prepare(
+          "SELECT avatar_url AS avatarUrl FROM identities WHERE account_id = ? ORDER BY service",
+        )
+        .all(body.account.id),
+    ).toEqual([
+      { avatarUrl: "https://example.test/lastfm.png" },
+      { avatarUrl: "https://example.test/spotify.png" },
+    ]);
+  });
+
   it("does not exist without the explicit opt-in", async () => {
     // FLAGS_OVERRIDE alone must not grow an account-creating endpoint.
     for (const source of [

@@ -261,7 +261,7 @@ const viewOf = (profile: Profile, at: number): ProfileView => {
     showTotals: profile.showTotals,
     showTopArtists: profile.showTopArtists,
     showTopTracks: profile.showTopTracks,
-    showAvatar: profile.showAvatar,
+    avatarService: profile.avatarService,
     period: profile.period,
     periods: profile.periods,
     marketingEmails: profile.marketingEmails,
@@ -298,6 +298,20 @@ const make = (now: () => number) =>
         const updated = yield* profiles.update(accountId, settings, at);
 
         if (updated === null) return yield* missingProfile();
+
+        // The header avatar follows the public choice. A failure here must not
+        // undo the setting; the page itself already resolved correctly.
+        if (settings.avatarService !== undefined) {
+          yield* profiles
+            .mirrorAvatarToAccount(accountId, settings.avatarService, at)
+            .pipe(
+              Effect.catchCause((cause) =>
+                Effect.logWarning(
+                  `Failed to mirror the avatar onto the account: ${String(cause)}`,
+                ).pipe(Effect.as(false)),
+              ),
+            );
+        }
 
         return viewOf(updated, at);
       });
@@ -565,7 +579,10 @@ const make = (now: () => number) =>
         const view = {
           username: name,
           displayName: page.account.displayName,
-          avatarUrl: page.profile.showAvatar ? page.account.avatarUrl : null,
+          // The repository resolved this from the selected identity; a
+          // profile without a choice (or without that identity's picture)
+          // gets null, which the page renders as generated initials.
+          avatarUrl: page.account.avatarUrl,
           period: first?.period ?? page.profile.period,
           periods,
           totals: first?.totals ?? null,

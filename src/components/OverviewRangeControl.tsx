@@ -149,7 +149,7 @@ export function OverviewRangeControl(props: {
           <Show when={phone()}>
             <div class="mx-auto mb-4 h-1 w-9 rounded-pill bg-line" aria-hidden="true" />
           </Show>
-          <div class="mb-4">
+          <div class="mb-4 shrink-0">
             <PopoverTitle id={titleId} class="m-0 text-card-title font-semibold text-ink">
               Custom range
             </PopoverTitle>

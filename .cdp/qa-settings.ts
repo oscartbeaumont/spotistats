@@ -55,8 +55,9 @@ let profileState: Record<string, unknown> = {
   showTotals: true,
   showTopArtists: true,
   showTopTracks: true,
-  showAvatar: false,
+  avatarService: null,
   period: "30d",
+  periods: ["30d"],
   marketingEmails: true,
   contactEmail: "dana@example.test",
   contactEmailVerified: false,
@@ -328,6 +329,7 @@ export default {
     {
       name: "explains an invalid username and claims an available one",
       run: async (page: any) => {
+        await page.getByRole("button", { name: "Edit", exact: true }).click();
         const field = page.getByLabel("Username", { exact: true });
 
         await field.fill("ab");
@@ -350,89 +352,61 @@ export default {
             request.method() === "POST",
         );
 
-        await page.getByRole("button", { name: "Save username" }).click();
+        await page.getByRole("button", { name: "Save", exact: true }).click();
         const request = await claimed;
 
         assert.deepEqual(request.postDataJSON(), { username: "neonhours" });
-        await page.getByText("Username saved").waitFor();
+        await page.getByText("Username changed").waitFor();
         await page.getByText("@neonhours").first().waitFor();
       },
     },
     {
-      name: "toggles the public blocks and retargets the preview period",
+      name: "toggles the public blocks and saves the chosen periods",
       run: async (page: any) => {
-        const publicToggle = page.getByRole("switch", { name: "Public profile" });
-
-        assert.equal(await publicToggle.getAttribute("aria-checked"), "true");
-
+        const topArtists = page.getByRole("switch", { name: "Top artists" });
         const hidden = page.waitForRequest(
           (request: any) =>
             request.url().endsWith("/api/profile") &&
             request.method() === "PUT",
         );
 
-        await publicToggle.click();
-        assert.deepEqual((await hidden).postDataJSON(), { isPublic: false });
-        await publicToggle.click();
-
-        insightRanges.length = 0;
-        const period = page.waitForRequest(
-          (request: any) =>
-            request.url().endsWith("/api/profile") &&
-            request.method() === "PUT",
-        );
-        const refreshed = page.waitForResponse(
-          (response: any) =>
-            response.url().includes("/api/stats/insights") &&
-            response.url().includes("range=1y"),
-        );
-
-        await page.getByText("1 year", { exact: true }).click();
-        assert.deepEqual((await period).postDataJSON(), { period: "1y" });
-        await refreshed;
-        assert.ok(insightRanges.includes("1y"));
-
-        const topArtists = page.getByRole("switch", { name: "Top artists" });
-        const topArtistsWrite = page.waitForRequest(
-          (request: any) =>
-            request.url().endsWith("/api/profile") &&
-            request.method() === "PUT",
-        );
-
         await topArtists.click();
-        assert.deepEqual((await topArtistsWrite).postDataJSON(), {
+        assert.deepEqual((await hidden).postDataJSON(), {
           showTopArtists: false,
         });
         await topArtists.click();
 
-        // The preview uses the same numbers as the overview tiles.
-        await page.getByText("1,734", { exact: true }).first().waitFor();
-        await page.getByText("83.9h", { exact: true }).first().waitFor();
+        // The period list is one field: clicking a second period sends the
+        // whole chosen set rather than a single value.
+        const periods = page.waitForRequest(
+          (request: any) =>
+            request.url().endsWith("/api/profile") &&
+            request.method() === "PUT",
+        );
+
+        await page.getByRole("checkbox", { name: "1 year" }).click();
+        assert.deepEqual((await periods).postDataJSON(), {
+          periods: ["30d", "1y"],
+        });
+        await page.getByRole("checkbox", { name: "1 year" }).click();
       },
     },
     {
-      name: "copies the public link",
+      name: "copies the public link from the share menu",
       run: async (page: any) => {
         await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-        await page.getByRole("button", { name: "Copy link" }).click();
+
+        await page.getByRole("button", { name: "Share", exact: true }).click();
+        await page.getByText("Share your profile").waitFor();
+        await page.getByRole("menuitem", { name: /Copy link/ }).click();
         await page.getByText("Link copied").waitFor();
 
         const text = await page.evaluate(() => navigator.clipboard.readText());
 
         assert.match(text, /\/@neonhours$/);
 
-        // The Share button is T34's menu, so Settings keeps every target.
-        // Headless reports a Web Share API that never resolves; hide it so the
-        // fallback menu is what opens.
-        await page.evaluate(() => {
-          Object.defineProperty(navigator, "share", {
-            value: undefined,
-            configurable: true,
-          });
-        });
         await page.getByRole("button", { name: "Share", exact: true }).click();
         await page.getByText("Share your profile").waitFor();
-        await page.getByRole("menuitem", { name: /Copy link/ }).waitFor();
         await page.getByRole("menuitem", { name: /Download image/ }).waitFor();
         await page.keyboard.press("Escape");
         await page.getByText("Share your profile").waitFor({ state: "hidden" });
@@ -802,7 +776,7 @@ export default {
           services: ["spotify", "lastfm"],
           at: "/settings/profile",
         });
-        await page.getByText("Public page").waitFor();
+        await page.getByRole("heading", { name: "Public page", exact: true }).waitFor();
         await assertNoHorizontalOverflow(page, "settings profile 390");
 
         await page.goto("/settings/connections");
@@ -819,7 +793,7 @@ export default {
       run: async (page: any) => {
         await page.setViewportSize({ width: 320, height: 900 });
         await page.goto("/settings/profile");
-        await page.getByText("Public page").waitFor();
+        await page.getByRole("heading", { name: "Public page", exact: true }).waitFor();
         await setFontScale(page, 200);
         await assertNoHorizontalOverflow(page, "settings profile 320 at 200%");
 
@@ -839,7 +813,10 @@ export default {
         await signIn(page, { services: ["spotify"], at: "/settings/profile" });
 
         await page.getByLabel("Display name").waitFor();
-        assert.equal(await page.getByText("Public page").count(), 0);
+        assert.equal(
+          await page.getByRole("heading", { name: "Public page", exact: true }).count(),
+          0,
+        );
         assert.equal(
           await page.getByLabel("Username", { exact: true }).count(),
           0,

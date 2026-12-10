@@ -17,7 +17,6 @@ import { PublicPageSection } from "~/components/settings/PublicPageSection";
 import { SettingsSection } from "~/components/settings/SettingsSection";
 import {
   contactEmailOptions,
-  contactEmailVerificationLabel,
   defaultContactEmailOption,
 } from "~/lib/settings";
 import { Alert } from "~/ui/Alert";
@@ -76,7 +75,7 @@ export function ProfileSection(props: { highlighted: string | null }) {
   const contactItems = () => [
     ...contactOptions().map((option) => ({
       value: option.email.toLowerCase(),
-      label: `${option.email} — ${contactEmailVerificationLabel(option)}`,
+      label: option.email,
     })),
     { value: customContactValue, label: "Use a custom address" },
   ];
@@ -142,10 +141,23 @@ export function ProfileSection(props: { highlighted: string | null }) {
   });
 
   /**
-   * Shows a toggle's new value at once and saves it in the background. A
-   * failure puts back only the fields this change touched, so a concurrent
-   * change to another field is not undone with it.
+   * Shows a toggle's new value at once and saves it in the background. Only
+   * the fields the change touched are sent, and a slower response can never
+   * put back a value a newer change already replaced: each field remembers the
+   * latest request that touched it.
    */
+  let patchSequence = 0;
+  const latestPatch = new Map<keyof ProfileView, number>();
+
+  /**
+   * Writes run one at a time, in the order the person made them. A burst of
+   * period clicks would otherwise race at the server: a slower, older request
+   * could land last and undo the newest choice. The optimistic value is drawn
+   * immediately either way, and a field is only replaced by a response that is
+   * still the newest for it.
+   */
+  let saveChain: Promise<void> = Promise.resolve();
+
   const patch = async (value: ProfileSettingsPatch) => {
     const before = profile();
 
@@ -156,26 +168,71 @@ export function ProfileSection(props: { highlighted: string | null }) {
       first === undefined ? { ...value } : { ...value, period: first };
 
     const keys = Object.keys(optimistic) as (keyof ProfileView)[];
+    const sequence = ++patchSequence;
+
+    for (const key of keys) latestPatch.set(key, sequence);
 
     setProfile({ ...before, ...optimistic } as ProfileView);
 
-    try {
-      setProfile(await api.updateProfile(value));
-    } catch (cause) {
-      const current = profile();
+    const run = async () => {
+      try {
+        const saved = await api.updateProfile(value);
 
-      if (current !== null) {
-        const restored = { ...current };
+        setProfile((current) => {
+          if (current === null) return saved;
 
-        for (const key of keys) Object.assign(restored, { [key]: before[key] });
+          const merged = { ...current };
 
-        setProfile(restored);
+          for (const key of keys) {
+            if (latestPatch.get(key) === sequence) {
+              Object.assign(merged, { [key]: saved[key] });
+            }
+          }
+
+          return merged;
+        });
+
+        if (value.avatarService !== undefined) {
+          const state = sessionState();
+
+          if (state.status === "signed-in") {
+            const chosen =
+              value.avatarService === null
+                ? null
+                : (sessionIdentities().find(
+                    (identity) => identity.service === value.avatarService,
+                  )?.avatarUrl ?? null);
+
+            session.set({
+              ...state.data,
+              account: { ...state.data.account, avatarUrl: chosen },
+            });
+          }
+        }
+      } catch (cause) {
+        setProfile((current) => {
+          if (current === null) return current;
+
+          const restored = { ...current };
+
+          for (const key of keys) {
+            if (latestPatch.get(key) === sequence) {
+              Object.assign(restored, { [key]: before[key] });
+            }
+          }
+
+          return restored;
+        });
+
+        toast("Couldn't save that setting", {
+          description: apiFailureMessage(cause),
+        });
       }
+    };
 
-      toast("Couldn't save that setting", {
-        description: apiFailureMessage(cause),
-      });
-    }
+    saveChain = saveChain.then(run, run);
+
+    return saveChain;
   };
 
   const syncContactChoice = (current: ProfileView) => {
@@ -283,14 +340,6 @@ export function ProfileSection(props: { highlighted: string | null }) {
         (option) => option.email.toLowerCase() === email.toLowerCase(),
       ) ?? null
     );
-  };
-
-  const contactVerification = () => {
-    const current = profile();
-
-    if (current === null || current.contactEmail === null) return null;
-
-    return current.contactEmailVerified ? "Verified" : "Not verified";
   };
 
   const saveDisplayName = async () => {
@@ -505,23 +554,11 @@ export function ProfileSection(props: { highlighted: string | null }) {
                   >
                     {(email) => (
                       <div class="mt-1.5 space-y-1 text-small">
-                        <p class="min-w-0 break-words text-mute">
-                          <span
-                            class={
-                              profile()?.contactEmailVerified
-                                ? "font-medium text-up"
-                                : undefined
-                            }
-                          >
-                            {contactVerification()}
-                          </span>
-                          {/* The select already shows a linked address; only a
-                              custom one needs repeating once it is saved. */}
-                          <Show when={currentContactOption() === null}>
-                            {" · "}
-                            {email()}
-                          </Show>
-                        </p>
+                        {/* The select already shows a linked address; only a
+                            custom one needs repeating once it is saved. */}
+                        <Show when={currentContactOption() === null}>
+                          <p class="min-w-0 break-words text-mute">{email()}</p>
+                        </Show>
                         <Show when={profile()?.contactEmailVerified === false}>
                           <p class="text-mute">
                             We won't send product emails until a linked account
@@ -561,6 +598,7 @@ export function ProfileSection(props: { highlighted: string | null }) {
             loading={loading()}
             publicHost={publicHost()}
             displayName={displayName() || (account()?.displayName ?? "")}
+            identities={sessionIdentities()}
             onProfile={setProfile}
             patch={patch}
           />

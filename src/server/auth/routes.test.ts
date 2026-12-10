@@ -332,6 +332,13 @@ const insertProfile = (accountId: string, contactEmail: string | null = null) =>
     .run(accountId, contactEmail, clock.now);
 };
 
+const profileAvatar = (accountId: string) =>
+  test.database
+    .prepare(
+      "SELECT avatar_service AS avatarService FROM profiles WHERE account_id = ?",
+    )
+    .get(accountId) as { avatarService: string | null } | undefined;
+
 const contactEmail = (accountId: string) =>
   test.database
     .prepare(
@@ -604,11 +611,20 @@ describe("signin callback", () => {
 
     const profile = test.database
       .prepare(
-        "SELECT is_public AS isPublic, username FROM profiles WHERE account_id = ?",
+        "SELECT is_public AS isPublic, username, avatar_service AS avatarService FROM profiles WHERE account_id = ?",
       )
-      .get(created[0]?.id ?? "") as { isPublic: number; username: string | null };
+      .get(created[0]?.id ?? "") as {
+      isPublic: number;
+      username: string | null;
+      avatarService: string | null;
+    };
 
-    expect(profile).toEqual({ isPublic: 0, username: null });
+    // The new profile publishes the picture its sign-in provider supplied.
+    expect(profile).toEqual({
+      isPublic: 0,
+      username: null,
+      avatarService: "spotify",
+    });
 
     const linked = identities();
 
@@ -693,6 +709,47 @@ describe("signin callback", () => {
     expect(contactEmail("account-existing")).toEqual({
       contactEmail: "chosen@example.test",
       contactEmailVerified: 0,
+    });
+  });
+
+  it("starts a new profile without an avatar when the provider has none", async () => {
+    handler = makeHandler({
+      services: [
+        fakeService("spotify", {
+          auth: makeProvider(recorded, {
+            identity: () =>
+              Effect.succeed({
+                externalUserId: "provider-user",
+                displayName: "Ada Lovelace",
+                email: "ada@example.test",
+                avatarUrl: null,
+              }),
+          }),
+        }),
+      ],
+    });
+
+    await signIn();
+
+    expect(profileAvatar(accounts()[0]?.id ?? "")).toEqual({
+      avatarService: null,
+    });
+  });
+
+  it("does not replace the avatar an existing profile chose", async () => {
+    insertAccount("account-existing");
+    insertProfile("account-existing");
+    test.database
+      .prepare(
+        "UPDATE profiles SET avatar_service = 'lastfm' WHERE account_id = 'account-existing'",
+      )
+      .run();
+    insertIdentity("identity-existing", "account-existing");
+
+    await signIn();
+
+    expect(profileAvatar("account-existing")).toEqual({
+      avatarService: "lastfm",
     });
   });
 

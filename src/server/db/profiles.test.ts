@@ -45,7 +45,7 @@ describe("Profiles", () => {
       showTotals: true,
       showTopArtists: true,
       showTopTracks: true,
-      showAvatar: false,
+      avatarService: null,
       period: "30d",
       periods: ["30d"],
       marketingEmails: true,
@@ -132,19 +132,83 @@ describe("Profiles", () => {
     const profile = await run((profiles) =>
       profiles.update(
         "account-1",
-        { isPublic: true, showAvatar: true, period: "1y" },
+        { isPublic: true, avatarService: "spotify", period: "1y" },
         2_000,
       ),
     );
 
     expect(profile?.isPublic).toBe(true);
-    expect(profile?.showAvatar).toBe(true);
+    expect(profile?.avatarService).toBe("spotify");
     expect(profile?.period).toBe("1y");
     expect(profile?.showTotals).toBe(true);
     expect(profile?.showTopArtists).toBe(true);
     expect(profile?.showTopTracks).toBe(true);
     expect(profile?.marketingEmails).toBe(true);
     expect(profile?.updatedAt).toBe(2_000);
+  });
+
+  it("clears the avatar service back to the generated default", async () => {
+    const profile = await run((profiles) =>
+      Effect.gen(function* () {
+        yield* profiles.ensure("account-1", 1_000);
+        yield* profiles.update(
+          "account-1",
+          { avatarService: "spotify" },
+          2_000,
+        );
+
+        return yield* profiles.update(
+          "account-1",
+          { avatarService: null },
+          3_000,
+        );
+      }),
+    );
+
+    expect(profile?.avatarService).toBeNull();
+    expect(profile?.updatedAt).toBe(3_000);
+  });
+
+  it("sets the avatar service for a sign-in, and only for a real profile", async () => {
+    const [set, chosen, cleared, after, missing] = await run((profiles) =>
+      Effect.gen(function* () {
+        yield* profiles.ensure("account-1", 1_000);
+
+        const set = yield* profiles.setAvatarService(
+          "account-1",
+          "spotify",
+          2_000,
+        );
+        const chosen = yield* profiles.byAccount("account-1");
+        const cleared = yield* profiles.setAvatarService(
+          "account-1",
+          null,
+          3_000,
+        );
+        const after = yield* profiles.byAccount("account-1");
+        const missing = yield* profiles.setAvatarService(
+          "nope",
+          "spotify",
+          4_000,
+        );
+
+        return [
+          set,
+          chosen?.avatarService,
+          cleared,
+          after?.avatarService,
+          missing,
+        ] as const;
+      }),
+    );
+
+    expect([set, chosen, cleared, after, missing]).toEqual([
+      true,
+      "spotify",
+      true,
+      null,
+      false,
+    ]);
   });
 
   it("turns marketing emails off without touching the other settings", async () => {
@@ -314,10 +378,12 @@ describe("Profiles", () => {
     expect(page?.profile.accountId).toBe("account-1");
     // setUsername keeps the legacy column in step with the active name.
     expect(page?.profile.isPublic).toBe(true);
+    // No connection is selected and no identity has a picture, so the page
+    // draws initials: accounts.avatar_url is not the public avatar any more.
     expect(page?.account).toEqual({
       id: "account-1",
       displayName: "Oscar",
-      avatarUrl: "https://example.test/me.png",
+      avatarUrl: null,
     });
     expect(page?.username).toEqual({
       name: "oscar",
@@ -327,6 +393,57 @@ describe("Profiles", () => {
       holdUntil: null,
       createdAt: 2_000,
     });
+  });
+
+  it("takes the public avatar from the selected identity, not the earliest one", async () => {
+    await run((profiles) =>
+      Effect.gen(function* () {
+        yield* profiles.ensure("account-1", 1_000);
+        yield* profiles.setUsername("account-1", "oscar", 2_000);
+        yield* profiles.setAvatarService("account-1", "lastfm", 2_000);
+      }),
+    );
+
+    test.database
+      .prepare(
+        "INSERT INTO usernames (name, account_id, status, created_at) VALUES ('oscar', 'account-1', 'active', 2_000)",
+      )
+      .run();
+    test.database
+      .prepare(
+        "INSERT INTO identities (id, account_id, service, external_user_id, avatar_url, created_at, updated_at) VALUES ('identity-spotify', 'account-1', 'spotify', 'spotify-1', 'https://example.test/spotify.png', 1, 1), ('identity-lastfm', 'account-1', 'lastfm', 'lastfm-1', 'https://example.test/lastfm.png', 2, 2), ('identity-null', 'account-1', 'soundcloud', 'soundcloud-1', NULL, 0, 0)",
+      )
+      .run();
+
+    const page = await run((profiles) => profiles.byUsername("oscar"));
+
+    expect(page?.account.avatarUrl).toBe("https://example.test/lastfm.png");
+  });
+
+  it("falls back to no avatar when the selected identity has none", async () => {
+    await run((profiles) =>
+      Effect.gen(function* () {
+        yield* profiles.ensure("account-1", 1_000);
+        yield* profiles.setUsername("account-1", "oscar", 2_000);
+        yield* profiles.setAvatarService("account-1", "soundcloud", 2_000);
+      }),
+    );
+
+    test.database
+      .prepare(
+        "INSERT INTO usernames (name, account_id, status, created_at) VALUES ('oscar', 'account-1', 'active', 2_000)",
+      )
+      .run();
+    test.database
+      .prepare(
+        "INSERT INTO identities (id, account_id, service, external_user_id, avatar_url, created_at, updated_at) VALUES ('identity-null', 'account-1', 'soundcloud', 'soundcloud-1', NULL, 0, 0), ('identity-spotify', 'account-1', 'spotify', 'spotify-1', 'https://example.test/spotify.png', 1, 1)",
+      )
+      .run();
+
+    const page = await run((profiles) => profiles.byUsername("oscar"));
+
+    // A selected service without a picture does not borrow another one.
+    expect(page?.account.avatarUrl).toBeNull();
   });
 
   it("reports a redirecting name so the page can 301", async () => {

@@ -76,6 +76,9 @@ const overscan = 5;
 /** How far below the viewport the append-mode prefetch keeps filling. */
 const prefetchDistance = 1_400;
 
+/** Date-ranged rankings refresh quietly while the page stays open. */
+const dataRefreshIntervalMs = 300_000;
+
 const kinds = [
   { kind: "tracks", label: "Tracks", heading: "Track" },
   { kind: "artists", label: "Artists", heading: "Artist" },
@@ -1059,12 +1062,73 @@ export default function TopMusicPage() {
   shortcut(["4"], () => chooseRange("all"));
   shortcut(["t"], () => cycleKind());
 
+  /**
+   * Refreshes the pages already read, in place, so a long-open ranking picks
+   * up new plays without resetting the reader's scroll or loaded pages.
+   */
+  const refreshLoaded = async () => {
+    const request = current;
+
+    if (request === null || busy()) return;
+
+    const totalNow = total();
+    const offsets =
+      totalNow === null
+        ? Array.from(
+            { length: Math.ceil(slots().length / pageSize) },
+            (_, index) => index * pageSize,
+          )
+        : [...loadedPages].map((page) => page * pageSize);
+
+    for (const offset of offsets) {
+      try {
+        const page = await api.top(request.kind, {
+          range: request.range,
+          source: request.source,
+          limit: pageSize,
+          offset,
+        });
+
+        if (!isCurrentPage(request, current)) return;
+
+        setSlots((previous) => {
+          const filled = previous.slice();
+
+          page.rows.forEach((row, index) => {
+            const slot = offset + index;
+
+            if (slot < filled.length) filled[slot] = row;
+          });
+
+          return filled;
+        });
+      } catch {
+        // A background refresh is best effort; the visible list stands.
+        return;
+      }
+    }
+
+    void api
+      .insights({ range: request.range })
+      .then(setInsights)
+      .catch(() => {
+        // The rail keeps its last figures rather than blanking on a refresh.
+      });
+  };
+
   onSettled(() => {
     const listener = helpListener(() => setHelpOpen(true));
 
     window.addEventListener("keydown", listener);
 
-    return () => window.removeEventListener("keydown", listener);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refreshLoaded();
+    }, dataRefreshIntervalMs);
+
+    return () => {
+      window.removeEventListener("keydown", listener);
+      window.clearInterval(timer);
+    };
   });
 
   const noun = () => kindInfo().label.toLowerCase();

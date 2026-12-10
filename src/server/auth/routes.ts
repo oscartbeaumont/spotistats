@@ -855,6 +855,13 @@ const callback = (
 
         yield* profiles.ensure(account.id, at);
 
+        // A brand-new profile publishes the picture its sign-in provider
+        // supplied. Later sign-ins and links deliberately do not touch this:
+        // once the owner has a profile, only Settings changes the avatar.
+        if (identity.avatarUrl !== null) {
+          yield* profiles.setAvatarService(account.id, serviceId, at);
+        }
+
         yield* defaultContactEmail(profiles, account.id, identity, at);
 
         const linked = yield* identities.link(

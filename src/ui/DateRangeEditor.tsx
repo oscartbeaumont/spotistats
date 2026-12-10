@@ -149,7 +149,7 @@ export function DateRangeEditor(props: {
   const statusId = `range-status-${createUniqueId()}`;
 
   return (
-    <form class="flex flex-col gap-4" onSubmit={submit} novalidate>
+    <form class="flex shrink-0 flex-col gap-4" onSubmit={submit} novalidate>
       <div
         role="group"
         aria-labelledby={props.labelledBy}

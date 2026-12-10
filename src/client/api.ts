@@ -259,6 +259,10 @@ export const api = {
       }),
     ),
 
+  /** The public share page's live view, polled while it stays open. */
+  publicProfile: (username: string) =>
+    runApi(client.profile.publicProfile({ params: { username } })),
+
   /** Real portraits for the Top music artist rows, lazily and cached. */
   artistImages: (input: { names: string[] }) =>
     runApi(client.stats.artistImages({ payload: { names: input.names } })),
