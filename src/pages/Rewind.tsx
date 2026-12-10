@@ -14,7 +14,7 @@ import {
 import type { JSX } from "@solidjs/web";
 
 import type { ListeningInsights } from "~/api";
-import { captureError } from "~/client/analytics";
+import { capture, captureError } from "~/client/analytics";
 import { api, apiFailureMessage } from "~/client/api";
 import { useSession } from "~/client/session";
 import {
@@ -647,6 +647,10 @@ export default function RewindPage() {
           : (await api.week(selectedWeek)).insights;
 
       setState({ status: "ready", insights });
+      capture("rewind_viewed", {
+        range: range(),
+        autoplay: playbackRequested(),
+      });
     } catch (error) {
       captureError(error);
       setState({ status: "error", message: apiFailureMessage(error) });

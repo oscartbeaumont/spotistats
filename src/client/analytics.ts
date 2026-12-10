@@ -13,7 +13,13 @@ import { Option, Predicate, Schema } from "effect";
 import type { CaptureResult, Properties } from "posthog-js";
 import type posthog from "posthog-js";
 
-import type { UpstreamError } from "~/api";
+import type {
+  StatsRange,
+  TopKind,
+  TopListSource,
+  UpstreamError,
+} from "~/api";
+import type { TopRange } from "~/lib/paging";
 import type { RoutePage } from "~/lib/routes";
 
 export type PostHogClient = typeof posthog;
@@ -349,6 +355,37 @@ export interface AnalyticsEvents {
   /** A transfer or backup finished; its kind tells the funnels apart. */
   job_started: { kind: "import" | "transfer" | "backup" | "restore" | "merge" };
   job_finished: { kind: "import" | "transfer" | "backup" | "restore" | "merge" };
+  /** The signed-in dashboard opened, and the range it opened on. */
+  overview_viewed: { range: StatsRange };
+  /** A top list opened, with the ranking it showed. */
+  top_viewed: { kind: TopKind; range: TopRange; source: TopListSource };
+  /** The listening story opened; autoplay marks a link that started the music. */
+  rewind_viewed: { range: StatsRange; autoplay: boolean };
+  /** The Library hub opened. */
+  library_viewed: NoProperties;
+  /**
+   * A sync's plays became visible in the overview. The worker's queue is not
+   * exposed to the browser, so this is the moment the person can see: the
+   * account had no plays and now has some. `firstSync` separates that from a
+   * later sync, and `plays` is what the account holds afterwards.
+   */
+  sync_completed: { firstSync: boolean; plays: number };
+}
+
+/**
+ * The properties for a sync whose plays have just become visible.
+ *
+ * A first sync is the case where the account had no plays before, so the
+ * total afterwards is what the sync added. A later sync is only known by its
+ * result, not its delta, so its count is the account's total too.
+ */
+export function syncCompletedProperties(input: {
+  readonly plays: number;
+  readonly everPlayed: boolean | null;
+}): { readonly firstSync: boolean; readonly plays: number } | null {
+  if (input.plays <= 0) return null;
+
+  return { firstSync: input.everPlayed !== true, plays: input.plays };
 }
 
 /**

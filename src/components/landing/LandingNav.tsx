@@ -5,6 +5,7 @@ import { api } from "~/client/api";
 import { useSession } from "~/client/session";
 import { AccountMenu } from "~/components/AccountMenu";
 import { enabledServices } from "~/lib/landing";
+import { buttonStyles } from "~/ui/Button";
 import { LogoLockup } from "~/ui/Logo";
 
 import { ArrowRightIcon } from "./Icons";
@@ -80,7 +81,18 @@ export function LandingNav() {
               />
             }
           >
-            <AccountMenu />
+            <div class="flex items-center gap-2">
+              {/* The marketing page stays the site root for everyone, so a
+                  signed-in visitor needs a visible way back to their stats
+                  rather than only the avatar menu. */}
+              <a
+                href="/overview"
+                class={buttonStyles("secondary", "sm", "no-underline")}
+              >
+                Open your stats
+              </a>
+              <AccountMenu />
+            </div>
           </Show>
         </div>
       </div>
