@@ -60,7 +60,7 @@ export function PublicLayout(props: { children?: JSX.Element }) {
           {/* A public profile: the wordmark and one action. */}
           <Match when={profile()}>
             <div class="mx-auto flex w-full max-w-[1440px] items-center justify-between gap-4 px-page py-4">
-              <a href="/" aria-label="Spotistats home" class="no-underline">
+              <a href="/" aria-label="Spotistats home" class="touch-target inline-flex items-center no-underline">
                 <LogoWordmark size={34} />
               </a>
               <nav aria-label="Site" class="flex items-center gap-4 text-small">
@@ -91,13 +91,13 @@ export function PublicLayout(props: { children?: JSX.Element }) {
               <Show
                 when={legal()}
                 fallback={
-                  <a href="/" aria-label="Spotistats home" class="no-underline">
+                  <a href="/" aria-label="Spotistats home" class="touch-target inline-flex items-center no-underline">
                     <LogoWordmark size={34} />
                   </a>
                 }
               >
                 <div class="flex min-w-0 items-center gap-2">
-                  <a href="/" aria-label="Spotistats home" class="no-underline">
+                  <a href="/" aria-label="Spotistats home" class="touch-target inline-flex items-center no-underline">
                     <LogoWordmark size={34} />
                   </a>
                   <span class="hidden text-small text-mute md:inline">
@@ -129,7 +129,7 @@ export function PublicLayout(props: { children?: JSX.Element }) {
           {/* Sign-in, the sample overview and every other public page. */}
           <Match when={true}>
             <div class="mx-auto flex w-full max-w-[1440px] items-center justify-between gap-4 px-page py-4">
-              <a href="/" aria-label="Spotistats home" class="no-underline">
+              <a href="/" aria-label="Spotistats home" class="touch-target inline-flex items-center no-underline">
                 {/* The sign-in reference sets the wordmark alone; every other
                     public page keeps the tiled lockup. */}
                 {signIn() ? <LogoWordmark size={34} /> : <LogoLockup size={34} />}

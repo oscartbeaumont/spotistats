@@ -412,7 +412,7 @@ export default function TransferNewPage() {
 
         <a
           href="/library"
-          class="inline-flex items-center gap-2 text-small text-mute no-underline md:hidden"
+          class="touch-target -ml-2 inline-flex items-center gap-2 px-2 text-small text-mute no-underline md:hidden"
         >
           <ArrowLeftIcon class="size-4" />
           Transfer

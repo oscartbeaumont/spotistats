@@ -48,7 +48,10 @@ const sizes: Record<ButtonSize, string> = {
 
 function buttonClasses(variant: ButtonVariant, size: ButtonSize): string {
   return [
-    "ui-button press no-underline inline-flex select-none items-center justify-center whitespace-nowrap font-sans font-semibold",
+    // `whitespace-normal` in place of ui-sdk's nowrap: a label that no
+    // longer fits its column (a long action at 200% text) wraps onto a second
+    // line instead of pushing the button — and the page — past the viewport.
+    "ui-button press no-underline inline-flex select-none items-center justify-center whitespace-normal text-center font-sans font-semibold",
     // The colour and scale transitions live in motion.css's .ui-button rule:
     // an unlayered transition there is the only way to keep both the colours
     // and the press's scale on one property list. The disabled/aria-disabled

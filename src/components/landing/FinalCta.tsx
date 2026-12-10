@@ -26,9 +26,9 @@ export function FinalCta(props: { enabled: readonly ServiceId[] }) {
           <For each={kept}>
             {(tile) => (
               <li
-                class={`flex items-center justify-between gap-4 rounded-[16px] px-5 py-4 ${tile.tone}`}
+                class={`flex min-w-0 items-center justify-between gap-4 rounded-[16px] px-5 py-4 ${tile.tone}`}
               >
-                <span class="text-[0.9375rem] font-semibold">{tile.label}</span>
+                <span class="min-w-0 text-[0.9375rem] font-semibold">{tile.label}</span>
                 <span class="font-sans text-[1.875rem] font-bold tracking-[-0.035em]">
                   {tile.value}
                 </span>

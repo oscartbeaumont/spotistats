@@ -67,7 +67,9 @@ export function SampleOverview(props: { enabled: readonly ServiceId[] }) {
         changed.
       </p>
 
-      <div class="mt-8 grid grid-cols-2 gap-gap lg:grid-cols-4">
+      {/* The same grid as the real overview: two columns on a phone, four
+          on a wide screen, and one when enlarged text no longer fits two. */}
+      <div class="tile-grid mt-8">
         <Tile
           tone="cobalt"
           label="Listens"

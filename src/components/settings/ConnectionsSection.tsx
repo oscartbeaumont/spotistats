@@ -185,7 +185,10 @@ function ConnectionCard(
                 Allow playlist access
               </a>
             </Show>
-            <div class="ml-auto flex flex-wrap items-center gap-2">
+            {/* A minimum width of zero lets the buttons wrap onto their own
+                lines at large text instead of forcing the row wider than the
+                card. */}
+            <div class="ml-auto flex min-w-0 flex-wrap items-center gap-2">
               <Show
                 when={
                   identity().historySync === "paused" &&

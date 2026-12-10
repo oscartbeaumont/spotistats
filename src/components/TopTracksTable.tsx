@@ -99,7 +99,7 @@ export function TopTracksTable(props: {
                       {track.artistNames ?? "Unknown artist"}
                     </p>
                   </div>
-                  <span class="shrink-0 font-mono text-[0.6875rem] text-mute">
+                  <span class="min-w-0 text-right font-mono text-[0.6875rem] text-mute">
                     {track.listens.toLocaleString()} plays
                   </span>
                 </OpenInMenu>

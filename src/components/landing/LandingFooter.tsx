@@ -9,7 +9,7 @@ export function LandingFooter() {
     <footer class="border-t border-line">
       <div class="mx-auto flex w-full max-w-[1440px] flex-col gap-8 px-page py-10 md:flex-row md:items-center md:justify-between">
         <div class="flex flex-col gap-3">
-          <a href="/" aria-label="Spotistats home" class="no-underline self-start">
+          <a href="/" aria-label="Spotistats home" class="touch-target inline-flex items-center self-start no-underline">
             <LogoLockup size={26} />
           </a>
           <p class="text-small text-mute">

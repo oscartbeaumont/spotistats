@@ -55,6 +55,7 @@
   /* `min-height` rather than `height`: at 200% text the line box is taller
      than 44px, and a fixed height would clip the value. */
   [data-slot="input"] {
+    min-width: 0;
     min-height: 44px;
     padding-block: 0;
     padding-inline: 14px;
@@ -62,6 +63,7 @@
   }
 
   [data-slot="textarea"] {
+    min-width: 0;
     padding: 12px 14px;
     font-size: var(--text-body);
   }
@@ -70,7 +72,22 @@
     color: var(--color-mute);
   }
 
+  /* iOS Safari zooms the page in when a focused field's text is under 16px,
+     and leaves the zoom in place after the field loses focus. Touch devices
+     therefore get a 16px floor (still in rem, so the reader's own text size
+     only ever raises it). */
+  @media (pointer: coarse) {
+    :is(
+      [data-slot="input"],
+      [data-slot="textarea"],
+      [data-slot="select-trigger"]
+    ) {
+      font-size: max(1rem, var(--text-body));
+    }
+  }
+
   [data-slot="select-trigger"] {
+    min-width: 0;
     min-height: 44px;
     padding-inline: 14px;
     font-size: var(--text-body);
@@ -324,6 +341,10 @@
     background: var(--color-surface);
     color: var(--color-ink);
     padding: var(--space-pad);
+    /* A bottom sheet spans the screen; on a phone held sideways its edges sit
+       under the notch and the rounded corners. */
+    padding-left: calc(var(--space-pad) + var(--safe-left));
+    padding-right: calc(var(--space-pad) + var(--safe-right));
     box-shadow: 0 -18px 50px rgb(18 18 18 / 0.18);
   }
 
@@ -489,6 +510,30 @@ body {
   overflow-wrap: break-word;
 }
 
+/* The page gutter is the one horizontal inset every page, header and
+   sticky action bar shares, so the side insets belong here too. In portrait
+   and on desktop they are 0; a phone held sideways reports the notch (or the
+   rounded corners) and the padded column would otherwise run under it.
+   Unlayered, so it wins over the generated `px-page` utility. */
+.px-page {
+  padding-inline: calc(var(--space-page) + var(--safe-left))
+    calc(var(--space-page) + var(--safe-right));
+}
+
+/* The phone tab bar is chrome, not reading text: its labels and icons stop
+   growing once they would no longer fit their quarter of the screen. The
+   page itself keeps following the reader's text size. */
+@media (width < 48rem) {
+  .app-tabbar {
+    font-size: min(0.6875rem, 4.2vw);
+  }
+
+  .app-tabbar svg {
+    width: 24px;
+    height: 24px;
+  }
+}
+
 /* The KPI grid: two columns on a phone and a tablet, four from the desktop
    breakpoint (DESIGN.md -> Grid).
    The minimum is half the row, so auto-fit can never fit a third column; it
@@ -507,6 +552,24 @@ body {
 @media (width >= 75rem) {
   .tile-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* The landing hero's mosaic: two tiles per row until enlarged text no longer
+   fits them. The query is in rem so it follows the reader's text size rather
+   than the viewport alone, and the now-playing card's two-column span is
+   released so the single column is not forced back to two. */
+.hero-mosaic {
+  container-type: inline-size;
+}
+
+@container (width <= 22rem) {
+  .hero-mosaic > .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero-mosaic .col-span-2 {
+    grid-column: auto;
   }
 }
 

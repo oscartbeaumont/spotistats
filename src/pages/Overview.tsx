@@ -766,8 +766,11 @@ function SignedInOverview() {
         )}
       </Show>
 
+      {/* At 200% text the headline's intrinsic width is wider than a phone
+          column; without `*:min-w-0` the whole track grows and the page clips
+          its right edge. */}
       <div
-        class="mt-6 grid gap-gap md:grid-cols-2 xl:grid-cols-4"
+        class="mt-6 grid gap-gap *:min-w-0 md:grid-cols-2 xl:grid-cols-4"
         aria-busy={busy() ? "true" : "false"}
       >
         <Show when={state().status === "error"}>

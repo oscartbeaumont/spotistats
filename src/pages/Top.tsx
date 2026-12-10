@@ -1179,7 +1179,7 @@ export default function TopMusicPage() {
       </div>
 
       <div class="mt-6 flex flex-wrap items-end justify-between gap-x-2 gap-y-2 border-b border-line">
-        <nav aria-label="Top music kind" class="-mb-px flex gap-1">
+        <nav aria-label="Top music kind" class="-mb-px flex flex-wrap gap-1">
           <For each={kinds}>
             {(item) => (
               <a
