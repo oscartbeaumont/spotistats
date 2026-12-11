@@ -96,6 +96,14 @@ const svgNode = (
   children?: readonly OgNode[],
 ): OgNode => ({ type, props: { ...props, children } });
 
+/** An image element: Satori reads `src` and the size as attributes. */
+const imgNode = (
+  src: string,
+  width: number,
+  height: number,
+  style: CardStyle,
+): OgNode => ({ type: "img", props: { src, width, height, style } });
+
 const glyph = (size: number): OgNode =>
   svgNode("svg", { viewBox: "0 0 100 100", width: size, height: size }, [
     svgNode("rect", { x: 14, y: 52, width: 12, height: 22, rx: 6, fill: "#FF6B4A" }),
@@ -380,6 +388,34 @@ export const userCardNode = (card: UserCard): OgNode => {
     : `@${card.username} · ${periodLabel(card.period)}`;
   const artists = card.topArtists?.filter((artist) => artist.listens > 0) ?? [];
 
+  // The owner's chosen picture, else the display name's initials.
+  const avatar =
+    card.avatarUrl === null
+      ? node(
+          "div",
+          {
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            width: 72,
+            height: 72,
+            borderRadius: 36,
+            backgroundColor: lilac,
+            marginTop: 52,
+            fontSize: 26,
+            fontWeight: 700,
+            letterSpacing: "-0.01em",
+          },
+          initials(card.displayName),
+        )
+      : imgNode(card.avatarUrl, 72, 72, {
+          width: 72,
+          height: 72,
+          borderRadius: 36,
+          objectFit: "cover",
+          marginTop: 52,
+        });
+
   const stats =
     card.totals === null
       ? []
@@ -425,23 +461,7 @@ export const userCardNode = (card: UserCard): OgNode => {
     },
     [
       logoLockup(42),
-      node(
-        "div",
-        {
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          width: 72,
-          height: 72,
-          borderRadius: 36,
-          backgroundColor: lilac,
-          marginTop: 52,
-          fontSize: 26,
-          fontWeight: 700,
-          letterSpacing: "-0.01em",
-        },
-        initials(card.displayName),
-      ),
+      avatar,
       node(
         "div",
         {

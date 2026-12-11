@@ -442,10 +442,9 @@ Events: `{ type: 'phase', phase }`, `{ type: 'progress', done, total, label }`, 
 | `service-youtube-music` | `false` | Same for YouTube |
 | `service-lastfm` | `false` | Same for Last.fm |
 | `service-soundcloud` | `false` | Same for SoundCloud |
-| `feature-transfers` | `false` | Transfer wizard (backups and restore stay available) |
-| `feature-public-profiles` | `false` | `/@username`, username claim, sharing |
+| `feature-transfers` | `false` | Transfer wizard and archive restore (backups always available) |
 
-Spotify and file imports are launched, so they have no flag: `FLAGGED_SERVICE_IDS` lists only the services still behind one, and a service leaves that list as it launches.
+Spotify, file imports and public profiles are launched, so they have no flag: `FLAGGED_SERVICE_IDS` lists only the services still behind one, and a service leaves that list as it launches.
 
 A disabled service:
 - is hidden from sign-in and connect,

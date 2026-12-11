@@ -120,7 +120,7 @@ const handlerFor = (
         Layer.provide(userStores),
       ),
     ),
-    Layer.provide(ProfileGroupLive(source, resolveAccount, limiter)),
+    Layer.provide(ProfileGroupLive(resolveAccount, limiter)),
     Layer.provide(ConnectionsGroupLive(source, resolveAccount)),
     Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: "http://spotistats.test" })),
     Layer.provide(TransferGroupTestLive),
@@ -163,9 +163,7 @@ let request: (path: string, init?: RequestInit) => Promise<Response> = async () 
   new Response();
 
 const use = (
-  source: { readonly FLAGS_OVERRIDE?: string } = {
-    FLAGS_OVERRIDE: '{"feature-public-profiles":true}',
-  },
+  source: { readonly FLAGS_OVERRIDE?: string } = {},
   resolveAccount?: ProfileAccountResolver,
   limiter?: RateLimiter,
 ) => {
@@ -518,17 +516,6 @@ describe("POST /api/profile/username", () => {
     expect(await response.text()).toContain("999000");
   });
 
-  it("404s while public profiles are off", async () => {
-    use({ FLAGS_OVERRIDE: '{"feature-public-profiles":false}' });
-
-    const response = await request(
-      "/api/profile/username",
-      json("POST", { username: "melody" }),
-    );
-
-    expect(response.status).toBe(404);
-    expect(service.claimUsername).not.toHaveBeenCalled();
-  });
 });
 
 describe("DELETE /api/profile/username", () => {
@@ -544,16 +531,6 @@ describe("DELETE /api/profile/username", () => {
     expect(service.unsetUsername).toHaveBeenCalledWith("account-1");
   });
 
-  it("404s while public profiles are off", async () => {
-    use({ FLAGS_OVERRIDE: '{"feature-public-profiles":false}' });
-
-    const response = await request("/api/profile/username", {
-      method: "DELETE",
-    });
-
-    expect(response.status).toBe(404);
-    expect(service.unsetUsername).not.toHaveBeenCalled();
-  });
 });
 
 describe("GET /api/usernames/:name/available", () => {
@@ -567,18 +544,9 @@ describe("GET /api/usernames/:name/available", () => {
     expect(service.availability).toHaveBeenCalledWith("melody");
   });
 
-  it("404s while public profiles are off", async () => {
-    use({ FLAGS_OVERRIDE: '{"feature-public-profiles":false}' });
-
-    const response = await request("/api/usernames/melody/available");
-
-    expect(response.status).toBe(404);
-    expect(service.availability).not.toHaveBeenCalled();
-  });
-
   it("limits one address to 20 checks a minute", async () => {
     use(
-      { FLAGS_OVERRIDE: '{"feature-public-profiles":true}' },
+      {},
       undefined,
       createRateLimiter({ limit: 20, windowMs: 60_000 }),
     );

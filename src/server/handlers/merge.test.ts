@@ -158,7 +158,7 @@ const build = async () => {
         ),
       ),
     ),
-    Layer.provide(ProfileGroupLive({}, () => Effect.succeed("account-1"))),
+    Layer.provide(ProfileGroupLive(() => Effect.succeed("account-1"))),
     Layer.provide(ConnectionsGroupLive({}, () => Effect.succeed("account-1"))),
     Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: origin })),
     Layer.provide(ImportGroupLive({})),

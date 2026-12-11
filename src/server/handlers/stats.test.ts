@@ -137,7 +137,7 @@ const handlerFor = (
         Layer.provide(userStores),
       ),
     ),
-    Layer.provide(ProfileGroupLive({}, resolveAccount)),
+    Layer.provide(ProfileGroupLive(resolveAccount)),
     Layer.provide(ConnectionsGroupLive({}, resolveAccount)),
     Layer.provide(
       Layer.mergeAll(

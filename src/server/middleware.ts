@@ -23,7 +23,6 @@ import { Profiles as ProfilesRepo } from "./db/profiles";
 import { Sessions } from "./db/sessions";
 import { Usernames } from "./db/usernames";
 import { CloudflareEnvLive } from "./env";
-import { Flags } from "./flags";
 import { createMiddleware, type PublicProfilePage } from "./middleware-core";
 import { createOgHandler } from "./og/handler";
 import { isPostHogPath, proxyPostHog } from "./posthog";
@@ -128,20 +127,6 @@ const publicProfileService = ProfileService.layer.pipe(
   ),
 );
 
-/**
- * `feature-public-profiles` for the page. A public request has no account to
- * target, so it uses the reserved anonymous key, exactly as the share card
- * route does (T24). A disabled feature is a miss, not an explanation.
- */
-const publicProfilesEnabled = () =>
-  Effect.runPromise(
-    Effect.gen(function* () {
-      const flags = yield* Flags;
-
-      return yield* flags.isEnabled("feature-public-profiles");
-    }).pipe(Effect.provide(Flags.layer(env, "anonymous"))),
-  );
-
 /** The repository layer the sitemap reads; it shares the public page's platform. */
 const publicProfileEntries = ProfilesRepo.layer.pipe(
   Layer.provide(profilePlatform),
@@ -149,12 +134,10 @@ const publicProfileEntries = ProfilesRepo.layer.pipe(
 
 /**
  * `GET /sitemap.xml`: the static public pages plus every published profile.
- * It reads the same flag the page does, so a pre-launch sitemap lists no
- * profile URLs that would answer 404.
+ * Private profiles are absent from the list, exactly as they 404.
  */
 const sitemap = createSitemapHandler({
   origin: env.PUBLIC_ORIGIN,
-  publicProfilesEnabled,
   listPublicProfiles: () =>
     Effect.runPromise(
       Effect.flatMap(ProfilesRepo, (profiles) =>
@@ -173,14 +156,6 @@ const resolvePublicProfile = async (
   const username = parsePublicProfilePath(new URL(request.url).pathname);
 
   if (username === null) return null;
-
-  if (!(await publicProfilesEnabled())) {
-    return {
-      _tag: "miss",
-      // A miss is never cached: a name that goes private must disappear.
-      cacheControl: "no-store",
-    };
-  }
 
   const resolution = await Effect.runPromise(
     Effect.gen(function* () {

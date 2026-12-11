@@ -62,7 +62,6 @@ export const FLAG_DEFAULTS = {
   "service-lastfm": false,
   "service-soundcloud": false,
   "feature-transfers": false,
-  "feature-public-profiles": false,
 } as const satisfies Record<FlagKey, boolean>;
 
 /** Every flag, in the order `snapshot` reports it. */

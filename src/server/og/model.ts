@@ -24,6 +24,11 @@ export interface CardArtist {
 /** Everything `/@username/og.png` and `/api/me/card.png` draw. */
 export interface UserCard {
   readonly displayName: string;
+  /**
+   * The picture drawn beside the name, already a Satori-safe `src` (a data
+   * URL in production). Null falls back to the display name's initials.
+   */
+  readonly avatarUrl: string | null;
   /** Absent only for a signed-in account that has not claimed a name. */
   readonly username: string | null;
   readonly period: PublicSummaryPeriod;

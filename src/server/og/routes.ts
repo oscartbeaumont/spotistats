@@ -67,33 +67,37 @@ export const requestedVersion = (url: URL): string | null =>
 /** The outcome of the signed-in lookup. */
 export type MeCardOutcome =
   | { readonly _tag: "unauthorized" }
-  | {
-      readonly _tag: "card";
-      readonly card: UserCard;
-      /** The account id, so the caller can evaluate a flag for them. */
-      readonly targetingKey: string;
-    };
+  | { readonly _tag: "card"; readonly card: UserCard };
 
 export interface OgRouteDependencies {
   /** The current site card version, also the `v` in `siteImage`. */
   readonly siteVersion: string;
   /** The site card's footer host, without a scheme. */
   readonly host: string;
-  /**
-   * `feature-public-profiles`, evaluated for the card's audience. A public
-   * image is evaluated as `anonymous`; the signed-in card uses its account.
-   */
-  readonly publicProfilesEnabled: (targetingKey: string) => Promise<boolean>;
   readonly resolvePublic: (
     username: string,
   ) => Promise<PublicProfileResolution>;
   /** Null when the request has no valid session. */
   readonly meCard: (request: Request) => Promise<MeCardOutcome>;
+  /**
+   * Turns the chosen avatar into a Satori-safe `src`. Returning null keeps
+   * the initials, so a slow or failed picture never fails the card.
+   */
+  readonly inlineAvatar: (url: string) => Promise<string | null>;
   readonly renderSiteCard: () => Promise<Uint8Array<ArrayBuffer>>;
   readonly renderUserCard: (
     card: UserCard,
   ) => Promise<Uint8Array<ArrayBuffer>>;
 }
+
+/** Swaps in the inlined picture, or keeps the initials when it is unavailable. */
+const withAvatar = async (
+  card: UserCard,
+  inline: OgRouteDependencies["inlineAvatar"],
+): Promise<UserCard> =>
+  card.avatarUrl === null
+    ? card
+    : { ...card, avatarUrl: await inline(card.avatarUrl) };
 
 const textResponse = (body: string, status: number, cacheControl: string) =>
   new Response(body, {
@@ -176,15 +180,8 @@ export const createOgRoutes =
           return textResponse("Unauthorized", 401, privateCardCacheControl);
         }
 
-        // A disabled feature is hidden, not explained (ARCHITECTURE §9): the
-        // same 404 a private profile gives, so the route cannot be used to
-        // discover that public profiles exist.
-        if (!(await deps.publicProfilesEnabled(outcome.targetingKey))) {
-          return textResponse("Not Found", 404, missCacheControl);
-        }
-
         return imageResponse(
-          await deps.renderUserCard(outcome.card),
+          await deps.renderUserCard(await withAvatar(outcome.card, deps.inlineAvatar)),
           privateCardCacheControl,
           method,
         );
@@ -201,14 +198,6 @@ export const createOgRoutes =
       try {
         username = decodeURIComponent(rawName);
       } catch {
-        return textResponse("Not Found", 404, missCacheControl);
-      }
-
-      // The app's routing flag controls `/@username` and sharing, so the
-      // image disappears with the page. A public request has no account to
-      // target, and the reserved `anonymous` key is how Flagship scopes
-      // everyone before sign-in.
-      if (!(await deps.publicProfilesEnabled("anonymous"))) {
         return textResponse("Not Found", 404, missCacheControl);
       }
 
@@ -235,7 +224,9 @@ export const createOgRoutes =
       }
 
       return imageResponse(
-        await deps.renderUserCard(userCardOf(resolution.view)),
+        await deps.renderUserCard(
+          await withAvatar(userCardOf(resolution.view), deps.inlineAvatar),
+        ),
         profileCardCacheControl,
         method,
       );
@@ -253,6 +244,7 @@ export const createOgRoutes =
 /** The parts of a public view a card shows; hidden sections stay null. */
 const userCardOf = (view: {
   readonly displayName: string;
+  readonly avatarUrl: string | null;
   readonly username: string;
   readonly period: UserCard["period"];
   readonly totals: {
@@ -264,6 +256,7 @@ const userCardOf = (view: {
   readonly topArtists: UserCard["topArtists"];
 }): UserCard => ({
   displayName: view.displayName,
+  avatarUrl: view.avatarUrl,
   username: view.username,
   period: view.period,
   totals:

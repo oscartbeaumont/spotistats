@@ -39,8 +39,6 @@ export interface SitemapProfile {
 export interface SitemapDependencies {
   /** The canonical origin, without a trailing slash. */
   readonly origin: string;
-  /** Whether \`feature-public-profiles\` is on for an anonymous visitor. */
-  readonly publicProfilesEnabled: () => Promise<boolean>;
   readonly listPublicProfiles: () => Promise<readonly SitemapProfile[]>;
 }
 
@@ -117,9 +115,7 @@ export const createSitemapHandler =
     let profiles: readonly SitemapProfile[] = [];
 
     try {
-      if (await deps.publicProfilesEnabled()) {
-        profiles = await deps.listPublicProfiles();
-      }
+      profiles = await deps.listPublicProfiles();
     } catch (cause) {
       console.error("Sitemap profile lookup failed", cause);
     }

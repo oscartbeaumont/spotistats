@@ -122,7 +122,7 @@ const handlerFor = (options: {
         Layer.provide(userStores),
       ),
     ),
-    Layer.provide(ProfileGroupLive({}, () => Effect.succeed("account-1"))),
+    Layer.provide(ProfileGroupLive(() => Effect.succeed("account-1"))),
     Layer.provide(
       ConnectionsGroupLive(options.source ?? {}, () =>
         Effect.succeed("account-1"),

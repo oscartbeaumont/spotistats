@@ -200,10 +200,7 @@ const WeekStart = Schema.String.check(
 const del = HttpApiEndpoint.make("DELETE");
 
 /** Feature flags that are not scoped to one music service (ARCHITECTURE §9). */
-export const FeatureKey = Schema.Literals([
-  "feature-transfers",
-  "feature-public-profiles",
-]);
+export const FeatureKey = Schema.Literals(["feature-transfers"]);
 
 export type FeatureKey = typeof FeatureKey.Type;
 
@@ -821,11 +818,7 @@ const profileErrors = [
   HttpApiSchema.status(502)(UpstreamError),
 ] as const;
 
-/**
- * `feature-public-profiles` off makes the username routes 404, exactly as a
- * disabled service 404s its auth routes: a client that has the feature cached
- * must not learn why it went away (ARCHITECTURE §9).
- */
+/** The username routes share the profile errors, a rate limit and a 404. */
 const usernameErrors = [
   ...profileErrors,
   HttpApiError.NotFound,

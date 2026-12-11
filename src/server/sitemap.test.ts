@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import {
   createSitemapHandler,
@@ -15,7 +15,6 @@ const handlerFor = (
 ) =>
   createSitemapHandler({
     origin,
-    publicProfilesEnabled: async () => true,
     listPublicProfiles: async () => [],
     ...overrides,
   });
@@ -67,20 +66,6 @@ describe("createSitemapHandler", () => {
     expect(response?.headers.get("content-type")).toContain("application/xml");
     expect(response?.headers.get("cache-control")).toBe(sitemapCacheControl);
     expect(await response?.text()).toContain("<urlset");
-  });
-
-  it("skips the profile lookup while the feature is off", async () => {
-    const listPublicProfiles = vi.fn(async () => [
-      { username: "danalopez", updatedAt: 1 },
-    ]);
-
-    const response = await handlerFor({
-      publicProfilesEnabled: async () => false,
-      listPublicProfiles,
-    })(new Request(`${origin}${sitemapPath}`));
-
-    expect(listPublicProfiles).not.toHaveBeenCalled();
-    expect(await response?.text()).not.toContain("@danalopez");
   });
 
   it("still serves the static pages when the profile query fails", async () => {

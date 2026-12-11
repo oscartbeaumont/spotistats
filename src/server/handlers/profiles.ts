@@ -17,7 +17,6 @@ import { expireSessionCookie } from "../api";
 import { Accounts } from "../db/accounts";
 import { Identities } from "../db/identities";
 import { Sessions } from "../db/sessions";
-import { Flags, type FlagsSource } from "../flags";
 import { Jobs } from "../jobs/jobs";
 import { ProfileService, type ProfileUpdate } from "../profiles";
 import { UserStores } from "../userStore/client";
@@ -31,9 +30,7 @@ import {
  * `/api/profile` and `/api/usernames/:name/available` (ARCHITECTURE §11, §12).
  *
  * The signed-in account arrives through `resolveAccount`, the same hook the
- * stats group takes, so this module has no second way to authenticate. Flags
- * are evaluated for that account, which is how `feature-public-profiles` can
- * be turned on for one person before everyone.
+ * stats group takes, so this module has no second way to authenticate.
  */
 
 export type ProfileAccountResolver<R = never> = (
@@ -56,19 +53,7 @@ const clientKey = (request: HttpServerRequest): string =>
   request.headers["cf-connecting-ip"] ??
   Option.getOrElse(request.remoteAddress, () => "local");
 
-/** The flag check, scoped to this handler call's account. */
-const publicProfilesEnabled = (
-  source: FlagsSource,
-  accountId: string,
-): Effect.Effect<boolean> =>
-  Effect.gen(function* () {
-    const flags = yield* Flags;
-
-    return yield* flags.isEnabled("feature-public-profiles");
-  }).pipe(Effect.provide(Flags.layer(source, accountId)));
-
 export const ProfileGroupLive = <R = never>(
-  source: FlagsSource,
   resolveAccount: ProfileAccountResolver<R>,
   limiter: RateLimiter = usernameLookupLimiter,
 ) =>
@@ -136,13 +121,6 @@ export const ProfileGroupLive = <R = never>(
         Effect.gen(function* () {
           const accountId = yield* resolveAccount(request);
 
-          // A disabled feature is hidden, not explained: the client that has
-          // the route cached sees the same 404 a disabled service's auth
-          // route gives (ARCHITECTURE §9).
-          if (!(yield* publicProfilesEnabled(source, accountId))) {
-            return yield* new HttpApiError.NotFound({});
-          }
-
           const service = yield* ProfileService;
           const claimed = yield* service.claimUsername(
             accountId,
@@ -165,11 +143,6 @@ export const ProfileGroupLive = <R = never>(
         Effect.gen(function* () {
           const accountId = yield* resolveAccount(request);
 
-          // The username routes disappear together when the feature is off.
-          if (!(yield* publicProfilesEnabled(source, accountId))) {
-            return yield* new HttpApiError.NotFound({});
-          }
-
           const service = yield* ProfileService;
 
           return yield* service.unsetUsername(accountId);
@@ -189,11 +162,9 @@ export const ProfileGroupLive = <R = never>(
       )
       .handle("usernameAvailable", ({ request, params }) =>
         Effect.gen(function* () {
-          const accountId = yield* resolveAccount(request);
-
-          if (!(yield* publicProfilesEnabled(source, accountId))) {
-            return yield* new HttpApiError.NotFound({});
-          }
+          // Availability is for a signed-in account only; the answer itself
+          // does not depend on which account asks.
+          yield* resolveAccount(request);
 
           const decision = limiter.check(clientKey(request));
 

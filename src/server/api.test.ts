@@ -111,10 +111,7 @@ const flagDefaults = {
     lastfm: { enabled: false, capabilities: CAPABILITIES.lastfm },
     soundcloud: { enabled: false, capabilities: CAPABILITIES.soundcloud },
   },
-  features: {
-    "feature-transfers": false,
-    "feature-public-profiles": false,
-  },
+  features: { "feature-transfers": false },
 };
 
 const ApiLayer = HttpApiBuilder.layer(Api).pipe(
@@ -139,7 +136,7 @@ const ApiLayer = HttpApiBuilder.layer(Api).pipe(
   // Profiles are not under test here either; the group is completed so the
   // shared Api layer builds.
   Layer.provide(
-    ProfileGroupLive({}, (request) =>
+    ProfileGroupLive((request) =>
       withAccount(request, ({ account }) => Effect.succeed(account.id)),
     ),
   ),

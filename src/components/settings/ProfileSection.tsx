@@ -9,7 +9,7 @@ import {
 } from "@ui-sdk/solid/select";
 import { createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 
-import type { Config, ProfileSettingsPatch, ProfileView } from "~/api";
+import type { ProfileSettingsPatch, ProfileView } from "~/api";
 import { api, apiFailureMessage } from "~/client/api";
 import { rememberProfileUsername } from "~/client/profile";
 import { useSession } from "~/client/session";
@@ -40,7 +40,6 @@ export function ProfileSection(props: { highlighted: string | null }) {
   const [profile, setProfile] = createSignal<ProfileView | null>(null);
   // The design's mock domain until hydration can supply the real one.
   const [publicHost, setPublicHost] = createSignal("spotistats.app");
-  const [flags, setFlags] = createSignal<Config | null>(null);
   const [loading, setLoading] = createSignal(true);
   const [error, setError] = createSignal<string | null>(null);
 
@@ -79,35 +78,13 @@ export function ProfileSection(props: { highlighted: string | null }) {
     })),
     { value: customContactValue, label: "Use a custom address" },
   ];
-  /**
-   * The per-request config is the client's flag source (ARCHITECTURE §9), so a
-   * flag turned on for this account shows up without a reload. The embedded
-   * session snapshot is the fallback when that read fails.
-   */
-  const publicProfiles = () => {
-    const fromConfig = flags()?.features["feature-public-profiles"];
-
-    if (fromConfig !== undefined) return fromConfig;
-
-    const state = sessionState();
-
-    return (
-      state.status === "signed-in" &&
-      state.data.flags.features["feature-public-profiles"]
-    );
-  };
-
   const load = async () => {
     setLoading(true);
     setError(null);
 
     try {
-      const [loaded, config] = await Promise.all([
-        api.profile(),
-        api.config().catch(() => null),
-      ]);
+      const loaded = await api.profile();
 
-      setFlags(config);
       setProfile(loaded);
       syncContactChoice(loaded);
 
@@ -586,7 +563,7 @@ export function ProfileSection(props: { highlighted: string | null }) {
         </Show>
       </SettingsSection>
 
-      <Show when={publicProfiles() && error() === null}>
+      <Show when={error() === null}>
         <SettingsSection
           id="public-page"
           title="Public page"

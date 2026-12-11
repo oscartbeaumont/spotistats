@@ -16,6 +16,7 @@ const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
 
 const card: UserCard = {
   displayName: "Dana Lopez",
+  avatarUrl: null,
   username: "danalopez",
   period: "30d",
   totals: { listens: 1734, listeningMs: 302_100_000, artists: 96, streak: 12 },
@@ -43,19 +44,11 @@ const view = (summaryVersion: string) => ({
 
 const deps = (
   resolution: PublicProfileResolution = { _tag: "profile", view: view("abc.1") },
-  me: OgRouteDependencies["meCard"] = async () => ({
-    _tag: "card",
-    card,
-    targetingKey: "account-1",
-  }),
-  enabled: boolean | ((targetingKey: string) => Promise<boolean>) = true,
+  me: OgRouteDependencies["meCard"] = async () => ({ _tag: "card", card }),
 ): OgRouteDependencies => ({
   siteVersion: "site-1",
   host: "spotistats.test",
-  publicProfilesEnabled:
-    typeof enabled === "function"
-      ? vi.fn(enabled)
-      : vi.fn(async () => enabled),
+  inlineAvatar: vi.fn(async (url: string) => url),
   resolvePublic: vi.fn(async () => resolution),
   meCard: me,
   renderSiteCard: vi.fn(async () => png),
@@ -145,28 +138,6 @@ describe("share card routes", () => {
     );
   });
 
-  it("evaluates the public-profile flag for anonymous visitors", async () => {
-    const dependencies = deps();
-    const handler = createOgRoutes(dependencies);
-
-    await handler(request("/@danalopez/og.png?v=abc.1"));
-
-    expect(dependencies.publicProfilesEnabled).toHaveBeenCalledWith(
-      "anonymous",
-    );
-  });
-
-  it("hides a profile card while public profiles are off", async () => {
-    const dependencies = deps(undefined, undefined, false);
-    const handler = createOgRoutes(dependencies);
-    const response = await handler(request("/@danalopez/og.png?v=abc.1"));
-
-    expect(response?.status).toBe(404);
-    expect(response?.headers.get("cache-control")).toBe(missCacheControl);
-    expect(dependencies.resolvePublic).not.toHaveBeenCalled();
-    expect(dependencies.renderUserCard).not.toHaveBeenCalled();
-  });
-
   it("answers a private or unknown profile exactly like a miss", async () => {
     const handler = createOgRoutes(
       deps({ _tag: "not-found" }),
@@ -202,27 +173,6 @@ describe("share card routes", () => {
 
     expect(response?.status).toBe(200);
     expect(response?.headers.get("cache-control")).toBe(privateCardCacheControl);
-  });
-
-  it("evaluates the public-profile flag for the signed-in account", async () => {
-    const dependencies = deps();
-    const handler = createOgRoutes(dependencies);
-
-    await handler(request("/api/me/card.png"));
-
-    expect(dependencies.publicProfilesEnabled).toHaveBeenCalledWith(
-      "account-1",
-    );
-  });
-
-  it("hides the signed-in card while public profiles are off", async () => {
-    const dependencies = deps(undefined, undefined, false);
-    const handler = createOgRoutes(dependencies);
-    const response = await handler(request("/api/me/card.png"));
-
-    expect(response?.status).toBe(404);
-    expect(response?.headers.get("cache-control")).toBe(missCacheControl);
-    expect(dependencies.renderUserCard).not.toHaveBeenCalled();
   });
 
   it("turns a failed lookup or render into a typed 502", async () => {

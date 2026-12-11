@@ -101,10 +101,7 @@ const defaults = {
     },
     {},
   ),
-  features: {
-    "feature-transfers": false,
-    "feature-public-profiles": false,
-  },
+  features: { "feature-transfers": false },
 };
 
 afterEach(() => vi.restoreAllMocks());
@@ -170,11 +167,11 @@ describe("Flagship evaluation", () => {
     const binding = fakeFlagship(() => false);
 
     await withFlags({ FLAGS: binding }, (flags) =>
-      flags.isEnabled("feature-public-profiles"),
+      flags.isEnabled("feature-transfers"),
     );
 
     expect(binding.getBooleanValue).toHaveBeenCalledWith(
-      "feature-public-profiles",
+      "feature-transfers",
       false,
       { targetingKey: "anonymous" },
     );
@@ -328,7 +325,7 @@ const handlerFor = (
       ).pipe(Layer.provide(userStores)),
     ),
     Layer.provide(
-      ProfileGroupLive(source, (request) =>
+      ProfileGroupLive((request) =>
         withAccount(request, ({ account }) => Effect.succeed(account.id)),
       ),
     ),
@@ -409,7 +406,7 @@ describe("GET /api/config", () => {
       await request("/api/config");
 
       expect(binding.getBooleanValue).toHaveBeenCalledWith(
-        "feature-public-profiles",
+        "feature-transfers",
         false,
         { targetingKey: account.id },
       );
@@ -426,7 +423,7 @@ describe("GET /api/config", () => {
       await request("/api/config");
 
       expect(binding.getBooleanValue).toHaveBeenCalledWith(
-        "feature-public-profiles",
+        "feature-transfers",
         false,
         { targetingKey: "anonymous" },
       );

@@ -15,6 +15,7 @@ const pngSize = (png: Uint8Array) => {
 
 const card: UserCard = {
   displayName: "Dana Lopez",
+  avatarUrl: null,
   username: "danalopez",
   period: "30d",
   totals: { listens: 1734, listeningMs: 302_100_000, artists: 96, streak: 12 },
@@ -63,6 +64,21 @@ describe("share card renderer", () => {
     expect(Array.from(png.slice(0, 8))).toEqual([
       0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
     ]);
+    expect(pngSize(png)).toEqual({ width: cardWidth, height: cardHeight });
+  }, 30_000);
+
+  it("draws the chosen avatar when one is supplied", async () => {
+    // A 1x1 PNG is enough to prove the image path renders, without a fixture
+    // file or a network fetch.
+    const png = await renderPng(
+      userCardNode({
+        ...card,
+        avatarUrl:
+          "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      }),
+    );
+
+    expect(png.byteLength).toBeGreaterThan(2_000);
     expect(pngSize(png)).toEqual({ width: cardWidth, height: cardHeight });
   }, 30_000);
 

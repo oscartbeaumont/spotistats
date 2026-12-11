@@ -173,7 +173,7 @@ const build = async (lastfmEnabled = true) => {
       ),
     ),
     Layer.provide(
-      ProfileGroupLive({}, () => Effect.succeed("account-1")),
+      ProfileGroupLive(() => Effect.succeed("account-1")),
     ),
     Layer.provide(
       ConnectionsGroupLive({}, () => Effect.succeed("account-1")),

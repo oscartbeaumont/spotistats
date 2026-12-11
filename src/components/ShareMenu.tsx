@@ -375,10 +375,6 @@ export function OwnerShare(props: { class?: string; heading?: string }) {
 
     if (state.status !== "signed-in") return;
 
-    // The page, the username claim and sharing go live with one flag
-    // (ARCHITECTURE §9); a button for a page that 404s would be a dead end.
-    if (!state.data.flags.features["feature-public-profiles"]) return;
-
     setDisplayName(state.data.account.displayName);
 
     // One shared read for both responsive copies; it resolves to null when

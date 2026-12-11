@@ -454,7 +454,7 @@ const AppLive = HttpApiBuilder.layer(Api).pipe(
   Layer.provideMerge(ConfigGroupLive(env)),
   Layer.provideMerge(SessionGroupLive(env)),
   Layer.provideMerge(MergeGroupLive(workerEnv)),
-  Layer.provideMerge(ProfileGroupLive(env, requestAccount)),
+  Layer.provideMerge(ProfileGroupLive(requestAccount)),
   Layer.provideMerge(ConnectionsGroupLive(env, requestAccount)),
   // The manual refresh only queues; the consumer started by the queue binding
   // does the upstream call (T13).

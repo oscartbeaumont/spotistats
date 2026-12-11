@@ -9,7 +9,6 @@ import { Profiles as ProfilesRepo } from "../db/profiles";
 import { Sessions } from "../db/sessions";
 import { Usernames } from "../db/usernames";
 import { CloudflareEnvLive, type Env } from "../env";
-import { Flags } from "../flags";
 import { ProfileService, type PublicProfileResolution } from "../profiles";
 import { Session } from "../session";
 import { UserStores, UserStoresLive } from "../userStore/client";
@@ -25,6 +24,35 @@ import { createOgRoutes, type MeCardOutcome } from "./routes";
  * card's data, and the Satori renderer. It is separate from the middleware so
  * the middleware tests never load wasm.
  */
+
+/** Avatars are small; anything larger is not a profile picture. */
+const maxAvatarBytes = 512 * 1024;
+
+/**
+ * A Satori card only draws inline images, so a remote avatar is fetched and
+ * base64-encoded here. Any failure returns null, which keeps the initials:
+ * a slow or broken avatar must never fail the card.
+ */
+const inlineAvatar = async (url: string): Promise<string | null> => {
+  try {
+    const response = await fetch(url);
+    const type = response.headers.get("content-type") ?? "";
+
+    if (!response.ok || !type.startsWith("image/")) return null;
+
+    const bytes = new Uint8Array(await response.arrayBuffer());
+
+    if (bytes.byteLength === 0 || bytes.byteLength > maxAvatarBytes) return null;
+
+    let binary = "";
+
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+
+    return `data:${type};base64,${btoa(binary)}`;
+  } catch {
+    return null;
+  }
+};
 
 const cardFailure = (cause: unknown): UpstreamError =>
   new UpstreamError({
@@ -59,21 +87,6 @@ export const createOgHandler = (env: Env) => {
 
   const meServices = Layer.mergeAll(profileService, sessionService, userStores);
 
-  /**
-   * The public-profile flag for one audience. Flagship is evaluated in a
-   * request-scoped service, so every call gets a fresh answer and the same
-   * targeting rules as the page. Without a binding it falls back to the
-   * documented default, which is off.
-   */
-  const publicProfilesEnabled = async (targetingKey: string): Promise<boolean> =>
-    Effect.runPromise(
-      Effect.gen(function* () {
-        const flags = yield* Flags;
-
-        return yield* flags.isEnabled("feature-public-profiles");
-      }).pipe(Effect.provide(Flags.layer(env, targetingKey))),
-    );
-
   const resolvePublic = async (
     username: string,
   ): Promise<PublicProfileResolution> =>
@@ -107,6 +120,7 @@ export const createOgHandler = (env: Env) => {
 
         const card: UserCard = {
           displayName: resolved.account.displayName,
+          avatarUrl: resolved.account.avatarUrl,
           username: settings.username,
           period: settings.period,
           totals: settings.showTotals
@@ -120,11 +134,7 @@ export const createOgHandler = (env: Env) => {
           topArtists: settings.showTopArtists ? summary.topArtists : null,
         };
 
-        return {
-          _tag: "card",
-          card,
-          targetingKey: resolved.account.id,
-        } as const;
+        return { _tag: "card", card } as const;
       }).pipe(Effect.provide(meServices)),
     );
 
@@ -133,7 +143,7 @@ export const createOgHandler = (env: Env) => {
   return createOgRoutes({
     siteVersion: ogCardVersion,
     host,
-    publicProfilesEnabled,
+    inlineAvatar,
     resolvePublic,
     meCard,
     renderSiteCard: () => renderPng(siteCardNode(host)),
