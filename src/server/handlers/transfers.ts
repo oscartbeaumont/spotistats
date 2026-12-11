@@ -339,6 +339,21 @@ const countIf = (
   stream: Stream.Stream<unknown, ServiceError>,
 ) => (supported ? Stream.runCount(stream) : Effect.succeed(0));
 
+/**
+ * A category's count: the service's cheap total where it has one, otherwise
+ * everything the stream yields. An unsupported category is always zero.
+ */
+const countCategory = (
+  supported: boolean,
+  counted: number | null,
+  stream: () => Stream.Stream<unknown, ServiceError>,
+): Effect.Effect<number, ServiceError> =>
+  !supported
+    ? Effect.succeed(0)
+    : counted === null
+      ? countIf(true, stream())
+      : Effect.succeed(counted);
+
 const decodeTrack = (value: unknown): TrackRef | null =>
   Option.getOrNull(Schema.decodeUnknownOption(TrackRef)(value));
 
@@ -764,21 +779,35 @@ export const TransferGroupLive = (env: Env) => {
                 query.service,
               );
               const library = service.capabilities.library;
+              // A service that can report totals answers without paging the
+              // library; the rest fall back to counting their pages.
+              const known =
+                reader.counts === undefined
+                  ? {
+                      likedTracks: null,
+                      savedAlbums: null,
+                      followedArtists: null,
+                    }
+                  : yield* serviceOr(reader.counts(connection), query.service);
+
               const [likedTracks, savedAlbums, followedArtists] =
                 yield* serviceOr(
                   Effect.all(
                     [
-                      countIf(
+                      countCategory(
                         library.likedTracks !== "none",
-                        reader.likedTracks(connection),
+                        known.likedTracks,
+                        () => reader.likedTracks(connection),
                       ),
-                      countIf(
+                      countCategory(
                         library.savedAlbums !== "none",
-                        reader.savedAlbums(connection),
+                        known.savedAlbums,
+                        () => reader.savedAlbums(connection),
                       ),
-                      countIf(
+                      countCategory(
                         library.followedArtists !== "none",
-                        reader.followedArtists(connection),
+                        known.followedArtists,
+                        () => reader.followedArtists(connection),
                       ),
                     ],
                     { concurrency: 3 },

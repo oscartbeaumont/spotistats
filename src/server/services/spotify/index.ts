@@ -1028,6 +1028,39 @@ export const createSpotifyService = (
             ] as const;
           }),
       ),
+    // One request per list instead of paging the whole thing: the totals are
+    // what a transfer's category counts need, and a heavy library is minutes
+    // of pages otherwise.
+    counts: (connection) =>
+      Effect.all(
+        {
+          likedTracks: getJson(
+            connection.accessToken,
+            "/me/tracks?limit=1",
+            SavedTrackEntries,
+            { priority: "sync", scopes: ["user-library-read"] },
+          ),
+          savedAlbums: getJson(
+            connection.accessToken,
+            "/me/albums?limit=1",
+            SavedAlbumEntries,
+            { priority: "sync", scopes: ["user-library-read"] },
+          ),
+          followedArtists: getJson(
+            connection.accessToken,
+            "/me/following?type=artist&limit=1",
+            FollowedArtists,
+            { priority: "sync", scopes: ["user-follow-read"] },
+          ),
+        },
+        { concurrency: 3 },
+      ).pipe(
+        Effect.map(({ likedTracks, savedAlbums, followedArtists }) => ({
+          likedTracks: likedTracks.total ?? null,
+          savedAlbums: savedAlbums.total ?? null,
+          followedArtists: followedArtists.artists.total ?? null,
+        })),
+      ),
   };
 
   const libraryWrite: LibraryWriter = {

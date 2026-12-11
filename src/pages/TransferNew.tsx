@@ -462,6 +462,11 @@ export default function TransferNewPage() {
                 sourceLoading={sourceLoading()}
                 onRetrySource={retrySources}
               />
+              <Show when={sourceLoading()}>
+                <p class="mt-4 text-small text-mute" role="status">
+                  Reading your library. Large libraries can take a minute.
+                </p>
+              </Show>
             </Match>
             <Match when={step() === "what"}>
               <div class="grid gap-gap lg:grid-cols-[minmax(0,1fr)_320px]">

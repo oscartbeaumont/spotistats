@@ -180,6 +180,13 @@ export interface TopSource {
 }
 
 /** Reading a library. Every category the service offers streams pages. */
+/** The size of each library list; null means the service cannot tell cheaply. */
+export interface LibraryCounts {
+  readonly likedTracks: number | null;
+  readonly savedAlbums: number | null;
+  readonly followedArtists: number | null;
+}
+
 export interface LibraryReader {
   readonly playlists: (
     connection: ServiceConnection,
@@ -197,6 +204,14 @@ export interface LibraryReader {
   readonly followedArtists: (
     connection: ServiceConnection,
   ) => Stream.Stream<Page<ArtistRef>, ServiceError>;
+  /**
+   * How large each list is. A service that can answer from one page's `total`
+   * implements this so opening a transfer does not page a whole library just
+   * to show a count.
+   */
+  readonly counts?: (
+    connection: ServiceConnection,
+  ) => Effect.Effect<LibraryCounts, ServiceError>;
 }
 
 export interface NewPlaylist {
