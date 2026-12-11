@@ -285,7 +285,7 @@ export default function PublicProfilePage() {
                   src={profile().avatarUrl}
                 />
                 <div class="min-w-0">
-                  <h1 class="break-words text-[1.875rem] font-bold leading-[1.02] tracking-[-0.035em] text-ink md:text-[2.5rem]">
+                  <h1 class="break-words text-[1.75rem] font-bold leading-[1.02] tracking-[-0.035em] text-ink sm:text-[1.875rem] md:text-[2.5rem]">
                     {profile().displayName}
                   </h1>
                   <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
