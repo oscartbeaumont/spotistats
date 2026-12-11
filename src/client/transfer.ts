@@ -117,7 +117,8 @@ export function uploadFailureMessage(status: number, body: unknown): string {
     return `That file is larger than the ${maxUploadMegabytes} MB limit.`;
   }
   if (status === 401) return "Your session expired. Sign in again.";
-  if (status === 400) return "Send the backup as a .zip or a .json file.";
+  if (status === 400)
+    return "Send the backup as a .zip, .json or .json.gz file.";
 
   return "We couldn't read that file. Try the backup again.";
 }

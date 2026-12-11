@@ -2,10 +2,7 @@ import { useLocation, useNavigate } from "@solidjs/router";
 import { createEffect, onSettled } from "solid-js";
 
 import { refreshUnseenJobs } from "~/client/unseen";
-import {
-  decodeTransferParams,
-  transferTitle,
-} from "~/lib/transfer";
+import { jobNoun, jobTitle } from "~/lib/library";
 import { toast } from "~/ui/Toast";
 
 /**
@@ -32,7 +29,6 @@ export function UnseenJobs() {
 
       announced.add(job.id);
 
-      const title = transferTitle(decodeTransferParams(job.params));
       const ended =
         job.status === "succeeded"
           ? "finished"
@@ -42,8 +38,8 @@ export function UnseenJobs() {
 
       // The action navigates through the router: the toast's own link press
       // is a button press, and the router owns the page transition.
-      toast(`Your transfer ${ended}`, {
-        description: `${title} · open it to see what changed.`,
+      toast(`${jobNoun(job)} ${ended}`, {
+        description: `${jobTitle(job)} · open it to see what changed.`,
         action: {
           label: "View",
           onAction: () => navigate(`/library/jobs/${job.id}`),

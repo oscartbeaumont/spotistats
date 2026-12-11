@@ -17,6 +17,7 @@ import {
   guessCsvMapping,
   isActiveJob,
   jobDetail,
+  jobNoun,
   jobStatusLabels,
   jobStatusTone,
   jobTitle,
@@ -72,6 +73,20 @@ describe("isActiveJob", () => {
     for (const [status, active] of Object.entries(expected)) {
       expect(isActiveJob(status as JobStatus)).toBe(active);
     }
+  });
+});
+
+describe("jobNoun", () => {
+  it("names the kind of work, not always a transfer", () => {
+    expect(jobNoun(job({ kind: "backup", params: {} }))).toBe("Your backup");
+    expect(jobNoun(job({ kind: "import", params: {} }))).toBe("Your import");
+    expect(jobNoun(job({ kind: "merge", params: {} }))).toBe(
+      "Your account merge",
+    );
+    expect(jobNoun(job({ kind: "restore", params: {} }))).toBe("Your restore");
+    expect(jobNoun(job({ kind: "transfer", params: {} }))).toBe(
+      "Your transfer",
+    );
   });
 });
 

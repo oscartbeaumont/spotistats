@@ -162,6 +162,24 @@ export function jobTitle(job: JobRecord): string {
   }
 }
 
+/** The noun a toast uses for a finished job: "Your backup", "Your transfer". */
+export function jobNoun(job: JobRecord): string {
+  switch (job.kind) {
+    case "backup":
+      return "Your backup";
+    case "import":
+      return "Your import";
+    case "merge":
+      return "Your account merge";
+    case "restore":
+      return "Your restore";
+    case "transfer":
+      return "Your transfer";
+    case "migrate":
+      return "Your migration";
+  }
+}
+
 /**
  * The counts line under a row, from its result, or the live progress while it
  * runs. Null when there is nothing honest to say.

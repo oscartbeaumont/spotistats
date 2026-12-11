@@ -181,7 +181,7 @@ export function SourceStep(props: {
             </span>
             <input
               type="file"
-              accept=".zip,.json,application/zip,application/json"
+              accept=".zip,.json,.json.gz,.gz,application/zip,application/json,application/gzip"
               disabled={props.archiveBusy}
               onChange={(event) => {
                 props.onArchive(event.currentTarget.files?.[0] ?? null);

@@ -102,7 +102,7 @@ describe("upload messages", () => {
       "That file is larger than the 25 MB limit.",
     );
     expect(uploadFailureMessage(400, null)).toBe(
-      "Send the backup as a .zip or a .json file.",
+      "Send the backup as a .zip, .json or .json.gz file.",
     );
     expect(uploadFailureMessage(500, {})).toBe(
       "We couldn't read that file. Try the backup again.",
