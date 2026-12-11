@@ -113,7 +113,7 @@ export function Tile(props: {
         {/* Compact only hides the sub on a phone; the desktop tile keeps it,
             which is how the reference draws the result and landing tiles. */}
         <Show when={props.sub}>
-          <span class="hidden text-small opacity-80 md:inline">{props.sub}</span>
+          <span class="hidden text-small opacity-90 md:inline">{props.sub}</span>
         </Show>
       </p>
 
