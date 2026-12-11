@@ -374,8 +374,8 @@ export function PublicPageSection(props: {
                     </div>
                   </div>
                   <p class="text-small text-mute">
-                    Anyone with the link can open your page. Search engines are
-                    asked not to index it.
+                    Anyone with the link can open your page. It can also
+                    appear in search results.
                   </p>
                   <Show when={cooldown()}>
                     {(at) => (
@@ -635,6 +635,7 @@ export function PublicPageSection(props: {
                         checked={checked()}
                         readOnly={last()}
                         value={period}
+                        aria-label={periodLabels[period]}
                         aria-describedby={
                           last() ? "public-periods-minimum" : undefined
                         }

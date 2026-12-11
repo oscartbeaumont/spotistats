@@ -229,6 +229,9 @@ export default function PublicProfilePage() {
         const totals = () => summary().totals;
         const topArtists = () => summary().topArtists;
         const topTracks = () => summary().topTracks;
+        // Periods only mean something when at least one section is shared.
+        const sharesData = () =>
+          totals() !== null || topArtists() !== null || topTracks() !== null;
         const shareUrl = () => `${siteUrl}${profilePath(profile().username)}`;
         const perDay = () => {
           const days = periodDays(summary().period);
@@ -273,9 +276,10 @@ export default function PublicProfilePage() {
             />
 
             <header class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-              {/* A 9rem floor makes the Share button drop below the name at
-                  200% text instead of squeezing it to one letter a line. */}
-              <div class="flex min-w-[9rem] flex-1 items-center gap-3.5 md:gap-5">
+              {/* Phones give the name the whole row and wrap Share beneath it,
+                  so a name is never squeezed into a column beside the button;
+                  the 9rem floor still holds at 200% text. */}
+              <div class="flex min-w-[9rem] flex-1 basis-full items-center gap-3.5 md:basis-auto md:gap-5">
                 <ProfileAvatar
                   name={profile().displayName}
                   src={profile().avatarUrl}
@@ -303,7 +307,7 @@ export default function PublicProfilePage() {
               </div>
 
               <ShareMenu
-                class="shrink-0"
+                class="ml-auto shrink-0 md:ml-0"
                 heading="Share this profile"
                 url={shareUrl()}
                 title={seo().title}
@@ -315,7 +319,7 @@ export default function PublicProfilePage() {
             {/* One period is a label; more than one is a choice. The switcher
                 replaces the static chip and only lists what the owner enabled,
                 so a hidden period can never be selected. */}
-            <Show when={periods().length > 1}>
+            <Show when={sharesData() && periods().length > 1}>
               <Segmented
                 label="Period"
                 options={profilePeriodChoices(periods())}
@@ -473,7 +477,10 @@ export default function PublicProfilePage() {
                           <For each={tracks()}>
                             {(track, index) => (
                               <li class="flex items-center gap-3 border-t border-line px-pad py-2.5 first:border-t-0">
-                                <span class="w-5 shrink-0 font-mono text-[0.6875rem] text-mute">
+                                <span
+                                  aria-hidden="true"
+                                  class="w-5 shrink-0 font-mono text-[0.6875rem] text-mute"
+                                >
                                   {String(index() + 1).padStart(2, "0")}
                                 </span>
                                 <Show
