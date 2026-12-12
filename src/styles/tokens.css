@@ -156,13 +156,14 @@
 }
 
 /* The viewport term keeps a tile value inside its column at 200% text: a
-   pure rem size would double and clip the number against a 171px tile. */
+   pure rem size would double and clip the number against a 171px tile.
+   Figures stay proportional: the value's final width is already reserved by
+   Tile's [data-value-target] layer, so equal-width digits no longer stop a
+   count-up from moving its neighbours, and a tabular `1` opened a visible gap
+   before a thousands separator ("1 ,734"). */
 @utility text-tile-value {
   font-size: clamp(1.25rem, 5vw + 0.75rem, 2.25rem);
   font-weight: 700;
   line-height: 1;
   letter-spacing: -0.035em;
-  /* The count-up rewrites the number every frame; fixed-width figures stop the
-     digits shuffling sideways while it runs. */
-  font-variant-numeric: tabular-nums;
 }
