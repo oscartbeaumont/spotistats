@@ -79,7 +79,7 @@ export function AccountMenu(props: { class?: string }) {
             <Avatar
               name={value().displayName}
               src={value().avatarUrl}
-              size="sm"
+              size="menu"
             />
           </MenuTrigger>
           <MenuContent class="min-w-44 rounded-tile border border-line bg-surface p-1 font-sans text-small shadow-[0_18px_40px_rgb(18_18_18_/_0.16)]">

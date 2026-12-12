@@ -9,6 +9,8 @@ import { initialsFor } from "./initials";
 const sizes = {
   sm: "size-8 text-small",
   md: "size-10 text-small",
+  /** The account control: matches the 44px trigger and the button beside it. */
+  menu: "size-11 text-body",
   lg: "size-16 text-body",
 } as const;
 
