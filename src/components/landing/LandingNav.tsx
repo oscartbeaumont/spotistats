@@ -87,12 +87,19 @@ export function LandingNav() {
             <div class="flex items-center gap-2">
               {/* The marketing page stays the site root for everyone, so a
                   signed-in visitor needs a visible way back to their stats
-                  rather than only the avatar menu. */}
+                  rather than only the avatar menu. Cobalt is the page's one
+                  primary action here, so the eye lands on it before the
+                  avatar. */}
               <a
                 href="/overview"
-                class={buttonStyles("secondary", "sm", "no-underline")}
+                class={buttonStyles(
+                  "primary",
+                  "md",
+                  "group gap-2 pl-4 pr-3.5 no-underline shadow-[0_6px_16px_-4px_rgb(47_75_255_/_0.45)] hover:shadow-[0_8px_20px_-4px_rgb(47_75_255_/_0.55)]",
+                )}
               >
                 Open your stats
+                <ArrowRightIcon class="size-4 transition-transform duration-[var(--dur-hover)] group-hover:translate-x-0.5" />
               </a>
               <AccountMenu />
             </div>

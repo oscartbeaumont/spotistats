@@ -17,7 +17,7 @@ import { Avatar } from "~/ui/Avatar";
 import { toast } from "~/ui/Toast";
 
 /**
- * The account avatar and its menu: Settings, the public profile when the
+ * The account avatar and its menu: Settings, the public page when the
  * account has a username, and Sign out.
  *
  * The app shell and the landing page both show the same control, so a visitor
@@ -88,17 +88,6 @@ export function AccountMenu(props: { class?: string }) {
             </p>
             <MenuSeparator class="mb-1 h-px bg-line" />
             <MenuItem
-              value="overview"
-              class="flex min-h-10 cursor-pointer items-center rounded-control px-2.5 py-1.5 no-underline outline-none data-highlighted:bg-prev"
-              render={(item) => (
-                <a {...item} href="/overview">
-                  Overview
-                </a>
-              )}
-            >
-              Overview
-            </MenuItem>
-            <MenuItem
               value="settings"
               class="flex min-h-10 cursor-pointer items-center rounded-control px-2.5 py-1.5 no-underline outline-none data-highlighted:bg-prev"
               render={(item) => (
@@ -116,11 +105,11 @@ export function AccountMenu(props: { class?: string }) {
                   class="flex min-h-10 cursor-pointer items-center rounded-control px-2.5 py-1.5 no-underline outline-none data-highlighted:bg-prev"
                   render={(item) => (
                     <a {...item} href={`/@${name()}`}>
-                      Your profile
+                      Your public page
                     </a>
                   )}
                 >
-                  Your profile
+                  Your public page
                 </MenuItem>
               )}
             </Show>
