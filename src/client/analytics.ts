@@ -14,6 +14,7 @@ import type { CaptureResult, Properties } from "posthog-js";
 import type posthog from "posthog-js";
 
 import type {
+  ServiceId,
   StatsRange,
   TopKind,
   TopListSource,
@@ -352,6 +353,8 @@ export interface AnalyticsEvents {
   login_succeeded: NoProperties;
   login_failed: { reason: LoginFailureReason };
   logout: NoProperties;
+  /** The history-sync switch changed for one connected service. */
+  history_sync_changed: { service: ServiceId; enabled: boolean };
   /** A transfer or backup finished; its kind tells the funnels apart. */
   job_started: { kind: "import" | "transfer" | "backup" | "restore" | "merge" };
   job_finished: { kind: "import" | "transfer" | "backup" | "restore" | "merge" };
