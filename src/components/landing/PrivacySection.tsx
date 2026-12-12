@@ -34,7 +34,7 @@ export function PrivacySection() {
   return (
     <section id="privacy" class="bg-ink text-white">
       <div class="mx-auto flex w-full max-w-[1440px] flex-col gap-8 px-page py-12 lg:flex-row lg:items-center lg:justify-between lg:gap-16 lg:py-14">
-        <div class="max-w-[460px]">
+        <div class="reveal max-w-[460px]">
           <p class="font-mono text-small text-butter">Privacy</p>
           <h2 class="mt-2 text-h2 text-white">You control your data.</h2>
           <p class="mt-3 text-body leading-[1.5] text-white/70">
@@ -50,7 +50,7 @@ export function PrivacySection() {
           </a>
         </div>
 
-        <ul class="grid flex-1 gap-3 sm:grid-cols-2">
+        <ul class="reveal grid flex-1 gap-3 sm:grid-cols-2">
           <For each={points}>
             {(point) => (
               <li class="flex items-start gap-3 rounded-tile border border-white/10 bg-white/5 p-4">

@@ -97,7 +97,7 @@ export function ServicePills(props: { enabled: readonly ServiceId[] }) {
             </p>
           </div>
 
-          <ul class="divide-y divide-line overflow-hidden rounded-tile bg-surface md:flex md:flex-1 md:flex-wrap md:items-center md:justify-end md:gap-2 md:divide-y-0 md:overflow-visible md:rounded-none md:bg-transparent">
+          <ul class="reveal divide-y divide-line overflow-hidden rounded-tile bg-surface md:flex md:flex-1 md:flex-wrap md:items-center md:justify-end md:gap-2 md:divide-y-0 md:overflow-visible md:rounded-none md:bg-transparent">
             <For each={landingServiceOrder}>
               {(id) => (
                 <li class="md:min-w-0">

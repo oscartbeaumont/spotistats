@@ -61,6 +61,35 @@ html[data-page-enter] .page-enter > * {
   animation-fill-mode: backwards;
 }
 
+/* The sections below the hero sit off screen while `page-enter` plays on a
+   document load, so a phone never sees that entrance. A view() timeline plays
+   the reveal as each block scrolls in instead. The rule only exists behind the
+   support and reduced-motion guards, so without either the block just shows;
+   that is why there is no reduced-motion override at the end of the file.
+   `--i` shifts a block's range down, for a group that arrives one by one. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .reveal {
+      animation: reveal linear both;
+      animation-timeline: view();
+      animation-range:
+        entry calc(var(--i, 0) * 8%)
+        entry calc(55% + var(--i, 0) * 8%);
+    }
+  }
+}
+
+@keyframes reveal {
+  from {
+    opacity: 0;
+    translate: 0 24px;
+  }
+  to {
+    opacity: 1;
+    translate: none;
+  }
+}
+
 /* Charts: bars grow from the baseline, left to right. The height itself is
    never animated, so a new range only changes the target height. */
 @keyframes bar-grow {
