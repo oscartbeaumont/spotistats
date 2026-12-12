@@ -14,6 +14,7 @@ import {
   type Connection,
   type SessionIdentity,
 } from "~/api";
+import { capture } from "~/client/analytics";
 import { api, apiFailureMessage } from "~/client/api";
 import { missingWriteScopes, scopeUpgradeHref } from "~/client/scopes";
 import { useSession } from "~/client/session";
@@ -385,6 +386,10 @@ export function ConnectionsSection() {
       updateIdentity(id, {
         historySync: updated.identity.historySync,
         historyConsentedAt: updated.identity.historyConsentedAt,
+      });
+      capture("history_sync_changed", {
+        service: updated.identity.service,
+        enabled,
       });
     } catch (cause) {
       toast("Couldn't change history sync", {

@@ -44,6 +44,7 @@ import {
   headlineFor,
   noDataHeadline,
 } from "~/lib/headline";
+import { historyEnableTarget } from "~/lib/history";
 import {
   browserTimezoneOffset,
   formatDayShort,
@@ -235,6 +236,60 @@ function SignedInOverview() {
       current.status === "signed-in" &&
       current.data.identities.some((identity) => identity.historySync === "on")
     );
+  };
+
+  /** The connection the first-run card may switch on, if there is one. */
+  const historyTarget = () => {
+    const current = session.state();
+
+    return current.status === "signed-in"
+      ? historyEnableTarget(
+          current.data.identities,
+          (service) =>
+            current.data.flags.services[service]?.capabilities.history.api ??
+            "none",
+        )
+      : null;
+  };
+
+  /**
+   * Turns history on from the first-run card. It is the same switch as
+   * Connections: the API records the consent, the session snapshot follows,
+   * and the event makes the step measurable.
+   */
+  const enableHistory = async () => {
+    const target = historyTarget();
+
+    if (target === null) {
+      throw new Error("No connected service can record history.");
+    }
+
+    try {
+      const updated = await api.setConnectionSync(target.id, "on");
+      const current = session.state();
+
+      if (current.status === "signed-in") {
+        session.set({
+          ...current.data,
+          identities: current.data.identities.map((identity) =>
+            identity.id === target.id
+              ? {
+                  ...identity,
+                  historySync: updated.identity.historySync,
+                  historyConsentedAt: updated.identity.historyConsentedAt,
+                }
+              : identity,
+          ),
+        });
+      }
+
+      capture("history_sync_changed", {
+        service: target.service,
+        enabled: true,
+      });
+    } catch (cause) {
+      throw new Error(apiFailureMessage(cause), { cause });
+    }
   };
 
   const view = () => {
@@ -870,7 +925,12 @@ function SignedInOverview() {
                   // A first-run account has no numbers to draw. The action
                   // card takes the tiles' place instead of four dead "—"s.
                   <Show when={nothingYet()} fallback={<EmptyTiles />}>
-                    <StatsWelcome historyOn={historyOn()} />
+                    <StatsWelcome
+                      historyOn={historyOn()}
+                      onEnableHistory={
+                        historyTarget() === null ? undefined : enableHistory
+                      }
+                    />
                   </Show>
                 }
               >
