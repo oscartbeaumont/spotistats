@@ -40,7 +40,7 @@ export default {
         await page
           .getByRole("heading", { name: /Keep a full history of your listening/i })
           .waitFor();
-        await page.getByRole("link", { name: /Try without an account/ }).first().waitFor();
+        await page.getByRole("link", { name: /Try (?:without an account|the demo)/ }).first().waitFor();
         assert.match(await page.title(), /Spotistats/);
 
         const config = await configOf(page);
@@ -154,7 +154,7 @@ export default {
       run: async (page: any) => {
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.goto("/");
-        await page.getByRole("link", { name: /Try without an account/ }).first().click();
+        await page.getByRole("link", { name: /Try (?:without an account|the demo)/ }).first().click();
         await page.waitForURL(
           (url: URL) =>
             url.pathname === "/overview" && url.searchParams.get("sample") === "1",
@@ -181,7 +181,7 @@ export default {
         await page.getByRole("heading", { name: /Keep a full history of your listening/i }).waitFor();
         await page.waitForTimeout(1200);
         await assertNoHorizontalOverflow(page, "landing 768");
-        await page.getByRole("link", { name: /Try without an account/ }).first().waitFor();
+        await page.getByRole("link", { name: /Try (?:without an account|the demo)/ }).first().waitFor();
       },
     },
     {

@@ -30,7 +30,7 @@ export function HeroMosaic() {
     // container query behind `.hero-mosaic` is written in rem, so it follows
     // the reader's text size rather than the viewport alone.
     <div aria-hidden="true" class="hero-mosaic min-w-0">
-      <div class="grid grid-cols-2 gap-4">
+      <div class="grid grid-cols-2 gap-3 md:gap-4">
         <div class="enter min-w-0" style={tileDelay(0)}>
           <Tile
             tone="cobalt"

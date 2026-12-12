@@ -14,8 +14,9 @@ import { ServicePills } from "~/components/landing/ServicePills";
 import { StartActions } from "~/components/landing/StartActions";
 import { SkipLink } from "~/components/SkipLink";
 
+// "Free and open source" is the eyebrow chip above the headline now, so the
+// list only carries the promises the chip does not already make.
 const trust = [
-  "Free and open source",
   "History is off by default",
   "Export or delete anytime",
 ] as const;
@@ -61,26 +62,46 @@ export default function LandingPage() {
       <LandingNav />
 
       <main id="main-content" tabindex="-1" class="page-enter flex-1">
-        <section class="mx-auto w-full max-w-[1440px] px-page pb-14 pt-8 md:pb-20 md:pt-14">
-          <div class="grid items-center gap-12 lg:gap-14 xl:grid-cols-[minmax(0,1fr)_640px]">
+        <section class="mx-auto w-full max-w-[1440px] px-page pb-14 pt-4 md:pb-20 md:pt-14">
+          <div class="grid items-center gap-8 md:gap-12 lg:gap-14 xl:grid-cols-[minmax(0,1fr)_640px]">
             <div class="min-w-0">
+              {/* The three bars are the product's own equaliser, so the first
+                  thing above the headline already reads as live listening. */}
+              <p class="mb-4 inline-flex items-center gap-1.5 rounded-pill border border-line bg-surface px-2.5 py-1 text-small font-medium text-ink md:mb-6">
+                <span
+                  class="flex h-3 items-end justify-between gap-[2px]"
+                  aria-hidden="true"
+                >
+                  <span class="equaliser-bar h-full w-[2px] rounded-pill bg-cobalt" />
+                  <span class="equaliser-bar h-full w-[2px] rounded-pill bg-cobalt" />
+                  <span class="equaliser-bar h-full w-[2px] rounded-pill bg-cobalt" />
+                </span>
+                Free and open source
+              </p>
+
               <h1 class="max-w-[15ch] hyphens-auto text-display text-ink">
                 Keep a full history of your listening.
               </h1>
 
-              <p class="mt-6 max-w-[560px] text-[0.9375rem] leading-[1.5] text-ink/80 md:text-[1.25rem]">
-                Spotify only shows your last 50 plays. Turn on history and
-                Spotistats saves every play from then on, with your top artists,
-                tracks, streaks and listening time.
+              <p class="mt-4 max-w-[560px] text-[0.9375rem] leading-[1.5] text-ink/80 md:mt-6 md:text-[1.25rem]">
+                {/* The phone copy is one sentence shorter: the mosaic is the
+                    proof of the rest, and it has to reach the first screen. */}
+                <span class="md:hidden">
+                  Spotify only shows your last 50 plays. Spotistats keeps every
+                  one, with your top artists, streaks and listening time.
+                </span>
+                <span class="hidden md:inline">
+                  Spotify only shows your last 50 plays. Turn on history and
+                  Spotistats saves every play from then on, with your top
+                  artists, tracks, streaks and listening time.
+                </span>
               </p>
 
-              <StartActions enabled={enabled()} class="mt-7" />
+              <StartActions enabled={enabled()} class="mt-6 md:mt-7" />
 
-              <ul class="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-small text-mute">
-                {trust.map((item, index) => (
-                  <li
-                    class={`flex items-center gap-1.5 ${index === 2 ? "max-md:hidden" : ""}`}
-                  >
+              <ul class="flex flex-wrap items-center gap-x-5 gap-y-2 text-small text-mute max-md:hidden md:mt-6">
+                {trust.map((item) => (
+                  <li class="flex items-center gap-1.5">
                     <CheckIcon class="size-[15px] shrink-0" />
                     {item}
                   </li>

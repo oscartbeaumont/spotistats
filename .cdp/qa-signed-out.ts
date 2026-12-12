@@ -16,7 +16,7 @@ export default {
           .getByRole("heading", { name: /Keep a full history of your listening/i })
           .waitFor();
         await page
-          .getByRole("link", { name: /Try without an account/ })
+          .getByRole("link", { name: /Try (?:without an account|the demo)/ })
           .first()
           .waitFor();
         assert.match(await page.title(), /Spotistats/);

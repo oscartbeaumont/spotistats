@@ -56,7 +56,7 @@ export function LandingNav() {
       {/* The logo and the account slot wrap onto a second row instead of
           overflowing: at 320px, or with enlarged text, the signed-in slot is
           wider than what is left beside the wordmark. */}
-      <div class="mx-auto flex min-h-[72px] w-full max-w-[1440px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-page py-3 md:h-[72px] md:flex-nowrap md:py-0">
+      <div class="mx-auto flex min-h-[60px] w-full max-w-[1440px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-page py-3 md:h-[72px] md:flex-nowrap md:py-0">
         <a href="/" aria-label="Spotistats home" class="touch-target inline-flex shrink-0 items-center no-underline">
           <LogoLockup size={28} class="max-md:gap-2" />
         </a>
