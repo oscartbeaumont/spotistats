@@ -79,6 +79,15 @@ export function bootstrapClient(session: SessionStore): void {
   }
 }
 
+// iOS Safari only applies `:active` to an element once the document has a
+// touch listener, and the press feedback on buttons and tiles (motion.css)
+// relies on it. One inert, passive listener is enough: it never handles the
+// touch or delays the scroll. Guarded because this module is also evaluated
+// during the server render.
+if (typeof window !== "undefined") {
+  document.addEventListener("touchstart", () => {}, { passive: true });
+}
+
 // Register as early as possible: a lazy route chunk can fail during the first
 // render, before `bootstrapClient` runs. Guarded because this module is also
 // evaluated during the server render.

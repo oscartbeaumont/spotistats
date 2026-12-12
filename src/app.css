@@ -406,6 +406,17 @@
     margin-right: max(16px, var(--safe-right));
   }
 
+  /* ui-sdk shows the region as a manual popover, so it sits in the top layer
+     behind a transparent, full-viewport ::backdrop. Safari 26 samples its
+     bars from what covers the page, reads that backdrop as a dimming layer,
+     and paints the status bar and the toolbar area as solid paper, which cuts
+     the page off at a hard edge above the floating toolbar. With no backdrop
+     box there is nothing to sample, so content scrolls under the bars as iOS
+     intends. */
+  [data-slot="toast-region"]::backdrop {
+    display: none;
+  }
+
   /* The mini player sits above the tab bar, so a toast clears both. The
      overview batch puts the marker on the strip when it is mounted. */
   @media (width < 48rem) {
@@ -660,13 +671,16 @@ a {
   font-size: var(--text-small);
   font-weight: 600;
   text-decoration: none;
-  box-shadow: 0 18px 40px rgb(18 18 18 / 0.18);
   transform: translateY(calc(-100% - 1rem));
   transition: transform var(--dur-hover) var(--ease-out);
 }
 
+/* The shadow only belongs to the control while it is on screen. Parked above
+   the viewport it still paints, and its blur bled a grey smear into the strip
+   under the status bar. */
 .skip-link:focus-visible {
   transform: none;
+  box-shadow: 0 18px 40px rgb(18 18 18 / 0.18);
 }
 
 /* The skip target is a container, not a control, so it must not draw the
