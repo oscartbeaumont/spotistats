@@ -42,7 +42,6 @@ const sessionId = createHash("sha256").update(token).digest("hex");
 
 const flags = (overrides: Record<string, boolean> = {}) =>
   JSON.stringify({
-    "feature-transfers": true,
     "service-soundcloud": true,
     "service-youtube-music": false,
     "service-lastfm": false,
@@ -365,19 +364,6 @@ describe("the transfers API", () => {
 
     expect(response.status).toBe(200);
     expect(body).toMatchObject({ kind: "restore", status: "queued" });
-  });
-
-  it("hides the route when the transfer feature is off", async () => {
-    Object.assign(env, {
-      FLAGS_OVERRIDE: flags({ "feature-transfers": false }),
-    });
-
-    const response = await request(
-      "/api/transfers",
-      signedIn({ method: "POST", body: transferBody() }),
-    );
-
-    expect(response.status).toBe(404);
   });
 
   it("refuses a mutable request from another origin", async () => {

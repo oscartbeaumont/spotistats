@@ -18,6 +18,7 @@ import {
   decodeTransferResult,
   draftProblem,
   draftService,
+  enabledIdentities,
   estimateMinutes,
   initialDraft,
   librarySummary,
@@ -186,6 +187,18 @@ describe("capabilities", () => {
     expect(librarySummary(capabilities({ likedTracks: "none" }))).toBe(
       "playlists, saved albums, followed artists",
     );
+  });
+
+  it("drops a connected service that is still behind its own flag", () => {
+    const identities = [
+      { service: "spotify" },
+      { service: "lastfm" },
+      { service: "soundcloud" },
+    ] as const;
+
+    expect(
+      enabledIdentities(identities, (service) => service !== "soundcloud"),
+    ).toEqual([{ service: "spotify" }, { service: "lastfm" }]);
   });
 
   it("filters connected services into sources and targets", () => {

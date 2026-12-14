@@ -27,14 +27,12 @@ const DownloadIcon = () => (
  * Backing up and restoring, the second of the Library's main jobs.
  *
  * Both halves are one idea (a copy you own, and the way back), so they share a
- * tile: backup is the button, restore the quieter action under it. Restore
- * writes through the transfer workflow, so it only appears with transfers on.
+ * tile: backup is the button, restore the quieter action under it.
  */
 export function KeepCopyCard(props: {
   identities: readonly SessionIdentity[];
   config: Config | null;
   canBackup: boolean;
-  restoreOn: boolean;
   onBackup: () => void;
   onStarted: (job: JobRecord) => void;
 }) {
@@ -63,7 +61,7 @@ export function KeepCopyCard(props: {
           </Button>
         </Show>
 
-        <Show when={props.restoreOn ? props.config : null}>
+        <Show when={props.config}>
           {(config) => (
             <RestoreAction
               identities={props.identities}

@@ -199,11 +199,6 @@ const WeekStart = Schema.String.check(
 
 const del = HttpApiEndpoint.make("DELETE");
 
-/** Feature flags that are not scoped to one music service (ARCHITECTURE §9). */
-export const FeatureKey = Schema.Literals(["feature-transfers"]);
-
-export type FeatureKey = typeof FeatureKey.Type;
-
 /** How much of one library category a service can do. */
 export const LibraryAccess = Schema.Literals(["none", "read", "readwrite"]);
 
@@ -267,17 +262,16 @@ export type Capabilities = typeof Capabilities.Type;
 
 /**
  * `GET /api/config`: what the app may offer this request's account right
- * now. Disabled services and features are absent from the UI, and their
- * routes refuse the request, so the client and the worker read one answer.
- * Capabilities travel even when a service is off, so the landing page can say
- * what is planned and the UI can explain why a transfer target is disabled.
+ * now. A disabled service is absent from the UI, and its routes refuse the
+ * request, so the client and the worker read one answer. Capabilities travel
+ * even when a service is off, so the landing page can say what is planned and
+ * the UI can explain why a transfer target is disabled.
  */
 export const Config = Schema.Struct({
   services: Schema.Record(
     ServiceId,
     Schema.Struct({ enabled: Schema.Boolean, capabilities: Capabilities }),
   ),
-  features: Schema.Record(FeatureKey, Schema.Boolean),
 });
 
 export type Config = typeof Config.Type;

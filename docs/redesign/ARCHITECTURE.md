@@ -442,20 +442,19 @@ Events: `{ type: 'phase', phase }`, `{ type: 'progress', done, total, label }`, 
 | `service-youtube-music` | `false` | Same for YouTube |
 | `service-lastfm` | `false` | Same for Last.fm |
 | `service-soundcloud` | `false` | Same for SoundCloud |
-| `feature-transfers` | `false` | Transfer wizard and archive restore (backups always available) |
 
-Spotify, file imports and public profiles are launched, so they have no flag: `FLAGGED_SERVICE_IDS` lists only the services still behind one, and a service leaves that list as it launches.
+Spotify, file imports, public profiles and transfers are launched, so they have no flag: `FLAGGED_SERVICE_IDS` lists only the services still behind one, and a service leaves that list as it launches.
 
 A disabled service:
 - is hidden from sign-in and connect,
 - shows as *Planned* on the landing page,
 - 404s its auth routes,
 - is skipped by cron (sync paused, nothing deleted),
-- can't be a transfer source or target.
+- can't be a transfer source or target, even when an older connection to it still exists.
 
 Its existing plays still count in stats, labelled by source.
 
-The client gets flags through `GET /api/config` (and SSR) as `{ services: { [id]: { enabled, capabilities } }, features: { … } }`.
+The client gets flags through `GET /api/config` (and SSR) as `{ services: { [id]: { enabled, capabilities } } }`.
 
 **Local development and tests:** `FLAGS_OVERRIDE` (JSON text var, dev only) short-circuits evaluation, because miniflare support for Flagship may lag. Tests inject a `Flags` layer.
 

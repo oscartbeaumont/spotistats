@@ -57,7 +57,6 @@ const snapshot: SessionResponse = {
       lastfm: service,
       soundcloud: service,
     },
-    features: { "feature-transfers": false },
   },
 };
 

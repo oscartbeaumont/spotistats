@@ -1,16 +1,16 @@
 import { Context, Effect, Layer, Ref } from "effect";
 
-import { FeatureKey, type Config, ServiceId } from "~/api";
+import { type Config, ServiceId } from "~/api";
 
 import { capabilitiesOf } from "./services/capabilities";
 
 /**
  * Cloudflare Flagship flags (ARCHITECTURE §9).
  *
- * One place decides whether a service or a feature is on. Every decision is
- * made for a targeting key, so a flag can be turned on for one account before
- * it is turned on for everyone, and the answer is cached for the request: a
- * page that reads a flag twice, or through `snapshot`, asks Flagship once.
+ * One place decides whether a service is on. Every decision is made for a
+ * targeting key, so a flag can be turned on for one account before it is
+ * turned on for everyone, and the answer is cached for the request: a page
+ * that reads a flag twice, or through `snapshot`, asks Flagship once.
  */
 
 /**
@@ -36,10 +36,8 @@ export type ServiceFlagKey = ReturnType<typeof serviceFlagKey>;
 /** Every music service, in the order the contract lists them. */
 export const SERVICE_IDS = ServiceId.literals;
 
-/** The features that are not scoped to one music service. */
-export const FEATURE_KEYS = FeatureKey.literals;
-
-export type FlagKey = ServiceFlagKey | FeatureKey;
+/** Every flag the app evaluates. */
+export type FlagKey = ServiceFlagKey;
 
 /**
  * Whether a service is still behind a flag. Spotify is launched, so it has no
@@ -53,22 +51,20 @@ export const isFlaggedService = (id: ServiceId): id is FlaggedServiceId =>
 /**
  * What each flag is worth when Flagship cannot answer. A missing binding, an
  * evaluation error and a flag that was never created all resolve here, so the
- * Worker still serves a coherent app with Flagship offline. Only imports are
- * on before launch; the other services and features are dark.
+ * Worker still serves a coherent app with Flagship offline. Only Spotify is
+ * launched; the other services are dark.
  */
 export const FLAG_DEFAULTS = {
   "service-apple-music": false,
   "service-youtube-music": false,
   "service-lastfm": false,
   "service-soundcloud": false,
-  "feature-transfers": false,
 } as const satisfies Record<FlagKey, boolean>;
 
 /** Every flag, in the order `snapshot` reports it. */
-export const FLAG_KEYS: readonly FlagKey[] = [
-  ...FLAGGED_SERVICE_IDS.map(serviceFlagKey),
-  ...FEATURE_KEYS,
-];
+export const FLAG_KEYS: readonly FlagKey[] = FLAGGED_SERVICE_IDS.map(
+  serviceFlagKey,
+);
 
 /**
  * The bindings Flagship needs. Structural rather than `Env` so a test can pass
@@ -143,7 +139,7 @@ const make = (source: FlagsSource, targetingKey: string) =>
     const overrides = readOverride(source.FLAGS_OVERRIDE);
     const cache = yield* Ref.make(new Map<FlagKey, boolean>());
     // One warning per request: `snapshot` evaluates every flag, and a broken
-    // binding would otherwise print eight identical lines.
+    // binding would otherwise print the same line for each one.
     const warned = yield* Ref.make(false);
 
     const defaultValue = (key: FlagKey) => FLAG_DEFAULTS[key];
@@ -206,15 +202,10 @@ const make = (source: FlagsSource, targetingKey: string) =>
             { enabled, capabilities: capabilitiesOf(id) },
           ] as const),
         );
-        const features = yield* Effect.forEach(FEATURE_KEYS, (key) =>
-          Effect.map(isEnabled(key), (enabled) => [key, enabled] as const),
-        );
-
-        // `Object.fromEntries` loses the literal keys; the maps above are built
-        // from exactly the contract's lists, so the shape is the contract's.
+        // `Object.fromEntries` loses the literal keys; the map above is built
+        // from exactly the contract's list, so the shape is the contract's.
         return {
           services: Object.fromEntries(services) as Config["services"],
-          features: Object.fromEntries(features) as Config["features"],
         };
       });
 

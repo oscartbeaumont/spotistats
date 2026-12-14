@@ -111,7 +111,6 @@ const flagDefaults = {
     lastfm: { enabled: false, capabilities: CAPABILITIES.lastfm },
     soundcloud: { enabled: false, capabilities: CAPABILITIES.soundcloud },
   },
-  features: { "feature-transfers": false },
 };
 
 const ApiLayer = HttpApiBuilder.layer(Api).pipe(

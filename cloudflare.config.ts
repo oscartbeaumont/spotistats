@@ -150,23 +150,14 @@ export default defineConfig(({ isPreview, mode }) => ({
     // CI passes `--mode production`, and a preview shares the production D1
     // database. The `!isPreview` guard keeps the local flag override and the
     // dev sign-in secret out of it either way.
-    //
-    // Public profiles are the one opt-in feature a local run needs: their page
-    // is server-rendered, so a browser scenario cannot stub it at the network
-    // boundary, and T33/T34 need the real username and summary flow. Production
-    // keeps the documented default (off) until launch.
     env:
       mode === "development" && !isPreview
         ? {
             ...env,
-            // A local run can turn any flag on for QA without editing this
-            // file: `FLAGS_OVERRIDE='{"feature-transfers":true}' pnpm dev`.
-            // The default keeps public profiles on locally, because their page
-            // is server-rendered and a browser scenario cannot stub it; the
-            // production default stays off.
+            // A local run can turn any service flag on for QA without editing
+            // this file: `FLAGS_OVERRIDE='{"service-lastfm":true}' pnpm dev`.
             FLAGS_OVERRIDE: bindings.text<string>(
-              process.env.FLAGS_OVERRIDE ??
-                JSON.stringify({ "feature-public-profiles": true }),
+              process.env.FLAGS_OVERRIDE ?? "{}",
             ),
             // The QA sign-in route (POST /__dev/session). Declared as a
             // secret so a local `.dev.vars` supplies it: a text default is

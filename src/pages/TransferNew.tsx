@@ -30,6 +30,7 @@ import { StepSegments, Stepper, type Step } from "~/components/transfer/Stepper"
 import {
   decodeTransferParams,
   draftProblem,
+  enabledIdentities,
   draftService,
   estimateMinutes,
   initialDraft,
@@ -107,10 +108,18 @@ export default function TransferNewPage() {
   const index = () => stepIndex(step());
   const current = () => transferSteps[index()] ?? transferSteps[0];
 
-  const identities = (): readonly SessionIdentity[] => {
+  /** The connected services this account may use right now. */
+  const usableIdentities = (): readonly SessionIdentity[] => {
     const state = session.state();
 
-    return state.status === "signed-in" ? state.data.identities : [];
+    if (state.status !== "signed-in") return [];
+
+    const services = state.data.flags.services;
+
+    return enabledIdentities(
+      state.data.identities,
+      (service) => services[service]?.enabled === true,
+    );
   };
 
   const capabilities = (service: ServiceId): Capabilities => {
@@ -320,7 +329,7 @@ export default function TransferNewPage() {
     }
 
     const scope = ensureWriteScopes(target, "/library/transfer", {
-      identities: identities(),
+      identities: usableIdentities(),
     });
 
     if (scope === "redirecting") return;
@@ -450,7 +459,7 @@ export default function TransferNewPage() {
           <Switch>
             <Match when={step() === "from"}>
               <SourceStep
-                identities={identities()}
+                identities={usableIdentities()}
                 capabilities={capabilities}
                 draft={draft()}
                 onDraft={setDraft}
@@ -495,7 +504,7 @@ export default function TransferNewPage() {
             <Match when={step() === "to"}>
               <div class="grid gap-gap lg:grid-cols-[minmax(0,1fr)_320px]">
                 <TargetStep
-                  identities={identities()}
+                  identities={usableIdentities()}
                   capabilities={capabilities}
                   draft={draft()}
                   onDraft={setDraft}

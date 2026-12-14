@@ -451,12 +451,6 @@ export const TransferGroupLive = (env: Env) => {
             Effect.gen(function* () {
               const flags = yield* Flags;
 
-              // A dark feature is indistinguishable from one this build does
-              // not ship (ARCHITECTURE §9).
-              if (!(yield* flags.isEnabled("feature-transfers"))) {
-                return yield* notFound();
-              }
-
               if (
                 payload.source.type === "service" &&
                 payload.retryOf === undefined
@@ -731,10 +725,6 @@ export const TransferGroupLive = (env: Env) => {
           Effect.gen(function* () {
               const flags = yield* Flags;
 
-              if (!(yield* flags.isEnabled("feature-transfers"))) {
-                return yield* notFound();
-              }
-
               if (!(yield* flags.isServiceEnabled(query.service))) {
                 return yield* notFound();
               }
@@ -827,10 +817,6 @@ export const TransferGroupLive = (env: Env) => {
         withAccount(request, ({ account }) =>
           Effect.gen(function* () {
               const flags = yield* Flags;
-
-              if (!(yield* flags.isEnabled("feature-transfers"))) {
-                return yield* notFound();
-              }
 
               if (!(yield* flags.isServiceEnabled(query.service))) {
                 return yield* notFound();

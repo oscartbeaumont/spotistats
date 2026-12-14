@@ -151,6 +151,16 @@ export function librarySummary(capabilities: Capabilities): string {
   return parts.length === 0 ? "Scrobbles only, no library" : parts.join(", ");
 }
 
+/**
+ * The connections the account may use right now. A service still behind its
+ * own flag keeps its identity but is not a transfer end: launching transfers
+ * must not reveal an unlaunched service.
+ */
+export const enabledIdentities = <T extends { readonly service: ServiceId }>(
+  identities: readonly T[],
+  isEnabled: (service: ServiceId) => boolean,
+): readonly T[] => identities.filter((identity) => isEnabled(identity.service));
+
 /** The services a connected identity can transfer from, in the contract's order. */
 export const transferSources = (
   services: readonly ServiceId[],

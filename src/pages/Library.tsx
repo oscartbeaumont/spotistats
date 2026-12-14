@@ -62,8 +62,6 @@ export default function LibraryPage() {
   const config = createMemo((): Config | null => snapshot()?.flags ?? null);
   const identities = createMemo(() => snapshot()?.identities ?? []);
 
-  const transfersOn = () => config()?.features["feature-transfers"] === true;
-
   // A paused service keeps its identity but cannot backfill: the card is only
   // useful while the flag is on (ARCHITECTURE §9).
   const lastfm = () =>
@@ -159,27 +157,16 @@ export default function LibraryPage() {
         <Show
           when={identities().length > 0}
           fallback={
-            <EmptyLibrary
-              services={enabledServices()}
-              config={config()}
-              transfersOn={transfersOn()}
-            />
+            <EmptyLibrary services={enabledServices()} config={config()} />
           }
         >
-          <div
-            class={`mt-8 grid gap-gap ${
-              transfersOn() ? "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : ""
-            }`}
-          >
-            <Show when={transfersOn()}>
-              <TransferCard jobs={jobs} connectedServices={connectedServices()} />
-            </Show>
+          <div class="mt-8 grid gap-gap lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <TransferCard jobs={jobs} connectedServices={connectedServices()} />
 
             <KeepCopyCard
               identities={identities()}
               config={config()}
               canBackup={canBackup()}
-              restoreOn={transfersOn()}
               onBackup={() => setBackupOpen(true)}
               onStarted={started}
             />
@@ -242,15 +229,12 @@ export default function LibraryPage() {
 function EmptyLibrary(props: {
   services: readonly ServiceId[];
   config: Config | null;
-  transfersOn: boolean;
 }) {
   const capabilities = (service: ServiceId) =>
     props.config?.services[service].capabilities ?? null;
 
   const later = [
-    ...(props.transfersOn
-      ? ["Move playlists and liked songs between services"]
-      : []),
+    "Move playlists and liked songs between services",
     "Back up your library as a file you can restore",
     "Import plays from Spotify, Apple Music or YouTube exports",
   ];

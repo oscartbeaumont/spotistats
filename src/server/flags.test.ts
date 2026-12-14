@@ -4,7 +4,7 @@ import { HttpRouter, HttpServer } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { Api, type Config, FeatureKey, type ServiceId } from "~/api";
+import { Api, type Config, type ServiceId } from "~/api";
 
 import { SessionGroupLive, withAccount } from "./api";
 import { Accounts, type Account } from "./db/accounts";
@@ -101,7 +101,6 @@ const defaults = {
     },
     {},
   ),
-  features: { "feature-transfers": false },
 };
 
 afterEach(() => vi.restoreAllMocks());
@@ -109,10 +108,7 @@ afterEach(() => vi.restoreAllMocks());
 describe("flag keys", () => {
   it("has a default for every flag in the contract and nothing else", () => {
     expect(new Set(Object.keys(FLAG_DEFAULTS))).toEqual(new Set(FLAG_KEYS));
-    expect([...FLAG_KEYS]).toEqual([
-      ...FLAGGED_SERVICE_IDS.map(serviceFlagKey),
-      ...FeatureKey.literals,
-    ]);
+    expect(FLAG_KEYS).toEqual(FLAGGED_SERVICE_IDS.map(serviceFlagKey));
   });
 });
 
@@ -167,11 +163,11 @@ describe("Flagship evaluation", () => {
     const binding = fakeFlagship(() => false);
 
     await withFlags({ FLAGS: binding }, (flags) =>
-      flags.isEnabled("feature-transfers"),
+      flags.isEnabled("service-lastfm"),
     );
 
     expect(binding.getBooleanValue).toHaveBeenCalledWith(
-      "feature-transfers",
+      "service-lastfm",
       false,
       { targetingKey: "anonymous" },
     );
@@ -217,34 +213,30 @@ describe("FLAGS_OVERRIDE", () => {
     const snapshot = await withFlags(
       {
         FLAGS: binding,
-        FLAGS_OVERRIDE: JSON.stringify({
-          "service-lastfm": true,
-          "feature-transfers": true,
-        }),
+        FLAGS_OVERRIDE: JSON.stringify({ "service-lastfm": true }),
       },
       (flags) => flags.snapshot(),
     );
 
     expect(snapshot.services.lastfm.enabled).toBe(true);
-    expect(snapshot.features["feature-transfers"]).toBe(true);
     expect(binding.getBooleanValue).not.toHaveBeenCalledWith(
       "service-lastfm",
       expect.anything(),
       expect.anything(),
     );
     expect(binding.getBooleanValue).toHaveBeenCalledTimes(
-      FLAG_KEYS.length - 2,
+      FLAG_KEYS.length - 1,
     );
   });
 
   it("still wins when the binding is missing", async () => {
     const snapshot = await withFlags(
-      { FLAGS_OVERRIDE: JSON.stringify({ "feature-transfers": true }) },
+      { FLAGS_OVERRIDE: JSON.stringify({ "service-lastfm": true }) },
       (flags) => flags.snapshot(),
     );
 
-    expect(snapshot.features["feature-transfers"]).toBe(true);
-    expect(snapshot.services.lastfm.enabled).toBe(false);
+    expect(snapshot.services.lastfm.enabled).toBe(true);
+    expect(snapshot.services.soundcloud.enabled).toBe(false);
   });
 
   it("ignores entries that are not booleans", async () => {
@@ -252,14 +244,14 @@ describe("FLAGS_OVERRIDE", () => {
       {
         FLAGS_OVERRIDE: JSON.stringify({
           "service-lastfm": "yes",
-          "feature-transfers": true,
+          "service-soundcloud": true,
         }),
       },
       (flags) => flags.snapshot(),
     );
 
     expect(snapshot.services.lastfm.enabled).toBe(false);
-    expect(snapshot.features["feature-transfers"]).toBe(true);
+    expect(snapshot.services.soundcloud.enabled).toBe(true);
   });
 
   it("ignores an override that is not valid JSON", async () => {
@@ -406,7 +398,7 @@ describe("GET /api/config", () => {
       await request("/api/config");
 
       expect(binding.getBooleanValue).toHaveBeenCalledWith(
-        "feature-transfers",
+        "service-lastfm",
         false,
         { targetingKey: account.id },
       );
@@ -423,7 +415,7 @@ describe("GET /api/config", () => {
       await request("/api/config");
 
       expect(binding.getBooleanValue).toHaveBeenCalledWith(
-        "feature-transfers",
+        "service-lastfm",
         false,
         { targetingKey: "anonymous" },
       );
