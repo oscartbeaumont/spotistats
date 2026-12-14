@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   averagePlayMinutes,
-  checkCustomRange,
   customRangeDays,
   customRangeFromParams,
   customRangeMonth,
@@ -20,6 +19,7 @@ import {
   percentChange,
   periodPhrase,
   periodWord,
+  presetDateRange,
   previousPeriodLabel,
   shiftIsoDay,
   shiftIsoMonth,
@@ -152,41 +152,6 @@ describe("custom range editor", () => {
     ]);
   });
 
-  it("accepts a complete, ordered range", () => {
-    expect(
-      checkCustomRange({ from: "2026-11-01", to: "2026-11-30" }, "2026-12-10"),
-    ).toEqual({ ok: true, range: { from: "2026-11-01", to: "2026-11-30" } });
-    expect(
-      checkCustomRange({ from: "2026-12-10", to: "2026-12-10" }, "2026-12-10"),
-    ).toEqual({ ok: true, range: { from: "2026-12-10", to: "2026-12-10" } });
-  });
-
-  it("explains an incomplete, reversed or future range", () => {
-    const today = "2026-12-10";
-
-    expect(checkCustomRange({ from: null, to: null }, today)).toEqual({
-      ok: false,
-      message: "Choose a start and an end date.",
-    });
-    expect(checkCustomRange({ from: null, to: "2026-11-30" }, today)).toEqual({
-      ok: false,
-      message: "Choose a start date.",
-    });
-    expect(checkCustomRange({ from: "2026-11-01", to: null }, today)).toEqual({
-      ok: false,
-      message: "Choose an end date.",
-    });
-    expect(
-      checkCustomRange({ from: "2026-02-30", to: "2026-11-30" }, today),
-    ).toEqual({ ok: false, message: "Choose a start date." });
-    expect(
-      checkCustomRange({ from: "2026-11-30", to: "2026-11-01" }, today),
-    ).toEqual({ ok: false, message: "The end date is before the start date." });
-    expect(
-      checkCustomRange({ from: "2026-12-11", to: "2026-12-20" }, today),
-    ).toEqual({ ok: false, message: "The start date is in the future." });
-  });
-
   it("labels a range briefly, adding the year only when it is needed", () => {
     const today = "2026-12-10";
 
@@ -213,16 +178,19 @@ describe("custom range editor", () => {
     ).toBe("12 November 2026");
   });
 
+  it("covers a preset's local days, the same spans the server uses", () => {
+    const today = "2026-12-10";
+
+    expect(presetDateRange("7d", today)).toEqual({ from: "2026-12-04", to: today });
+    expect(presetDateRange("30d", today)).toEqual({ from: "2026-11-11", to: today });
+    expect(presetDateRange("1y", today)).toEqual({ from: "2025-12-11", to: today });
+    expect(presetDateRange("all", today)).toBeNull();
+  });
+
   it("round-trips an applied range through the URL", () => {
     const today = "2026-12-10";
-    const applied = checkCustomRange(
-      { from: "2026-10-01", to: "2026-10-31" },
-      today,
-    );
-
-    if (!applied.ok) throw new Error(applied.message);
-
-    const params = overviewSearchParams({ range: "custom", ...applied.range });
+    const applied = { from: "2026-10-01", to: "2026-10-31" };
+    const params = overviewSearchParams({ range: "custom", ...applied });
 
     expect(params).toEqual({
       range: "custom",
@@ -231,9 +199,7 @@ describe("custom range editor", () => {
       week: undefined,
     });
     expect(overviewRangeFromParam(params.range)).toBe("custom");
-    expect(customRangeFromParams(params.from, params.to, today)).toEqual(
-      applied.range,
-    );
+    expect(customRangeFromParams(params.from, params.to, today)).toEqual(applied);
   });
 });
 

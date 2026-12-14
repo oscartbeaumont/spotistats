@@ -94,6 +94,29 @@ export function defaultCustomRange(today: string): OverviewDateRange {
   return customRangeFromParams(undefined, undefined, today);
 }
 
+/** Local days each preset spans, including today; the server uses the same. */
+const presetDays: Partial<Record<StatsRange, number>> = {
+  "7d": 7,
+  "30d": 30,
+  "6m": 183,
+  "1y": 365,
+};
+
+/**
+ * The calendar days a preset covers, so a picker can preview it or start a
+ * custom range from it. All time has no first day the client knows of.
+ */
+export function presetDateRange(
+  range: StatsRange,
+  today: string,
+): OverviewDateRange | null {
+  const days = presetDays[range];
+
+  if (days === undefined) return null;
+
+  return { from: shiftIsoDay(today, -(days - 1)), to: today };
+}
+
 /** Days in a range, counting both ends; null when either end is not a day. */
 export function customRangeDays(from: string, to: string): number | null {
   const start = isoDayNumber(from);
@@ -123,45 +146,6 @@ export function shiftIsoMonth(month: string, months: number): string {
   const total = year * 12 + index + months;
 
   return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, "0")}`;
-}
-
-/** A draft range as the custom editor holds it, either end possibly unset. */
-export interface CustomRangeDraft {
-  readonly from: string | null;
-  readonly to: string | null;
-}
-
-export type CustomRangeCheck =
-  | { readonly ok: true; readonly range: OverviewDateRange }
-  | { readonly ok: false; readonly message: string };
-
-/**
- * Whether a draft can be applied, and if not, the one sentence that says why.
- *
- * Unlike `customRangeFromParams`, which repairs a hand-written URL, the
- * editor refuses a reversed pair: the person is still choosing, so telling
- * them beats silently swapping the ends they typed.
- */
-export function checkCustomRange(
-  draft: CustomRangeDraft,
-  today: string,
-): CustomRangeCheck {
-  const from = isoDayParam(draft.from);
-  const to = isoDayParam(draft.to);
-
-  if (from === undefined && to === undefined) {
-    return { ok: false, message: "Choose a start and an end date." };
-  }
-  if (from === undefined) return { ok: false, message: "Choose a start date." };
-  if (to === undefined) return { ok: false, message: "Choose an end date." };
-  if (to < from) {
-    return { ok: false, message: "The end date is before the start date." };
-  }
-  if (isoDayParam(today) !== undefined && from > today) {
-    return { ok: false, message: "The start date is in the future." };
-  }
-
-  return { ok: true, range: { from, to } };
 }
 
 const formatIsoDay = (

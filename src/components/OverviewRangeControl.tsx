@@ -1,28 +1,43 @@
 import {
   Popover,
-  PopoverClose,
   PopoverContent,
-  PopoverDescription,
   PopoverTitle,
   PopoverTrigger,
 } from "@ui-sdk/solid/popover";
-import { createSignal, createUniqueId, onSettled, Show } from "solid-js";
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@ui-sdk/solid/segmented-control";
+import {
+  createEffect,
+  createSignal,
+  createUniqueId,
+  For,
+  onCleanup,
+  onSettled,
+  Show,
+} from "solid-js";
 
 import type { StatsRange } from "~/api";
+import { flipFrom, motionTokens, prefersReducedMotion, scrollBehavior } from "~/lib/motion";
 import {
   defaultCustomRange,
   describeCustomRange,
   formatCustomRange,
   type OverviewDateRange,
   overviewPresetRanges,
+  presetDateRange,
 } from "~/lib/overview";
-import { DateRangeEditor } from "~/ui/DateRangeEditor";
-import { Segmented } from "~/ui/Segmented";
+import { RangeCalendar } from "~/ui/RangeCalendar";
+import { segmentedOverflows } from "~/ui/segmentOverflow";
 
-function CalendarGlyph() {
+const easeOut = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+
+function CalendarGlyph(props: { class?: string }) {
   return (
     <svg
-      class="size-4 shrink-0"
+      class={`size-4 shrink-0 ${props.class ?? ""}`}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -37,38 +52,10 @@ function CalendarGlyph() {
   );
 }
 
-/**
- * The overview's range control: the five presets, and Custom beside them.
- *
- * The presets never move. Custom is a button that opens an editor (an
- * anchored popover on a wide screen, a bottom sheet on a phone) above the
- * page, so opening it cannot change the row's size. The editor works on a
- * draft: Apply commits the dates, and Cancel, Escape or a press outside leave
- * the URL, and therefore the data, exactly as they were.
- *
- * While a custom range is applied, the Custom button carries its dates in the
- * same ink fill the selected preset uses, so the row always says what the
- * numbers below it describe.
- */
-export function OverviewRangeControl(props: {
-  range: StatsRange;
-  /** The committed custom window, or the default one the URL implies. */
-  custom: OverviewDateRange;
-  today: string;
-  onPreset: (range: StatsRange) => void;
-  onCustom: (range: OverviewDateRange) => void;
-  class?: string;
-}) {
-  const [open, setOpen] = createSignal(false);
+/** Matches the share menu's breakpoint: a phone gets a sheet and one month. */
+function usePhone() {
   const [phone, setPhone] = createSignal(false);
-  /** Bumped on each open so the editor starts from a fresh draft. */
-  const [session, setSession] = createSignal(0);
-  const titleId = `custom-range-title-${createUniqueId()}`;
-  const descriptionId = `custom-range-dates-${createUniqueId()}`;
 
-  // A phone gets the sheet and a single month; the same breakpoint the share
-  // menu uses, since "auto" keys on pointer type and a narrow desktop window
-  // would otherwise get a cramped popover.
   onSettled(() => {
     const query = window.matchMedia("(max-width: 767px)");
     const sync = () => setPhone(query.matches);
@@ -79,98 +66,299 @@ export function OverviewRangeControl(props: {
     return () => query.removeEventListener("change", sync);
   });
 
+  return phone;
+}
+
+/**
+ * The overview's range control. The presets and Custom share one segmented
+ * control; pressing Custom folds the presets away and the control becomes a
+ * date chip with a back arrow, with the calendar under it. Picking the second
+ * day applies the range. The back arrow unfolds the presets again, and
+ * dismissing the calendar without a pick goes back on its own.
+ */
+export function OverviewRangeControl(props: {
+  range: StatsRange;
+  /** The committed custom window, or the default one the URL implies. */
+  custom: OverviewDateRange;
+  today: string;
+  onPreset: (range: StatsRange) => void;
+  onCustom: (range: OverviewDateRange) => void;
+  class?: string;
+}) {
+  const phone = usePhone();
+  const titleId = `range-title-${createUniqueId()}`;
+  const [mode, setMode] = createSignal<"presets" | "custom">(
+    props.range === "custom" ? "custom" : "presets",
+  );
+  const [open, setOpen] = createSignal(false);
+  let shell: HTMLDivElement | undefined;
+  let closeTimer: number | undefined;
+
+  onCleanup(() => window.clearTimeout(closeTimer));
+
   const active = () => props.range === "custom";
 
-  /** Opening starts from what is applied, or the 30 days ending today. */
-  const initial = (): OverviewDateRange =>
-    active() ? props.custom : defaultCustomRange(props.today);
+  /** A preset opens the calendar on its own days, so there is a place to start. */
+  const calendarValue = (): OverviewDateRange =>
+    active()
+      ? props.custom
+      : (presetDateRange(props.range, props.today) ?? defaultCustomRange(props.today));
+
+  /** Swaps the control's contents and plays the width between the two. */
+  const morphTo = (next: "presets" | "custom", then?: () => void) => {
+    if (mode() === next) {
+      then?.();
+      return;
+    }
+
+    if (shell === undefined || prefersReducedMotion()) {
+      setMode(next);
+      then?.();
+      return;
+    }
+
+    const before = shell.getBoundingClientRect().width;
+
+    // Held at the old width until the new contents are in, so the first
+    // painted frame is still the old size.
+    shell.style.width = `${before}px`;
+    setMode(next);
+
+    requestAnimationFrame(() => {
+      if (shell === undefined) return;
+
+      shell.style.width = "";
+      const after = shell.getBoundingClientRect().width;
+
+      shell.animate([{ width: `${before}px` }, { width: `${after}px` }], {
+        duration: 360,
+        easing: easeOut,
+      });
+      shell.firstElementChild?.animate(
+        [
+          { opacity: 0, transform: `translateX(${next === "custom" ? 16 : -16}px)` },
+          { opacity: 1, transform: "none" },
+        ],
+        { duration: 300, easing: easeOut, delay: 40, fill: "backwards" },
+      );
+      then?.();
+    });
+  };
+
+  const commit = (range: OverviewDateRange) => {
+    props.onCustom(range);
+    window.clearTimeout(closeTimer);
+    // Long enough to see the finished range before the calendar closes.
+    closeTimer = window.setTimeout(() => setOpen(false), 380);
+  };
 
   const changeOpen = (next: boolean) => {
-    if (next) setSession((count) => count + 1);
+    window.clearTimeout(closeTimer);
     setOpen(next);
-  };
 
-  const apply = (range: OverviewDateRange) => {
-    setOpen(false);
-    props.onCustom(range);
+    if (!next && !active()) morphTo("presets");
   };
-
-  const label = () => formatCustomRange(props.custom, props.today);
 
   return (
-    // On a phone the wrapper dissolves into the page's wrapping row: the presets
-    // take the first line at full width, and Custom starts the second line
-    // beside Rewind, so an applied range never squeezes the presets.
-    <div
-      class={`flex min-w-0 items-center gap-2 max-md:contents ${props.class ?? ""}`}
-    >
-      <Segmented
-        label="Time range"
-        options={overviewPresetRanges}
-        value={active() ? null : props.range}
-        onValueChange={props.onPreset}
-        class="min-w-0 max-md:w-full max-md:[&>[data-slot=segmented-control-item]]:flex-1"
-      />
-
-      <Popover
-        open={open()}
-        onOpenChange={changeOpen}
-        presentation={phone() ? "sheet" : "popover"}
+    <div class={`flex min-w-0 items-center gap-2 max-md:w-full ${props.class ?? ""}`}>
+      <div
+        ref={(element: HTMLDivElement) => (shell = element)}
+        class="min-w-0 max-w-full overflow-hidden rounded-control"
       >
-        {/* The visible text is the name, so speech and sight agree; the full
-            dates are a description rather than a replacement label. */}
-        <PopoverTrigger
-          aria-describedby={active() ? descriptionId : undefined}
-          data-active={active() ? "" : undefined}
-          class="press h-auto min-h-10 w-auto shrink-0 gap-2 rounded-control border-line bg-surface px-3.5 text-small font-medium text-mute transition-colors duration-(--dur-hover) hover:bg-surface hover:text-ink data-open:border-mute/40 data-open:text-ink data-active:border-ink data-active:bg-ink data-active:text-white data-active:hover:bg-ink data-active:hover:text-white md:text-body"
-        >
-          <CalendarGlyph />
-          <Show when={active()} fallback={<span>Custom<span class="sr-only"> range</span></span>}>
-            <span>
-              <span class="sr-only">Custom range: </span>
-              <span class="tabular-nums">{label()}</span>
-            </span>
-          </Show>
-        </PopoverTrigger>
-        <Show when={active()}>
-          <span id={descriptionId} class="sr-only">
-            {describeCustomRange(props.custom)}
-          </span>
-        </Show>
-
-        <PopoverContent
-          side="bottom"
-          align="end"
-          sideOffset={8}
-          collisionPadding={16}
-          aria-labelledby={titleId}
-          class="max-w-none gap-0 rounded-tile border border-line bg-surface p-5 text-ink shadow-[0_24px_60px_rgb(18_18_18/0.18)] data-[presentation=popover]:w-[min(37rem,calc(100vw-2rem))] data-[presentation=sheet]:w-full data-[presentation=sheet]:rounded-b-none data-[presentation=sheet]:border-x-0 data-[presentation=sheet]:border-b-0 data-[presentation=sheet]:px-4 data-[presentation=sheet]:pb-[calc(1rem+var(--safe-bottom))]"
-        >
-          <Show when={phone()}>
-            <div class="mx-auto mb-4 h-1 w-9 rounded-pill bg-line" aria-hidden="true" />
-          </Show>
-          <div class="mb-4 shrink-0">
-            <PopoverTitle id={titleId} class="m-0 text-card-title font-semibold text-ink">
-              Custom range
-            </PopoverTitle>
-            <PopoverDescription class="mt-1 text-small text-mute">
-              Pick the first and last day, or type them.
-            </PopoverDescription>
-          </div>
-          <Show when={session()} keyed>
-            <DateRangeEditor
-              initial={initial()}
-              today={props.today}
-              months={phone() ? 1 : 2}
-              labelledBy={titleId}
-              onApply={apply}
-              cancel={(className) => (
-                <PopoverClose class={className}>Cancel</PopoverClose>
-              )}
+        <Show
+          when={mode() === "custom"}
+          fallback={
+            <RangeSegments
+              value={props.range}
+              onPreset={props.onPreset}
+              onCustomPress={() => morphTo("custom", () => setOpen(true))}
             />
-          </Show>
-        </PopoverContent>
-      </Popover>
+          }
+        >
+          <Popover
+            open={open()}
+            onOpenChange={changeOpen}
+            presentation={phone() ? "sheet" : "popover"}
+          >
+            <div class="flex w-max items-center gap-[2px] rounded-control border border-line bg-surface p-[3px]">
+              <button
+                type="button"
+                aria-label="Show preset ranges"
+                onClick={() => {
+                  setOpen(false);
+                  morphTo("presets");
+                }}
+                class="press inline-flex min-h-8 items-center justify-center rounded-[5px] px-2 text-mute transition-colors duration-(--dur-hover) hover:bg-prev hover:text-ink max-md:min-h-10"
+              >
+                <svg
+                  class="size-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m15 18-6-6 6-6" />
+                </svg>
+              </button>
+              <PopoverTrigger
+                aria-label={
+                  active()
+                    ? `Custom range, ${describeCustomRange(props.custom)}. Change dates`
+                    : "Pick a custom range"
+                }
+                class="press inline-flex h-auto min-h-8 w-auto items-center gap-2 rounded-[5px] border-0 bg-ink px-3.5 text-body font-medium text-white hover:bg-ink hover:text-white max-md:min-h-10 max-md:text-small"
+              >
+                <CalendarGlyph />
+                <span class="tabular-nums">
+                  {active() ? formatCustomRange(props.custom, props.today) : "Pick dates"}
+                </span>
+                <svg
+                  class="size-3.5 opacity-70 transition-transform duration-(--dur-hover) in-data-open:rotate-180"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </PopoverTrigger>
+            </div>
+
+            <PopoverContent
+              side="bottom"
+              align="start"
+              sideOffset={8}
+              collisionPadding={16}
+              aria-labelledby={titleId}
+              class="max-w-none origin-(--transform-origin) gap-0 rounded-tile border border-line bg-surface p-5 text-ink shadow-[0_24px_60px_rgb(18_18_18/0.18)] transition-[opacity,scale,translate] duration-(--dur-enter) ease-(--ease-out) data-[presentation=popover]:w-auto data-[presentation=popover]:data-starting-style:-translate-y-1 data-[presentation=popover]:data-starting-style:scale-97 data-[presentation=popover]:data-starting-style:opacity-0 data-[presentation=popover]:data-ending-style:scale-97 data-[presentation=popover]:data-ending-style:opacity-0 data-[presentation=sheet]:w-full data-[presentation=sheet]:rounded-b-none data-[presentation=sheet]:border-x-0 data-[presentation=sheet]:border-b-0 data-[presentation=sheet]:px-4 data-[presentation=sheet]:pb-[calc(1rem+var(--safe-bottom))] motion-reduce:transition-none"
+            >
+              <Show when={phone()}>
+                <div class="mx-auto mb-4 h-1 w-9 rounded-pill bg-line" aria-hidden="true" />
+              </Show>
+              <PopoverTitle id={titleId} class="sr-only">
+                Custom range
+              </PopoverTitle>
+              <RangeCalendar
+                value={calendarValue()}
+                today={props.today}
+                months={phone() ? 1 : 2}
+                onCommit={commit}
+              />
+            </PopoverContent>
+          </Popover>
+        </Show>
+      </div>
     </div>
+  );
+}
+
+/**
+ * The five presets and Custom in one segmented control, with the ink pill
+ * sliding between them as a transform (DESIGN.md → Motion). Pressing Custom
+ * while it is already checked calls `onCustomPress` again, which a radio
+ * group would otherwise swallow.
+ */
+function RangeSegments(props: {
+  value: StatsRange;
+  onPreset: (range: StatsRange) => void;
+  onCustomPress: () => void;
+}) {
+  let control: HTMLDivElement | undefined;
+  let observer: ResizeObserver | undefined;
+  let last: DOMRect | null = null;
+  let wasChecked = false;
+  const [overflowing, setOverflowing] = createSignal(false);
+
+  const pill = () =>
+    control?.querySelector<HTMLElement>('[data-slot="segmented-control-indicator"]') ?? null;
+
+  const settle = () => {
+    requestAnimationFrame(() => {
+      const element = pill();
+      const after = element?.getBoundingClientRect();
+
+      if (element === null || after === undefined || after.width === 0) return;
+
+      if (last !== null && last.width > 0) {
+        flipFrom(element, last, after, motionTokens.enter);
+      }
+
+      last = after;
+      control?.querySelector<HTMLElement>("[data-checked]")?.scrollIntoView({
+        inline: "nearest",
+        block: "nearest",
+        behavior: scrollBehavior(),
+      });
+    });
+  };
+
+  /** Keeps the edge fade honest: it only shows while there is more to scroll. */
+  const measure = () => {
+    if (control === undefined) return;
+
+    setOverflowing(segmentedOverflows(control.scrollWidth, control.clientWidth));
+  };
+
+  onSettled(() => {
+    settle();
+    measure();
+
+    if (control === undefined || typeof ResizeObserver === "undefined") return;
+
+    observer = new ResizeObserver(measure);
+    observer.observe(control);
+  });
+
+  onCleanup(() => observer?.disconnect());
+
+  createEffect(
+    () => props.value,
+    () => settle(),
+  );
+
+  return (
+    <SegmentedControl
+      ref={(element: HTMLDivElement) => (control = element)}
+      aria-label="Time range"
+      value={props.value}
+      onValueChange={(next) => {
+        if (next === null) return;
+        if (next === "custom") props.onCustomPress();
+        else props.onPreset(next);
+      }}
+      data-overflow={overflowing() ? "true" : undefined}
+      class="min-w-0 max-md:w-full max-md:[&>[data-slot=segmented-control-item]]:flex-1"
+    >
+      <SegmentedControlIndicator />
+      <For each={overviewPresetRanges}>
+        {(option) => (
+          <SegmentedControlItem value={option.value}>{option.label}</SegmentedControlItem>
+        )}
+      </For>
+      <SegmentedControlItem
+        value="custom"
+        onPointerDown={() => (wasChecked = props.value === "custom")}
+        onClick={() => {
+          if (wasChecked) props.onCustomPress();
+          wasChecked = false;
+        }}
+        onKeyDown={(event: KeyboardEvent) => {
+          if (props.value !== "custom") return;
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          props.onCustomPress();
+        }}
+        class="inline-flex items-center gap-1.5"
+      >
+        <CalendarGlyph class="size-3.5" />
+        <span>Custom</span>
+      </SegmentedControlItem>
+    </SegmentedControl>
   );
 }

@@ -917,3 +917,97 @@ html:has(.story-root) {
     animation-delay: 0ms !important;
   }
 }
+
+/* The overview's range calendar (src/ui/RangeCalendar.tsx). Ends are ink,
+   like the range control's pill, and the days between sit on a paper band.
+   Unlayered so it beats ui-sdk's web.css calendar. */
+.range-cal [data-slot="calendar-weekday"] {
+  width: 2.25rem;
+  font-size: var(--text-small);
+}
+
+.range-cal [data-slot="calendar-day"] {
+  position: relative;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--radius-control);
+  font-size: var(--text-small);
+  transition:
+    background-color var(--dur-hover) var(--ease-out),
+    color var(--dur-hover) var(--ease-out),
+    border-radius var(--dur-hover) var(--ease-out);
+}
+
+@media (width < 48rem) {
+  .range-cal :is([data-slot="calendar-day"], [data-slot="calendar-weekday"]) {
+    width: min(2.75rem, calc((100vw - 2.5rem) / 7));
+  }
+
+  .range-cal [data-slot="calendar-day"] {
+    height: min(2.75rem, calc((100vw - 2.5rem) / 7));
+  }
+}
+
+.range-cal [data-slot="calendar-day"]:hover:not([data-disabled], [data-selected], [data-preview]) {
+  background: var(--color-prev);
+}
+
+.range-cal [data-slot="calendar-day"][data-today] {
+  text-decoration: none;
+}
+
+.range-cal [data-slot="calendar-day"][data-today]::after {
+  content: "";
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--color-coral);
+}
+
+.range-cal [data-slot="calendar-day"]:is([data-range-middle], [data-preview]) {
+  border-radius: 0;
+  background: var(--color-prev);
+  box-shadow: none;
+  color: var(--color-ink);
+}
+
+.range-cal [data-slot="calendar-day"][data-preview]:not([data-range-start], [data-range-end]) {
+  background: color-mix(in srgb, var(--color-prev) 70%, var(--color-surface));
+}
+
+.range-cal [data-slot="calendar-day"]:is(
+    [data-selected]:not([data-range-middle]),
+    [data-range-start],
+    [data-range-end]
+  ) {
+  background: var(--color-ink);
+  color: #ffffff;
+  animation: range-end-in 260ms var(--ease-out);
+}
+
+.range-cal [data-slot="calendar-day"]:is([data-range-start], [data-range-end])[data-today]::after {
+  background: #ffffff;
+}
+
+@keyframes range-end-in {
+  from {
+    scale: 0.82;
+  }
+  60% {
+    scale: 1.06;
+  }
+  to {
+    scale: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .range-cal [data-slot="calendar-day"] {
+    transition: none;
+    animation: none !important;
+  }
+}

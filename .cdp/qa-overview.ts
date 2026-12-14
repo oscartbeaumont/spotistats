@@ -500,21 +500,22 @@ export default {
       },
     },
     {
-      name: "the custom range takes dates from its editor",
+      name: "custom folds the presets into a date chip and applies on the second day",
       run: async (page: any) => {
-        await page.getByRole("button", { name: /Custom range/ }).click();
+        await page.getByRole("radio", { name: "Custom" }).click();
         await page.getByRole("dialog").waitFor();
+        await page.getByRole("button", { name: "Show preset ranges" }).waitFor();
 
-        // The range calendar picks both ends. A phone shows one month, and the
-        // editor opens on the end month, so page back to reach November.
+        // A phone shows one month, and the calendar opens on the end month,
+        // so page back to reach November.
         if ((page.viewportSize()?.width ?? 1440) < 768) {
           await page.getByRole("button", { name: "Previous month" }).click();
           await page.waitForTimeout(150);
         }
 
+        // There is no Apply: the second day commits the range.
         await page.getByLabel(/November 1, 2026/).click();
         await page.getByLabel(/November 30, 2026/).click();
-        await page.getByRole("button", { name: "Apply" }).click();
 
         await page.waitForFunction(
           () =>
