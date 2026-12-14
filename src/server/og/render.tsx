@@ -65,11 +65,16 @@ const tileColours = {
   butter: { background: "#FFE27A", foreground: ink },
 } as const;
 
+/**
+ * Every box is border-box, so a width or `100%` includes its padding. The
+ * layouts were drawn that way; Satori 0.64 defaults to content-box, which
+ * pushed the right-hand content past the 1200px canvas.
+ */
 const node = (
   type: string,
   style: CardStyle,
   children?: string | OgNode | readonly OgNode[],
-): OgNode => ({ type, props: { style, children } });
+): OgNode => ({ type, props: { style: { boxSizing: "border-box", ...style }, children } });
 
 /**
  * The "Stats, then play" glyph, from `design/logo/logo-glyph.svg`.

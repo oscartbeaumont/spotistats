@@ -29,6 +29,10 @@ minimumReleaseAgeExclude:
   - miniflare@5.20261117.0-beta
   - posthog-js@1.450.1
   - solid-js@2.0.0
+  - '@cf-wasm/internals@0.2.1'
+  - '@cf-wasm/og@0.7.0'
+  - '@cf-wasm/resvg@0.5.0'
+  - '@cf-wasm/satori@0.5.0'
 
 # vite auto-installs tsx as an optional peer; older tsx pins esbuild <0.28.1,
 # which is affected by GHSA-g7r4-m6w7-qqqr.

@@ -1,6 +1,6 @@
 import cloudflare from "@cloudflare/oxlint-config";
 import { recommended } from "@effect/tsgo/oxlint-presets";
-import { defineConfig } from "oxlint";
+import { defineConfig, type OxlintConfig } from "oxlint";
 
 /**
  * Rules the Cloudflare preset enables for React. This repository renders with
@@ -35,8 +35,11 @@ export default defineConfig({
     ".windsurf/**",
   ],
   // Plugins replaces oxlint's default set, so the preset list is kept and the
-  // Effect rules are added to it.
-  plugins: [...(cloudflare.plugins ?? []), "effecttsgo"],
+  // Effect rules are added to it. `effect-tsgo oxlint` registers the plugin at
+  // run time, but only `effect-tsgo patch` (which rewrites node_modules) adds
+  // it to Oxlint's config types, so the name is widened here.
+  // SAFETY: the Effect-patched binding loaded by `pnpm lint` knows the plugin.
+  plugins: [...(cloudflare.plugins ?? []), "effecttsgo" as NonNullable<OxlintConfig["plugins"]>[number]],
   rules: {
     ...cloudflare.rules,
     ...reactRulesOff,

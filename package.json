@@ -2,7 +2,7 @@
   "name": "spotistats",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.26.0",
+  "packageManager": "pnpm@12.29.0",
   "engines": {
     "node": ">=24"
   },
@@ -21,34 +21,34 @@
     "db:migrate:remote": "cf d1 migrations apply 7529dabd-7b6d-42f6-ac94-ddc3db1332ab"
   },
   "dependencies": {
-    "@cf-wasm/og": "^0.5.0",
-    "@effect/sql-d1": "^4.2.0",
+    "@cf-wasm/og": "^0.7.0",
+    "@effect/sql-d1": "^4.2.1",
     "@noble/hashes": "^2.5.0",
     "@solidjs/meta": "2.0.0",
     "@solidjs/router": "2.0.1",
     "@solidjs/web": "2.0.5",
-    "@ui-sdk/core": "0.1.0-beta.24",
-    "@ui-sdk/solid": "0.1.0-beta.24",
-    "effect": "^4.2.0",
+    "@ui-sdk/core": "0.1.0-beta.25",
+    "@ui-sdk/solid": "0.1.0-beta.25",
+    "effect": "^4.2.1",
     "jszip": "^3.10.2",
-    "motion": "^15.0.1",
+    "motion": "^15.0.2",
     "obscenity": "^0.4.6",
-    "posthog-js": "^1.457.11",
+    "posthog-js": "^1.458.9",
     "solid-js": "2.0.5"
   },
   "devDependencies": {
-    "@cloudflare/oxlint-config": "0.2.0",
-    "@cloudflare/vite-plugin": "2.0.0-rc.9",
-    "@effect/tsgo": "0.76.0",
+    "@cloudflare/oxlint-config": "0.3.0",
+    "@cloudflare/vite-plugin": "2.0.3",
+    "@effect/tsgo": "0.77.1",
     "@solidjs/vite-plugin": "3.0.1",
     "@tailwindcss/vite": "^4.3.5",
-    "@types/node": "^26.6.11",
-    "cf": "1.0.0-rc.7",
-    "oxlint": "1.96.0",
+    "@types/node": "^26.6.12",
+    "cf": "1.1.0",
+    "oxlint": "1.97.0",
     "oxlint-tsgolint": "7.0.2009",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
-    "vite": "^8.4.1",
+    "vite": "^8.4.2",
     "vitest": "^5.1.2"
   }
 }
