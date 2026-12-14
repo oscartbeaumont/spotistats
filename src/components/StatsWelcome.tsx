@@ -1,6 +1,6 @@
-import { For } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 
-import { buttonStyles } from "~/ui/Button";
+import { Button, buttonStyles } from "~/ui/Button";
 
 /**
  * The overview's first-run card (DESIGN.md → empty-no-history): what turns the
@@ -10,9 +10,40 @@ import { buttonStyles } from "~/ui/Button";
  *
  * History on means the next sync (or an import) supplies the plays, so the
  * action points at the Library. History off means the switch itself is the
- * action, and that lives in Connections.
+ * action, and that lives in Connections. The overview can pass
+ * `onEnableHistory` to flip that switch from here, because a fresh account
+ * otherwise has to find Settings before it has any reason to stay.
  */
-export function StatsWelcome(props: { historyOn: boolean; class?: string }) {
+export function StatsWelcome(props: {
+  historyOn: boolean;
+  /** Turns on history for the connection the overview picked. */
+  onEnableHistory?: () => Promise<void>;
+  class?: string;
+}) {
+  const [pending, setPending] = createSignal(false);
+  const [error, setError] = createSignal<string | null>(null);
+
+  const enable = async () => {
+    const run = props.onEnableHistory;
+
+    if (run === undefined) return;
+
+    setPending(true);
+    setError(null);
+
+    try {
+      await run();
+    } catch (cause) {
+      setError(
+        cause instanceof Error && cause.message !== ""
+          ? cause.message
+          : "Couldn't turn on history. Try again.",
+      );
+    } finally {
+      setPending(false);
+    }
+  };
+
   const steps = () =>
     props.historyOn
       ? [
@@ -30,6 +61,10 @@ export function StatsWelcome(props: { historyOn: boolean; class?: string }) {
     props.historyOn
       ? { href: "/library", label: "Import your history" }
       : { href: "/settings/connections", label: "Open Connections" };
+
+  /** A switch here is only offered when the overview found a connection to flip. */
+  const canEnable = () =>
+    !props.historyOn && props.onEnableHistory !== undefined;
 
   return (
     <section
@@ -53,12 +88,38 @@ export function StatsWelcome(props: { historyOn: boolean; class?: string }) {
           )}
         </For>
       </ul>
-      <a
-        href={action().href}
-        class={`${buttonStyles("primary", "md")} mt-4 w-full`}
+      <Show
+        when={canEnable()}
+        fallback={
+          <a
+            href={action().href}
+            class={`${buttonStyles("primary", "md")} mt-4 w-full`}
+          >
+            {action().label}
+          </a>
+        }
       >
-        {action().label}
-      </a>
+        <div class="mt-4 grid gap-2">
+          <Button
+            variant="primary"
+            size="md"
+            loading={pending()}
+            onClick={() => void enable()}
+          >
+            Turn on history
+          </Button>
+          <a href={action().href} class={buttonStyles("secondary", "md")}>
+            {action().label}
+          </a>
+          <Show when={error()}>
+            {(message) => (
+              <p role="alert" class="text-small text-down">
+                {message()}
+              </p>
+            )}
+          </Show>
+        </div>
+      </Show>
     </section>
   );
 }
