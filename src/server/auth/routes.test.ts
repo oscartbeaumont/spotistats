@@ -657,6 +657,18 @@ describe("signin callback", () => {
     ).toEqual({ count: 0 });
   });
 
+  it("turns product updates on for a new account", async () => {
+    await signIn();
+
+    const row = test.database
+      .prepare(
+        "SELECT marketing_emails AS marketingEmails FROM profiles WHERE account_id = ?",
+      )
+      .get(accounts()[0]?.id ?? "");
+
+    expect(row).toEqual({ marketingEmails: 1 });
+  });
+
   it("defaults the contact email from the provider at sign-up", async () => {
     await signIn();
 

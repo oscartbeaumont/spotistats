@@ -549,7 +549,7 @@ export function ProfileSection(props: { highlighted: string | null }) {
 
                 <div class={row}>
                   <Switch
-                    label="Product updates and listening recaps"
+                    label="Product updates"
                     description="Occasional emails about new features and your listening."
                     checked={profile()?.marketingEmails === true}
                     onCheckedChange={(checked) =>

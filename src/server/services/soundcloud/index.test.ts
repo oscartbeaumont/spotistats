@@ -395,7 +395,7 @@ describe("sign-in", () => {
     );
     expect(identity).toEqual({
       externalUserId: "soundcloud:users:1",
-      displayName: "ada",
+      displayName: "Ada Lovelace",
       email: "ada@example.com",
       emailVerified: false,
       avatarUrl: "https://img.test/ada.jpg",

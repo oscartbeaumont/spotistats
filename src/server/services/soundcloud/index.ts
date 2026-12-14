@@ -536,7 +536,10 @@ export const createSoundCloudService = (
         Effect.map(
           (me): ServiceIdentity => ({
             externalUserId: me.urn,
-            displayName: nonEmpty(me.username) ?? nonEmpty(me.full_name),
+            // A name is what the account shows first; the SoundCloud handle
+            // is a fallback only. Setting the handle here left the new account
+            // named after the username until the person edited Settings.
+            displayName: nonEmpty(me.full_name) ?? nonEmpty(me.username),
             email: nonEmpty(me.email),
             // /me has no verification signal, so an address is unproven.
             emailVerified: false,

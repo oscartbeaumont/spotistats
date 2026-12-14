@@ -110,33 +110,32 @@ export function DataSection() {
   return (
     <Card>
       <div class="divide-y divide-line">
-        <div class="flex flex-col gap-3 pb-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+        <div class="flex flex-col gap-4 pb-5 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-8">
           <div class="min-w-0">
             <h3 class="text-body font-semibold text-ink">
               Clear listening history
             </h3>
-            <p class="mt-1 max-w-[60ch] text-small text-mute">
-              Deletes every stored play. Your account and connections stay, so
+            <p class="mt-1 max-w-[52ch] text-small text-mute">
+              Removes every stored play. Your account and connections stay, so
               new plays keep syncing.
             </p>
           </div>
           <Button
             variant="danger"
-            size="sm"
-            class="self-start"
+            class="w-full shrink-0 sm:w-auto sm:min-w-[9.5rem]"
             onClick={() => setClearOpen(true)}
           >
             Clear history
           </Button>
         </div>
 
-        <div class="flex flex-col gap-3 pt-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+        <div class="flex flex-col gap-4 pt-5 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-8">
           <div class="min-w-0">
             <h3 class="text-body font-semibold text-ink">Delete account</h3>
-            <p class="mt-1 max-w-[60ch] text-small text-mute">
+            <p class="mt-1 max-w-[52ch] text-small text-mute">
               Deletes your account, plays, playlists, public page and
-              connections. Remaining copies are removed within 24 hours and
-              your username is held for 30 days. Nothing can be restored.
+              connections. Copies are removed within 24 hours, and your
+              username is held for 30 days. This can't be undone.
             </p>
             <Show
               when={error()}
@@ -167,8 +166,7 @@ export function DataSection() {
           </div>
           <Button
             variant="danger"
-            size="sm"
-            class="self-start"
+            class="w-full shrink-0 sm:w-auto sm:min-w-[9.5rem]"
             onClick={openDelete}
           >
             Delete account

@@ -14,8 +14,6 @@ import { ServicePills } from "~/components/landing/ServicePills";
 import { StartActions } from "~/components/landing/StartActions";
 import { SkipLink } from "~/components/SkipLink";
 
-// "Free and open source" is the eyebrow chip above the headline now, so the
-// list only carries the promises the chip does not already make.
 const trust = [
   "History is off by default",
   "Export or delete anytime",
@@ -65,20 +63,6 @@ export default function LandingPage() {
         <section class="mx-auto w-full max-w-[1440px] px-page pb-14 pt-4 md:pb-20 md:pt-14">
           <div class="grid items-center gap-8 md:gap-12 lg:gap-14 xl:grid-cols-[minmax(0,1fr)_640px]">
             <div class="min-w-0">
-              {/* The three bars are the product's own equaliser, so the first
-                  thing above the headline already reads as live listening. */}
-              <p class="mb-4 inline-flex items-center gap-1.5 rounded-pill border border-line bg-surface px-2.5 py-1 text-small font-medium text-ink md:mb-6">
-                <span
-                  class="flex h-3 items-end justify-between gap-[2px]"
-                  aria-hidden="true"
-                >
-                  <span class="equaliser-bar h-full w-[2px] rounded-pill bg-cobalt" />
-                  <span class="equaliser-bar h-full w-[2px] rounded-pill bg-cobalt" />
-                  <span class="equaliser-bar h-full w-[2px] rounded-pill bg-cobalt" />
-                </span>
-                Free and open source
-              </p>
-
               <h1 class="max-w-[15ch] hyphens-auto text-display text-ink">
                 Keep a full history of your listening.
               </h1>
