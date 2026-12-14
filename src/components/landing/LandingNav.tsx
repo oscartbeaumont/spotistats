@@ -5,7 +5,6 @@ import { api } from "~/client/api";
 import { useSession } from "~/client/session";
 import { AccountMenu } from "~/components/AccountMenu";
 import { enabledServices } from "~/lib/landing";
-import { buttonStyles } from "~/ui/Button";
 import { LogoLockup } from "~/ui/Logo";
 
 import { ArrowRightIcon } from "./Icons";
@@ -84,22 +83,20 @@ export function LandingNav() {
               />
             }
           >
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2.5">
               {/* The marketing page stays the site root for everyone, so a
                   signed-in visitor needs a visible way back to their stats
-                  rather than only the avatar menu. Cobalt is the page's one
-                  primary action here, so the eye lands on it before the
-                  avatar. */}
+                  rather than only the avatar menu. The hero already carries
+                  the cobalt "Open your overview", so this is the same quiet
+                  ink control as "Sign in": the nav keeps one shape whether
+                  or not you are signed in, and the page keeps one cobalt
+                  action. */}
               <a
                 href="/overview"
-                class={buttonStyles(
-                  "primary",
-                  "md",
-                  "group gap-2 pl-4 pr-3.5 no-underline shadow-[0_6px_16px_-4px_rgb(47_75_255_/_0.45)] hover:shadow-[0_8px_20px_-4px_rgb(47_75_255_/_0.55)]",
-                )}
+                class="group no-underline inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-control bg-ink pl-3.5 pr-3 text-small font-semibold text-white transition-colors duration-[var(--dur-hover)] hover:bg-ink/90 md:h-10 md:pl-4"
               >
                 Open your stats
-                <ArrowRightIcon class="size-4 transition-transform duration-[var(--dur-hover)] group-hover:translate-x-0.5" />
+                <ArrowRightIcon class="size-4 transition-transform duration-[var(--dur-hover)] group-hover:translate-x-0.5 motion-reduce:transition-none" />
               </a>
               <AccountMenu />
             </div>

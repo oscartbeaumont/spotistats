@@ -9,8 +9,13 @@ import { initialsFor } from "./initials";
 const sizes = {
   sm: "size-8 text-small",
   md: "size-10 text-small",
-  /** The account control: matches the 44px trigger and the button beside it. */
-  menu: "size-11 text-body",
+  /**
+   * The account control. 36px sits inside the 44px touch target, so the disc
+   * reads as a badge beside the 40px nav button rather than a second button,
+   * and the hairline ring keeps a pale photo or the lilac tile from blurring
+   * into the paper.
+   */
+  account: "size-9 text-small ring-1 ring-ink/10",
   lg: "size-16 text-body",
 } as const;
 
