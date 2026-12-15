@@ -3,6 +3,7 @@ import { For, Show } from "solid-js";
 import type { ServiceId } from "~/api";
 import { capture } from "~/client/analytics";
 import { authStartPath, signInChoices } from "~/lib/landing";
+import { beginLoginAttempt } from "~/lib/signin";
 import { Dialog, DialogContent, DialogTrigger } from "~/ui/Dialog";
 import { ServiceIcon } from "~/ui/ServiceIcon";
 
@@ -19,6 +20,7 @@ function browserTimezone(): string {
 
 /** Leaves the page for a service's OAuth flow, carrying the browser zone. */
 function beginSignIn(service: ServiceId): void {
+  beginLoginAttempt(window.sessionStorage);
   capture("login_started", { source: "landing" });
   window.location.assign(authStartPath(service, browserTimezone()));
 }

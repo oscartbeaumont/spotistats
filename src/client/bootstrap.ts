@@ -1,7 +1,8 @@
 import { createSignal } from "solid-js";
 
 import { signInPath } from "~/lib/routes";
-import { initAnalytics, identifyUser } from "./analytics";
+import { takeLoginAttempt } from "~/lib/signin";
+import { capture, identifyUser, initAnalytics } from "./analytics";
 import { installChunkRecovery } from "./chunkRecovery";
 import { setUnauthorizedHandler } from "./api";
 import {
@@ -76,6 +77,10 @@ export function bootstrapClient(session: SessionStore): void {
     identifyUser(state.data.account.id, {
       username: state.data.account.displayName,
     });
+
+    if (takeLoginAttempt(window.sessionStorage)) {
+      capture("login_succeeded", {});
+    }
   }
 }
 

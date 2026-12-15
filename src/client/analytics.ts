@@ -336,6 +336,38 @@ export type LoginFailureReason =
   | "rejected"
   | "invalid_response";
 
+/**
+ * The failure reason for an OAuth `?error=` code, or null when the code is not
+ * a sign-in failure.
+ *
+ * `relogin` is an expired session, and the linking codes only appear after a
+ * signed-in person started a link or scope upgrade, so none of them belong in
+ * the login funnel.
+ */
+export function loginFailureReason(
+  code: string | null | undefined,
+): LoginFailureReason | null {
+  switch (code) {
+    case null:
+    case undefined:
+    case "":
+    case "relogin":
+    case "signin_required":
+    case "not_connected":
+    case "account_mismatch":
+      return null;
+    case "access_denied":
+      return "denied";
+    case "state_mismatch":
+      return "state_mismatch";
+    case "unavailable":
+    case "service_unavailable":
+      return "unavailable";
+    default:
+      return "rejected";
+  }
+}
+
 /** No-property events still pass an object, so every call site looks alike. */
 type NoProperties = Record<string, never>;
 

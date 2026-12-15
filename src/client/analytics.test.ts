@@ -10,6 +10,7 @@ import {
   isInjectedScriptError,
   isUnparseableScriptError,
   isUpstreamOutage,
+  loginFailureReason,
   shouldDropEvent,
   syncCompletedProperties,
 } from "./analytics";
@@ -38,6 +39,43 @@ const exception = (
     ...properties,
     $exception_list: [{ stacktrace: { frames } }],
   },
+});
+
+describe("loginFailureReason", () => {
+  it("ignores absent codes and non-funnel notices", () => {
+    for (const code of [
+      null,
+      undefined,
+      "",
+      "relogin",
+      "signin_required",
+      "not_connected",
+      "account_mismatch",
+    ]) {
+      expect(loginFailureReason(code), String(code)).toBeNull();
+    }
+  });
+
+  it("maps the callback failure codes to funnel reasons", () => {
+    expect(loginFailureReason("access_denied")).toBe("denied");
+    expect(loginFailureReason("state_mismatch")).toBe("state_mismatch");
+    expect(loginFailureReason("unavailable")).toBe("unavailable");
+    expect(loginFailureReason("service_unavailable")).toBe("unavailable");
+  });
+
+  it("treats the remaining OAuth errors as rejected", () => {
+    for (const code of [
+      "expired",
+      "missing_code",
+      "rejected",
+      "token_expired",
+      "scope_missing",
+      "internal",
+      "something-new",
+    ]) {
+      expect(loginFailureReason(code), code).toBe("rejected");
+    }
+  });
 });
 
 describe("syncCompletedProperties", () => {

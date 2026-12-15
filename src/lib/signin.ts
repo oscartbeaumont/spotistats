@@ -197,6 +197,70 @@ export function rememberLastUsedService(
   }
 }
 
+/** Where an in-flight sign-in is remembered between the click and the callback. */
+export const loginAttemptKey = "ss-login-attempt";
+
+/** How long a sign-in can take to come back, matching the OAuth state lifetime. */
+export const loginAttemptLifetimeMs = 10 * 60 * 1000;
+
+type LoginAttemptStorage = Pick<
+  Storage,
+  "getItem" | "removeItem" | "setItem"
+>;
+
+/** Remembers that this tab left for a sign-in, so its return can be measured. */
+export function beginLoginAttempt(
+  storage: LoginAttemptStorage | undefined,
+  now = Date.now(),
+): void {
+  try {
+    storage?.setItem(loginAttemptKey, String(now));
+  } catch {
+    // A blocked store only loses the measurement.
+  }
+}
+
+/**
+ * Consumes a pending attempt. It counts only when the tab actually left for a
+ * sign-in and came back within the OAuth state lifetime, so a stale marker
+ * cannot record a later ordinary page load as a login.
+ */
+export function takeLoginAttempt(
+  storage: LoginAttemptStorage | undefined,
+  now = Date.now(),
+): boolean {
+  if (storage === undefined) return false;
+
+  try {
+    const value = storage.getItem(loginAttemptKey);
+
+    if (value === null) return false;
+
+    storage.removeItem(loginAttemptKey);
+
+    const startedAt = Number(value);
+
+    return (
+      Number.isFinite(startedAt) &&
+      now - startedAt >= 0 &&
+      now - startedAt <= loginAttemptLifetimeMs
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Forgets a pending attempt when the callback came back with an error. */
+export function clearLoginAttempt(
+  storage: Pick<Storage, "removeItem"> | undefined,
+): void {
+  try {
+    storage?.removeItem(loginAttemptKey);
+  } catch {
+    // A blocked store only loses the measurement.
+  }
+}
+
 const serviceIds = new Set<string>(ServiceId.literals);
 
 export const isServiceId = (value: string): value is ServiceId =>
