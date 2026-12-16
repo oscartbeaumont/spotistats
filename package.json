@@ -39,7 +39,7 @@
   "devDependencies": {
     "@cloudflare/oxlint-config": "0.3.0",
     "@cloudflare/vite-plugin": "2.0.3",
-    "@effect/tsgo": "0.77.1",
+    "@effect/tsgo": "0.78.0",
     "@solidjs/vite-plugin": "3.0.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",
