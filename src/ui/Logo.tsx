@@ -77,7 +77,7 @@ export function LogoWordmark(props: { size?: number; class?: string }) {
         "line-height": "1",
       }}
     >
-      Spotistats
+      Everyplay
     </span>
   );
 }
@@ -113,7 +113,7 @@ export function LogoLockup(props: {
           "line-height": "1",
         }}
       >
-        Spotistats
+        Everyplay
       </span>
     </span>
   );

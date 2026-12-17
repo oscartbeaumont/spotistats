@@ -14,7 +14,7 @@ import type { TransferParams } from "~/api/transfers";
 import { errorMessage } from "~/lib/errors";
 
 /**
- * The type-safe client for the Spotistats worker, generated from the shared
+ * The type-safe client for the Everyplay worker, generated from the shared
  * `Api` definition. Success and error types come straight from the server: a
  * renamed field is a compile error, not a silently missing value.
  *
@@ -121,11 +121,11 @@ const rateLimitedMessage = "Too many requests. Wait a moment and try again.";
  * wrong thing.
  */
 const serviceUnavailableMessage =
-  "Spotistats couldn't reach that service right now. Try again in a moment.";
+  "Everyplay couldn't reach that service right now. Try again in a moment.";
 
-/** What the page says when the browser could not reach Spotistats at all. */
+/** What the page says when the browser could not reach Everyplay at all. */
 const unreachableMessage =
-  "Couldn't reach Spotistats. Check your connection and try again.";
+  "Couldn't reach Everyplay. Check your connection and try again.";
 
 /** What the page says when the app cannot explain the failure. */
 const genericMessage = "Something went wrong. Try again in a moment.";
@@ -157,7 +157,7 @@ const responseStatus = (error: unknown): number | null => {
 };
 
 /**
- * The page's wording for a failed Spotistats worker request.
+ * The page's wording for a failed Everyplay worker request.
  *
  * The Effect client fails with structured errors: a response error keeps the
  * status on `response.status`, while errors the worker declares (such as

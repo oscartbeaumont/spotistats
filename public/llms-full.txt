@@ -1,6 +1,6 @@
-# Spotistats — full product reference
+# Everyplay — full product reference
 
-> Spotistats is a free, open-source web app that keeps your Spotify listening history and turns it into weekly stats, a monthly listening story, top artists, tracks and albums, and a library you can export. Spotify is the only service available today. Apple Music, YouTube Music, Last.fm, SoundCloud and playlist transfer between services are coming soon. Public profiles are also not available yet.
+> Everyplay is a free, open-source web app that keeps your Spotify listening history and turns it into weekly stats, a monthly listening story, top artists, tracks and albums, and a library you can export. Spotify is the only service available today. Apple Music, YouTube Music, Last.fm, SoundCloud and playlist transfer between services are coming soon. Public profiles are also not available yet.
 
 - Canonical site: https://spotistats.otbeaumont.me
 - Source: https://github.com/oscartbeaumont/spotistats
@@ -9,7 +9,7 @@
 
 ## Pages
 
-- `/` — Landing page. What Spotistats does, how it works, the services it supports, privacy, and a visible FAQ.
+- `/` — Landing page. What Everyplay does, how it works, the services it supports, privacy, and a visible FAQ.
 - `/signin` — Sign in with Spotify. Also the start of a new account.
 - `/privacy` — Privacy policy: what is collected, where it lives, how long it is kept and how to delete it.
 - `/security` — Security policy: sessions, encrypted tokens, OAuth state, storage and vulnerability reporting.
@@ -21,7 +21,7 @@
 
 ### Spotify history
 
-Spotify's API returns only a short window of recent plays, so Spotistats combines that with an opt-in file import for exact history. Once history is on, every new play is stored from then on.
+Spotify's API returns only a short window of recent plays, so Everyplay combines that with an opt-in file import for exact history. Once history is on, every new play is stored from then on.
 
 ### Stats and stories
 
@@ -35,7 +35,7 @@ Spotify's API returns only a short window of recent plays, so Spotistats combine
 - Export every play as CSV or JSON.
 - Download playlists.
 - Back up every playlist and saved track as an archive, then restore it later.
-- Import Spotify's extended streaming history, Apple Music's Play Activity CSV, a YouTube Takeout watch history, a Spotistats archive, or a generic CSV or JSON file.
+- Import Spotify's extended streaming history, Apple Music's Play Activity CSV, a YouTube Takeout watch history, an Everyplay archive, or a generic CSV or JSON file.
 
 ### Public profiles
 
@@ -43,7 +43,7 @@ Public profiles are not available yet. The feature ships behind a flag that is o
 
 ### Accounts and privacy
 
-- Sign-in is OAuth; Spotistats never sees a password.
+- Sign-in is OAuth; Everyplay never sees a password.
 - Sessions use a single HttpOnly, Secure, SameSite=Lax cookie; the database stores only its SHA-256 hash.
 - Service access and refresh tokens are encrypted with AES-256-GCM before storage.
 - History is opt-in. Settings → Data exports or deletes it.
@@ -67,13 +67,13 @@ Playlist and library transfer is in development. The plan is to match tracks, pl
 
 ### How do I see my Spotify stats?
 
-Sign in with Spotify at https://spotistats.otbeaumont.me/signin. Spotistats reads the plays your account can access and builds weekly and all-time totals, top artists, top tracks and top albums. Turn on history to keep every play from then on.
+Sign in with Spotify at https://spotistats.otbeaumont.me/signin. Everyplay reads the plays your account can access and builds weekly and all-time totals, top artists, top tracks and top albums. Turn on history to keep every play from then on.
 
-### What is Spotistats?
+### What is Everyplay?
 
 A free, open-source web app that keeps your listening history and turns it into stats, a monthly listening story and an exportable library.
 
-### Does Spotistats work with Apple Music, YouTube Music, Last.fm or SoundCloud?
+### Does Everyplay work with Apple Music, YouTube Music, Last.fm or SoundCloud?
 
 Not yet. Spotify is the only service available today; the other services are coming soon.
 
@@ -85,15 +85,15 @@ Not yet. Transfer is in development and will match tracks between services with 
 
 Yes. Download playlists, back up the whole library as a restorable archive, or export every play as CSV or JSON.
 
-### How is Spotistats different from a yearly recap?
+### How is Everyplay different from a yearly recap?
 
-A yearly recap is one review of one year. Spotistats keeps a running history you can explore at any time, compares weeks and months, and lets you export the data.
+A yearly recap is one review of one year. Everyplay keeps a running history you can explore at any time, compares weeks and months, and lets you export the data.
 
-### Is Spotistats free?
+### Is Everyplay free?
 
 Yes. No ads, no paid tier, and the source is public.
 
-### Does Spotistats see my password?
+### Does Everyplay see my password?
 
 No. Sign-in uses OAuth.
 

@@ -222,7 +222,7 @@ const make = (now: () => number) =>
   });
 
 export class Session extends Context.Service<Session, SessionService>()(
-  "spotistats/Session",
+  "everyplay/Session",
 ) {
   static readonly make = make;
 

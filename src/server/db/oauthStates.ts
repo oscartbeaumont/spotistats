@@ -139,7 +139,7 @@ export interface OAuthStatesService {
 export class OAuthStates extends Context.Service<
   OAuthStates,
   OAuthStatesService
->()("spotistats/db/OAuthStates") {
+>()("everyplay/db/OAuthStates") {
   static readonly make = make;
   static readonly layer = Layer.effect(this, this.make);
 }

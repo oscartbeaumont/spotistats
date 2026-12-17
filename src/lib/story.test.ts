@@ -411,34 +411,34 @@ describe("weekStartFromParam", () => {
 
 describe("storyShareUrl", () => {
   it("publishes the plain range without forcing playback", () => {
-    expect(storyShareUrl("https://spotistats.test", "30d", undefined, undefined)).toBe(
-      "https://spotistats.test/rewind?range=30d",
+    expect(storyShareUrl("https://everyplay.test", "30d", undefined, undefined)).toBe(
+      "https://everyplay.test/rewind?range=30d",
     );
   });
 
   it("keeps a custom range's dates so the link opens the same story", () => {
     expect(
-      storyShareUrl("https://spotistats.test", "custom", "2026-11-09", "2026-12-08"),
+      storyShareUrl("https://everyplay.test", "custom", "2026-11-09", "2026-12-08"),
     ).toBe(
-      "https://spotistats.test/rewind?range=custom&from=2026-11-09&to=2026-12-08",
+      "https://everyplay.test/rewind?range=custom&from=2026-11-09&to=2026-12-08",
     );
   });
 
   it("omits a partial custom window", () => {
     expect(
-      storyShareUrl("https://spotistats.test", "custom", "2026-11-09", undefined),
-    ).toBe("https://spotistats.test/rewind?range=custom");
+      storyShareUrl("https://everyplay.test", "custom", "2026-11-09", undefined),
+    ).toBe("https://everyplay.test/rewind?range=custom");
   });
 
   it("carries the selected week so a shared week opens the same week", () => {
     expect(
       storyShareUrl(
-        "https://spotistats.test",
+        "https://everyplay.test",
         "7d",
         undefined,
         undefined,
         "2026-11-30",
       ),
-    ).toBe("https://spotistats.test/rewind?range=7d&week=2026-11-30");
+    ).toBe("https://everyplay.test/rewind?range=7d&week=2026-11-30");
   });
 });

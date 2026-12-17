@@ -71,12 +71,12 @@ export default function LandingPage() {
                 {/* The phone copy is one sentence shorter: the mosaic is the
                     proof of the rest, and it has to reach the first screen. */}
                 <span class="md:hidden">
-                  Spotify only shows your last 50 plays. Spotistats keeps every
+                  Spotify only shows your last 50 plays. Everyplay keeps every
                   one, with your top artists, streaks and listening time.
                 </span>
                 <span class="hidden md:inline">
                   Spotify only shows your last 50 plays. Turn on history and
-                  Spotistats saves every play from then on, with your top
+                  Everyplay saves every play from then on, with your top
                   artists, tracks, streaks and listening time.
                 </span>
               </p>

@@ -148,7 +148,7 @@ export const logoLockup = (tileSize: number): OgNode => {
           color: ink,
           lineHeight: 1,
         },
-        "Spotistats",
+        "Everyplay",
       ),
     ],
   );
@@ -389,7 +389,7 @@ const topArtistsCard = (artists: readonly { name: string; listens: number }[]) =
 export const userCardNode = (card: UserCard): OgNode => {
   const name = fitDisplayName(card.displayName);
   const handle = card.username === null
-    ? `Spotistats · ${periodLabel(card.period)}`
+    ? `Everyplay · ${periodLabel(card.period)}`
     : `@${card.username} · ${periodLabel(card.period)}`;
   const artists = card.topArtists?.filter((artist) => artist.listens > 0) ?? [];
 

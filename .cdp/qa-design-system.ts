@@ -59,7 +59,7 @@ export default {
       name: "logo and type scale use the new brand",
       note: "Tiled glyph, mono glyph, both lockups and the desktop display size.",
       run: async (page: any) => {
-        assert.equal(await page.getByText("Spotistats", { exact: true }).count() >= 2, true);
+        assert.equal(await page.getByText("Everyplay", { exact: true }).count() >= 2, true);
         await page.locator(".text-display").first().waitFor();
         const display = await page.evaluate(() => {
           const element = document.querySelector(".text-display");

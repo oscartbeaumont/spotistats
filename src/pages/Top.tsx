@@ -103,17 +103,17 @@ const sourceCopy: Record<
 > = {
   history: {
     label: "Your history",
-    long: "Ranked from every play Spotistats has recorded for you. Spotify and Last.fm rankings are worked out by those services.",
-    short: "Ranked from every play Spotistats has recorded.",
+    long: "Ranked from every play Everyplay has recorded for you. Spotify and Last.fm rankings are worked out by those services.",
+    short: "Ranked from every play Everyplay has recorded.",
   },
   spotify: {
     label: "Spotify's ranking",
-    long: "Spotify's own ranking for your account. It can include listening from before you joined Spotistats.",
+    long: "Spotify's own ranking for your account. It can include listening from before you joined Everyplay.",
     short: "Spotify's own ranking for your account.",
   },
   lastfm: {
     label: "Last.fm's ranking",
-    long: "Last.fm's ranking from all your scrobbles, including ones from before you joined Spotistats.",
+    long: "Last.fm's ranking from all your scrobbles, including ones from before you joined Everyplay.",
     short: "Last.fm's ranking from all your scrobbles.",
   },
 };
@@ -310,7 +310,7 @@ const kindTabClass = (current: boolean) =>
  * Top music (T30).
  *
  * Tracks, artists and albums from the plays we kept, or from Spotify's and
- * Last.fm's own rankings, which also cover listening from before Spotistats.
+ * Last.fm's own rankings, which also cover listening from before Everyplay.
  *
  * The kind is the path; the range and source are the query string, so a link
  * carries the whole view and the back button walks through it. Switching tabs

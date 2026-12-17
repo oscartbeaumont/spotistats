@@ -27,7 +27,7 @@ import {
 /** 32 bytes of base64, so TOKEN_ENCRYPTION_KEY is accepted by T04's crypto. */
 const tokenKey = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=";
 
-const origin = "https://spotistats.test";
+const origin = "https://everyplay.test";
 const providerOrigin = "https://provider.test";
 
 const enabled = (service = "spotify"): FlagsSource => ({
@@ -571,7 +571,7 @@ describe("start", () => {
   });
 
   it("bounces a non-canonical production origin once, before writing a state", async () => {
-    const alias = "https://spotistats.example";
+    const alias = "https://everyplay.example";
 
     const response = await handler(
       new Request(`${alias}/api/auth/spotify/start?return=/overview`),

@@ -135,7 +135,7 @@ export interface SessionsService {
 }
 
 export class Sessions extends Context.Service<Sessions, SessionsService>()(
-  "spotistats/db/Sessions",
+  "everyplay/db/Sessions",
 ) {
   static readonly make = make;
   static readonly layer = Layer.effect(this, this.make);

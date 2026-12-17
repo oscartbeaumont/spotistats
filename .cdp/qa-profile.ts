@@ -61,7 +61,7 @@ export default {
         assert.match(await pageMain(page).innerText(), /All 96/);
         assert.match(
           await pageMain(page).innerText(),
-          /Make your own on Spotistats/,
+          /Make your own on Everyplay/,
         );
         if ((page.viewportSize()?.width ?? 1440) >= 768) {
           assert.match(await pageMain(page).innerText(), /Updated/);
@@ -99,7 +99,7 @@ export default {
         );
         await page.waitForTimeout(250);
         await pageMain(page)
-          .getByRole("heading", { name: "Make your own on Spotistats" })
+          .getByRole("heading", { name: "Make your own on Everyplay" })
           .waitFor();
         // Leave the page scrolled to the CTA: the step's screenshot is the
         // lower half, while step 1 shows the top of the page.
@@ -126,7 +126,7 @@ export default {
           };
         });
 
-        const expectedTitle = `${demoDisplayName} (@${username.value}) — Spotistats listening stats`;
+        const expectedTitle = `${demoDisplayName} (@${username.value}) — Everyplay listening stats`;
 
         assert.equal(meta.title, expectedTitle);
         assert.equal(meta.ogTitle, expectedTitle);
@@ -316,7 +316,7 @@ export default {
         assert.doesNotMatch(text, /Top tracks/);
         assert.equal(
           (await page.locator('meta[name="description"]').getAttribute("content")) ?? "",
-          `${demoDisplayName} on Spotistats.`,
+          `${demoDisplayName} on Everyplay.`,
         );
 
         assert.equal(
@@ -429,13 +429,13 @@ export default {
         assert.equal(response.status, 200);
         assert.match(response.cache ?? "", /^public, max-age=60/);
         assert.match(response.body, /1,734/);
-        assert.match(response.body, /Make your own on Spotistats/);
+        assert.match(response.body, /Make your own on Everyplay/);
 
         // Show the signed-out header the reference draws: Sign in and the
         // "Make your own" action, not the owner's "Your overview".
         await page.goto(`/@${username.value}`);
         await heading(page).waitFor();
-        assert.match(await pageMain(page).innerText(), /Make your own on Spotistats/);
+        assert.match(await pageMain(page).innerText(), /Make your own on Everyplay/);
       },
     },
     {

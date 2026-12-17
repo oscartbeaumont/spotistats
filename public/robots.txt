@@ -1,4 +1,4 @@
-# Spotistats — https://spotistats.otbeaumont.me
+# Everyplay — https://spotistats.otbeaumont.me
 # Public pages are server-rendered and open to search engines and answer
 # engines. Private app pages redirect to sign-in when signed out, and carry
 # noindex when signed in.

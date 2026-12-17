@@ -282,7 +282,7 @@ describe("crawler files", () => {
   it("describes the product and its limits in llms.txt", () => {
     const llms = publicFile("llms.txt");
 
-    expect(llms.startsWith("# Spotistats")).toBe(true);
+    expect(llms.startsWith("# Everyplay")).toBe(true);
     expect(llms).toContain(`${siteUrl}/signin`);
     expect(llms).toMatch(/coming soon/i);
     expect(llms).not.toMatch(/works across Spotify, Apple Music/);

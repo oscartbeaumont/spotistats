@@ -60,7 +60,7 @@ The bottoms of both bars and the triangle sit on the same baseline (y = 74).
 ### Usage
 
 - **Standalone (favicon, avatar fallback, app tile):** the glyph sits on a **paper** tile (`#F4F1EA`) with 22% corner radius, so it reads on light and dark browser tabs. At favicon sizes the glyph fills about 89% of the tile.
-- **Lockup:** a 52px tile (white tile on paper, paper tile on ink) + 14px gap + the wordmark "Spotistats" in Schibsted Grotesk 700, 38px, letter-spacing −1.4px. In the app, render the wordmark as **live text** next to an inline SVG glyph, not as an image, so it stays crisp and themable.
+- **Lockup:** a 52px tile (white tile on paper, paper tile on ink) + 14px gap + the wordmark "Everyplay" in Schibsted Grotesk 700, 38px, letter-spacing −1.4px. In the app, render the wordmark as **live text** next to an inline SVG glyph, not as an image, so it stays crisp and themable.
 - **One colour:** ink glyph on light backgrounds (`logo-glyph-mono.svg`), or a white glyph on an ink tile (`logo-lockup-mono.svg`). Use it for print, watermarks and places where colour isn't allowed.
 - **Minimum size:** 16px for the tiled glyph, 20px for the bare glyph, 120px wide for the lockup.
 - **Clear space:** at least half the tile width around a lockup.
@@ -111,7 +111,7 @@ The bottoms of both bars and the triangle sit on the same baseline (y = 74).
 
 ## Motion
 
-The aim is that Spotistats feels alive: things arrive, respond and settle. Motion is never decoration that slows someone down.
+The aim is that Everyplay feels alive: things arrive, respond and settle. Motion is never decoration that slows someone down.
 
 ### Principles
 

@@ -76,7 +76,7 @@ const sources: readonly ImportSource[] = [
     kind: "detect",
     title: "A CSV or JSON file",
     description:
-      "A CSV or a Spotistats archive. For a CSV, you'll match its columns next.",
+      "A CSV or an Everyplay archive. For a CSV, you'll match its columns next.",
     howTo: null,
     accept: ".csv,.json,.gz,.json.gz",
     actionable: "Map columns",
@@ -272,7 +272,7 @@ export function ImportPanel(props: {
   };
 
   /**
-   * The last row accepts a CSV or a Spotistats archive. Detection decides
+   * The last row accepts a CSV or an Everyplay archive. Detection decides
    * which: a CSV needs its columns mapped, while an archive already names
    * every track and goes straight through T18's archive parser.
    */

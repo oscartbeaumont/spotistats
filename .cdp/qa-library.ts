@@ -56,7 +56,7 @@ const backupJob = {
   progress: null,
   result: {
     service: "spotify",
-    filename: "spotistats-spotify-2026-12-08.json.gz",
+    filename: "everyplay-spotify-2026-12-08.json.gz",
     downloadUrl: "/api/backups/qa-backup/download",
     bytes: 48_211,
     counts: {
@@ -164,7 +164,7 @@ const track = {
 };
 
 const archive = {
-  format: "spotistats-archive",
+  format: "everyplay-archive",
   version: 1,
   createdAt: "2026-11-01T09:00:00.000Z",
   source: { service: "spotify", displayName: "Dana Lopez" },
@@ -322,7 +322,7 @@ export default {
             contentType: "application/gzip",
             headers: {
               "content-disposition":
-                'attachment; filename="spotistats-spotify-2026-12-08.json.gz"',
+                'attachment; filename="everyplay-spotify-2026-12-08.json.gz"',
             },
             body: "a gzipped archive",
           }),
@@ -412,14 +412,14 @@ export default {
       },
     },
     {
-      name: "a Spotistats archive imports from the same row without a mapping step",
+      name: "an Everyplay archive imports from the same row without a mapping step",
       fullPage: true,
       note: "The last row detects the format: a CSV opens the column mapping, an archive names its own tracks and imports directly.",
       run: async (page: any) => {
         await page
           .locator('li:has-text("A CSV or JSON file") input[type="file"]')
           .setInputFiles({
-            name: "spotistats-spotify-2026-11-01.json",
+            name: "everyplay-spotify-2026-11-01.json",
             mimeType: "application/json",
             buffer: Buffer.from(JSON.stringify(archive)),
           });
@@ -429,7 +429,7 @@ export default {
           .getByText(/Added 1 play \(0 duplicates skipped\)/)
           .waitFor({ timeout: 30_000 });
         await page
-          .getByRole("link", { name: "Spotistats archive import" })
+          .getByRole("link", { name: "Everyplay archive import" })
           .waitFor();
       },
     },
@@ -458,7 +458,7 @@ export default {
         });
 
         await restoreCard.locator('input[type="file"]').setInputFiles({
-            name: "spotistats-spotify-2026-11-01.json",
+            name: "everyplay-spotify-2026-11-01.json",
             mimeType: "application/json",
             buffer: Buffer.from(JSON.stringify(archive)),
           });
@@ -615,7 +615,7 @@ export default {
         });
 
         await card
-          .getByText(/Spotistats couldn't reach that service right now/)
+          .getByText(/Everyplay couldn't reach that service right now/)
           .waitFor({ timeout: 15_000 });
         await card.getByRole("button", { name: "Try again" }).waitFor();
         assert.equal(await page.getByText(/No jobs yet/).count(), 0);
@@ -638,7 +638,7 @@ export default {
         await card.getByText(/No jobs yet/).waitFor({ timeout: 15_000 });
         assert.equal(
           await card
-            .getByText(/Spotistats couldn't reach that service right now/)
+            .getByText(/Everyplay couldn't reach that service right now/)
             .count(),
           0,
         );

@@ -347,7 +347,7 @@ const make = (
   });
 
 export class Matcher extends Context.Service<Matcher, MatcherService>()(
-  "spotistats/matching/Matcher",
+  "everyplay/matching/Matcher",
 ) {
   static readonly make = make;
 

@@ -29,11 +29,11 @@ describe("missingPlaylistsReport", () => {
   it("lists each skipped playlist with its reason", () => {
     expect(
       missingPlaylistsReport([
-        { name: "Focus", reason: "Spotistats: 400" },
+        { name: "Focus", reason: "Everyplay: 400" },
         { name: "A/B", reason: "Spotify is rate limiting this account." },
       ]),
     ).toBe(
-      "Playlists missing from this backup:\n\nFocus — Spotistats: 400\nA/B — Spotify is rate limiting this account.\n",
+      "Playlists missing from this backup:\n\nFocus — Everyplay: 400\nA/B — Spotify is rate limiting this account.\n",
     );
   });
 });

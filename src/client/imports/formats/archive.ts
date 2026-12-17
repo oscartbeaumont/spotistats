@@ -15,7 +15,7 @@ import {
 } from "../format";
 
 /**
- * A Spotistats archive (T21), uploaded back for a restore.
+ * An Everyplay archive (T21), uploaded back for a restore.
  *
  * The archive names a service for every track, so unlike a plain CSV its plays
  * keep their real service identity. Only `history` becomes plays here: the
@@ -29,11 +29,16 @@ import {
 
 const SOURCE = "file:archive" as const;
 const VERSION = 1;
+/** New exports and the pre-rename Spotistats format share the same v1 shape. */
+const archiveFormats = ["everyplay-archive", "spotistats-archive"] as const;
+const isArchiveFormat = (value: unknown): boolean =>
+  typeof value === "string" &&
+  (archiveFormats as readonly string[]).includes(value);
 
 const services = new Set<string>(ServiceId.literals);
 
 export const detect = (sample: FormatSample): boolean =>
-  sample.text.includes("spotistats-archive");
+  archiveFormats.some((format) => sample.text.includes(format));
 
 const stringList = (value: unknown): readonly string[] =>
   Array.isArray(value)
@@ -88,15 +93,15 @@ export async function* parse(
 
   const archive = asRecord(document);
 
-  if (archive === null || readString(archive, "format") !== "spotistats-archive") {
+  if (archive === null || !isArchiveFormat(readString(archive, "format"))) {
     throw new UnsupportedFormatError(
-      "This is not a Spotistats archive.",
+      "This is not an Everyplay archive.",
     );
   }
 
   if (readNumber(archive, "version") !== VERSION) {
     throw new UnsupportedFormatError(
-      "This archive was made by a newer Spotistats version.",
+      "This archive was made by a newer Everyplay version.",
     );
   }
 

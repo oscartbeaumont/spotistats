@@ -259,7 +259,7 @@ const buildTargets = (
       // person is making is a copy, and saying where it came from is honest.
       description: playlist.ownedByUser
         ? (playlist.description ?? null)
-        : `Copied by Spotistats from ${serviceLabel(library.source)}`,
+        : `Copied by Everyplay from ${serviceLabel(library.source)}`,
       isPublic: playlist.public ?? false,
       tracks,
     });

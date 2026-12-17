@@ -404,7 +404,7 @@ const stubApi = async (page: any) => {
     if (path === "/api/uploads" && method === "POST") {
       return reply(route, {
         uploadId: "upload-1",
-        filename: "spotistats-spotify-2026-12-01.zip",
+        filename: "everyplay-spotify-2026-12-01.zip",
         bytes: 2_048_000,
         source: { service: "spotify", displayName: "Dana Lopez" },
         createdAt: "2026-12-01T09:00:00.000Z",
@@ -812,12 +812,12 @@ export default {
         assert.equal(await page.locator("#source-archive-radio").isChecked(), true);
 
         await page.setInputFiles("input[type=file]", {
-          name: "spotistats-spotify-2026-12-01.zip",
+          name: "everyplay-spotify-2026-12-01.zip",
           mimeType: "application/zip",
           buffer: Buffer.from("PK\u0003\u0004"),
         });
 
-        await page.getByText(/spotistats-spotify-2026-12-01.zip · 4 playlists, 120 liked songs/).waitFor();
+        await page.getByText(/everyplay-spotify-2026-12-01.zip · 4 playlists, 120 liked songs/).waitFor();
         await page.getByRole("button", { name: "Continue" }).click();
         await page.getByRole("heading", { name: "What do you want to move?" }).waitFor();
         await page.getByText("Everything in this backup").waitFor();
@@ -937,7 +937,7 @@ export default {
         // One card, one sentence: the failed-read state must not also render
         // the generic action banner underneath it.
         assert.equal(
-          await page.getByText("Spotistats couldn't reach that service right now. Try again in a moment.").count(),
+          await page.getByText("Everyplay couldn't reach that service right now. Try again in a moment.").count(),
           1,
         );
         assert.equal(await page.locator(".skeleton").count(), 0);

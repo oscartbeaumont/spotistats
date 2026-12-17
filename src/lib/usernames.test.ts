@@ -52,6 +52,7 @@ describe("validateUsername", () => {
     expect(validateUsername("oscar")).toEqual({ reason: "reserved" });
     expect(validateUsername("OSCAR")).toEqual({ reason: "reserved" });
     expect(validateUsername("Story")).toEqual({ reason: "reserved" });
+    expect(validateUsername("everyplay")).toEqual({ reason: "reserved" });
     expect(validateUsername("spotistats")).toEqual({ reason: "reserved" });
   });
 

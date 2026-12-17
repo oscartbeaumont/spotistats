@@ -40,8 +40,8 @@ export default function Document(props: { children?: JSX.Element }) {
         <meta name="text-scale" content="scale" />
         <meta name="theme-color" content="#F4F1EA" />
         <meta name="color-scheme" content="light" />
-        <meta name="application-name" content="Spotistats" />
-        <meta name="apple-mobile-web-app-title" content="Spotistats" />
+        <meta name="application-name" content="Everyplay" />
+        <meta name="apple-mobile-web-app-title" content="Everyplay" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="mobile-web-app-capable" content="yes" />
         {/* The app draws to the edges, so it keeps the inset-aware `default`
@@ -120,10 +120,10 @@ export default function Document(props: { children?: JSX.Element }) {
                 JavaScript required
               </p>
               <p class="mb-4 text-h2 tracking-[-0.035em]">
-                Spotistats needs JavaScript
+                Everyplay needs JavaScript
               </p>
               <p class="text-body text-mute">
-                Spotistats loads your listening history with JavaScript. Enable
+                Everyplay loads your listening history with JavaScript. Enable
                 JavaScript, then refresh the page.
               </p>
             </section>

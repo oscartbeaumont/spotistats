@@ -195,7 +195,7 @@ describe("jobDetail", () => {
         finishedAt: finished,
         result: {
           service: "spotify",
-          filename: "spotistats-spotify-2026-02-04.json.gz",
+          filename: "everyplay-spotify-2026-02-04.json.gz",
           downloadUrl: "/api/backups/job-1/download",
           bytes: 100,
           counts,
@@ -390,7 +390,7 @@ describe("formatBytes", () => {
 describe("exportFilename", () => {
   it("dates the file so two exports never collide", () => {
     expect(exportFilename("json", Date.UTC(2026, 1, 4, 12))).toBe(
-      "spotistats-plays-2026-02-04.json",
+      "everyplay-plays-2026-02-04.json",
     );
   });
 });

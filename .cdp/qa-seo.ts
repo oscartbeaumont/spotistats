@@ -193,7 +193,7 @@ export default {
         }
 
         assert.equal(llms.status, 200);
-        assert.match(llms.body, /^# Spotistats/);
+        assert.match(llms.body, /^# Everyplay/);
         assert.match(llms.body, /coming soon/i);
       },
     },

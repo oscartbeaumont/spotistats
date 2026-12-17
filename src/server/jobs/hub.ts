@@ -39,7 +39,7 @@ export interface JobHubsShape {
 }
 
 export class JobHubs extends Context.Service<JobHubs, JobHubsShape>()(
-  "spotistats/jobs/JobHubs",
+  "everyplay/jobs/JobHubs",
 ) {}
 
 export const JobHubsLive = (source: {

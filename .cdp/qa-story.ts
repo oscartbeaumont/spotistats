@@ -357,7 +357,7 @@ export default {
 
         await page.goto("/rewind?range=30d");
         await page.getByRole("heading", { name: "Nothing to rewind yet" }).waitFor();
-        await page.getByRole("button", { name: "Back to Spotistats" }).waitFor();
+        await page.getByRole("button", { name: "Back to Everyplay" }).waitFor();
         assert.equal(
           await page
             .getByRole("link", { name: "Open Connections" })

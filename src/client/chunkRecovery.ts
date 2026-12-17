@@ -12,7 +12,7 @@
  * chunk is genuinely gone rather than merely stale.
  */
 
-const RELOAD_KEY = "spotistats:chunk-reload-at";
+const RELOAD_KEY = "everyplay:chunk-reload-at";
 
 const COOLDOWN_MS = 10_000;
 

@@ -170,7 +170,7 @@ export default {
         await page.waitForFunction(() => localStorage.getItem("auth") === null);
 
         await page.goto("/signin");
-        await page.getByText(/We have rebuilt Spotistats/i).waitFor();
+        await page.getByText(/We have rebuilt Everyplay/i).waitFor();
         await page.getByText(/Your listening history is safe/i).waitFor();
 
         await page.goto("/signin?error=relogin");

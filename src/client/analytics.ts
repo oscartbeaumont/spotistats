@@ -372,7 +372,7 @@ export function loginFailureReason(
 type NoProperties = Record<string, never>;
 
 /**
- * Every product event Spotistats records, mapped to the properties it carries.
+ * Every product event Everyplay records, mapped to the properties it carries.
  *
  * This map is the taxonomy: a renamed or misspelled event is a type error
  * rather than a data point that quietly stops arriving.

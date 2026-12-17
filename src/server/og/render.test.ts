@@ -52,13 +52,13 @@ describe("share card renderer", () => {
     const tile = children[0];
 
     expect(tile?.type).toBe("div");
-    expect(JSON.stringify(lockup)).toContain("Spotistats");
+    expect(JSON.stringify(lockup)).toContain("Everyplay");
     expect(JSON.stringify(lockup)).toContain('"type":"svg"');
     expect(JSON.stringify(lockup)).toContain("#2F4BFF");
   });
 
   it("renders the site card at 1200x630", async () => {
-    const png = await renderPng(siteCardNode("spotistats.test"));
+    const png = await renderPng(siteCardNode("everyplay.test"));
 
     expect(png.byteLength).toBeGreaterThan(2_000);
     expect(Array.from(png.slice(0, 8))).toEqual([

@@ -22,7 +22,7 @@ const enabled = process.env.IMPORT_BENCH === "1";
 
 describe.skipIf(!enabled)("100 MB Spotify export", () => {
   it("parses without the tab's heap tracking the file size", async () => {
-    const directory = mkdtempSync(path.join(tmpdir(), "spotistats-import-"));
+    const directory = mkdtempSync(path.join(tmpdir(), "everyplay-import-"));
     const file = path.join(directory, "Streaming_History_Audio_2023.json");
     const row = JSON.stringify({
       ts: "2023-05-01T12:00:00Z",

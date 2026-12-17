@@ -29,7 +29,7 @@ const bindings = (privateKeyPem = key.privateKeyPem): AppleBindings => ({
   APPLE_TEAM_ID: "TEAM123456",
   APPLE_KEY_ID: "KEY7890123",
   APPLE_PRIVATE_KEY: privateKeyPem,
-  APPLE_CLIENT_ID: "com.spotistats.web",
+  APPLE_CLIENT_ID: "com.everyplay.web",
   APPLE_CLIENT_SECRET: "client-secret.jwt",
 });
 
@@ -731,7 +731,7 @@ describe("auth", () => {
     const url = new URL(
       service().auth.authorizeUrl({
         state: "state-1",
-        redirectUri: "https://spotistats.test/api/auth/apple-music/callback",
+        redirectUri: "https://everyplay.test/api/auth/apple-music/callback",
         scopes: ["name", "email"],
       }),
     );
@@ -753,7 +753,7 @@ describe("auth", () => {
     const tokens = await Effect.runPromise(
       service().auth.exchangeCode({
         code: "code-1",
-        redirectUri: "https://spotistats.test/callback",
+        redirectUri: "https://everyplay.test/callback",
       }),
     );
 
@@ -777,7 +777,7 @@ describe("auth", () => {
       Effect.runPromise(
         service().auth.exchangeCode({
           code: "code-1",
-          redirectUri: "https://spotistats.test/callback",
+          redirectUri: "https://everyplay.test/callback",
         }),
       ),
     ).rejects.toMatchObject({ _tag: "ServiceUpstreamError" });
@@ -799,7 +799,7 @@ describe("auth", () => {
     const header = { alg: "RS256", kid, typ: "JWT" };
     const payload = {
       iss: "https://appleid.apple.com",
-      aud: "com.spotistats.web",
+      aud: "com.everyplay.web",
       sub: "apple-user-1",
       exp: Math.floor(at / 1000) + 300,
       email: "ada@example.test",

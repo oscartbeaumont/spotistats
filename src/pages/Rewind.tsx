@@ -85,7 +85,7 @@ function StatRow(props: { label: string; value: JSX.Element }) {
 }
 
 function Wordmark() {
-  return <p class="story-wordmark">spotistats.app</p>;
+  return <p class="story-wordmark">everyplay.fm</p>;
 }
 
 function Progress(props: {
@@ -701,7 +701,7 @@ export default function RewindPage() {
 
     try {
       if (typeof navigator.share === "function") {
-        await navigator.share({ title: "My Spotistats Rewind", url });
+        await navigator.share({ title: "My Everyplay Rewind", url });
 
         return;
       }
@@ -1138,7 +1138,7 @@ function StoryPlaceholder(props: {
                   class="h-10 rounded-control border border-line px-4 text-small font-semibold text-ink"
                   onClick={props.onClose}
                 >
-                  Back to Spotistats
+                  Back to Everyplay
                 </button>
               </div>
             </div>
@@ -1157,7 +1157,7 @@ function StoryPlaceholder(props: {
               class="h-10 rounded-control bg-cobalt px-4 text-small font-semibold text-white"
               onClick={props.onClose}
             >
-              Back to Spotistats
+              Back to Everyplay
             </button>
             <a
               href="/settings/connections"

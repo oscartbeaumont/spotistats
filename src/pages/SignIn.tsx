@@ -65,7 +65,7 @@ export default function SignInPage() {
       tone: "warn",
       title: "Sign in again",
       description:
-        "Spotistats has been rebuilt, so you need to sign in once more. Your listening history is still here.",
+        "Everyplay has been rebuilt, so you need to sign in once more. Your listening history is still here.",
     };
   });
 
@@ -137,7 +137,7 @@ export default function SignInPage() {
     <main class="page-enter mx-auto w-full max-w-[1440px] px-page pb-16 pt-[72px] md:pt-14">
       <div class="mx-auto w-full max-w-[460px]">
         <p class="text-small font-semibold uppercase tracking-[0.18em] text-mute">
-          Spotistats
+          Everyplay
         </p>
         <h1 class="mt-4 text-headline text-ink [overflow-wrap:anywhere]">
           Sign in

@@ -87,7 +87,7 @@ describe("merge offers", () => {
       }),
     );
     const signature = await Effect.runPromise(
-      hmacSign(`spotistats/merge-offer/v1:${secret}`, payload),
+      hmacSign(`everyplay/merge-offer/v1:${secret}`, payload),
     );
 
     expect(await verifyFailure(`${payload}.${signature}`)).toBeInstanceOf(

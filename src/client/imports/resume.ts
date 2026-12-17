@@ -50,6 +50,8 @@ export class MemoryResumeStore implements ImportResumeStore {
   }
 }
 
+// Keep the original IndexedDB name so an import interrupted before the rename
+// can still resume after it.
 const databaseName = "spotistats-imports";
 const storeName = "resume";
 const memory = new MemoryResumeStore();

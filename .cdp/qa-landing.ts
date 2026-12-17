@@ -41,7 +41,7 @@ export default {
           .getByRole("heading", { name: /Keep a full history of your listening/i })
           .waitFor();
         await page.getByRole("link", { name: /Try (?:without an account|the demo)/ }).first().waitFor();
-        assert.match(await page.title(), /Spotistats/);
+        assert.match(await page.title(), /Everyplay/);
 
         const config = await configOf(page);
         const label = enabledCount(config) > 1 ? "Get started" : "Connect Spotify";

@@ -220,7 +220,7 @@ const sessionLookupFailedPage = `<!doctype html>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex" />
-    <title>Spotistats is unavailable</title>
+    <title>Everyplay is unavailable</title>
     <style>
       :root { color-scheme: light; }
       body {
@@ -258,11 +258,11 @@ const sessionLookupFailedPage = `<!doctype html>
       <p class="eyebrow">Temporarily unavailable</p>
       <h1>We could not load your account.</h1>
       <p>
-        Something behind Spotistats did not answer. You are still signed in, and
+        Something behind Everyplay did not answer. You are still signed in, and
         nothing has changed.
       </p>
       <p>Try again in a moment.</p>
-      <p><a href="/">Reload Spotistats</a></p>
+      <p><a href="/">Reload Everyplay</a></p>
     </main>
   </body>
 </html>`;
@@ -289,7 +289,7 @@ const publicProfileFailedPage = `<!doctype html>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex" />
-    <title>Spotistats is unavailable</title>
+    <title>Everyplay is unavailable</title>
     <style>
       :root { color-scheme: light; }
       body {
@@ -326,8 +326,8 @@ const publicProfileFailedPage = `<!doctype html>
     <main>
       <p class="eyebrow">Temporarily unavailable</p>
       <h1>We could not load this page.</h1>
-      <p>Something behind Spotistats did not answer. Nothing has changed; try again in a moment.</p>
-      <p><a href="/">Reload Spotistats</a></p>
+      <p>Something behind Everyplay did not answer. Nothing has changed; try again in a moment.</p>
+      <p><a href="/">Reload Everyplay</a></p>
     </main>
   </body>
 </html>`;

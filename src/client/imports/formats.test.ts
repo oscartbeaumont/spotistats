@@ -210,11 +210,11 @@ describe("YouTube Takeout", () => {
   });
 });
 
-describe("Spotistats archive", () => {
+describe("Everyplay archive", () => {
   it("keeps the track's service and skips a row with no title", async () => {
     const skipped = skips();
     const plays = await collect(
-      parseArchive(file("spotistats-archive.json", fixture("archive.json")), {
+      parseArchive(file("everyplay-archive.json", fixture("archive.json")), {
         onSkip: skipped.onSkip,
       }),
     );
@@ -230,6 +230,18 @@ describe("Spotistats archive", () => {
       },
     });
     expect(skipped.reasons).toEqual(["missing track or start time"]);
+  });
+
+  it("detects and reads an archive exported before the rename", async () => {
+    const legacy = fixture("archive.json").replace(
+      '"everyplay-archive"',
+      '"spotistats-archive"',
+    );
+
+    expect(detectFormat(sampleOf("legacy-archive.json", legacy))?.kind).toBe(
+      "archive",
+    );
+    expect(await collect(parseArchive(file("legacy-archive.json", legacy)))).toHaveLength(1);
   });
 });
 

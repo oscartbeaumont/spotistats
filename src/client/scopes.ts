@@ -13,7 +13,7 @@ import { readSessionSnapshot } from "./session";
  */
 
 /**
- * The scopes each provider needs before Spotistats may write into it.
+ * The scopes each provider needs before Everyplay may write into it.
  *
  * These must match the server's `auth.scopes.write` sets; the client cannot
  * import those modules because they hold the Worker's credentials. Apple
@@ -111,7 +111,7 @@ export interface EnsureWriteScopeOptions {
 export type EnsureWriteScopeResult = "ready" | "missing" | "redirecting";
 
 /**
- * Ensures Spotistats may write to `service`, redirecting through the
+ * Ensures Everyplay may write to `service`, redirecting through the
  * provider's write consent when the current identity lacks those scopes.
  *
  * A full navigation is deliberate: the auth route answers with a 302 to the

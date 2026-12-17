@@ -313,7 +313,7 @@ const exportHeaders = (format: "json" | "csv") => ({
     format === "csv"
       ? "text/csv; charset=utf-8"
       : "application/json; charset=utf-8",
-  "Content-Disposition": `attachment; filename="spotistats-plays.${format}"`,
+  "Content-Disposition": `attachment; filename="everyplay-plays.${format}"`,
   "Cache-Control": "private, no-store",
   "X-Content-Type-Options": "nosniff",
 });

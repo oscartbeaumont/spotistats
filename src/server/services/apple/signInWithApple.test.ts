@@ -96,13 +96,13 @@ const signingKey = await generateSigningKey();
 const now = 1_800_000_000_000;
 
 const config: AppleSignInConfig = {
-  clientId: "com.spotistats.web",
+  clientId: "com.everyplay.web",
   clientSecret: "signed-client-secret.jwt",
 };
 
 const claims = (overrides: Partial<AppleTestClaims> = {}): AppleTestClaims => ({
   iss: "https://appleid.apple.com",
-  aud: "com.spotistats.web",
+  aud: "com.everyplay.web",
   sub: "apple-user-1",
   exp: Math.floor(now / 1000) + 300,
   iat: Math.floor(now / 1000),
@@ -128,20 +128,20 @@ describe("appleAuthorizeUrl", () => {
     const url = new URL(
       appleAuthorizeUrl(config, {
         state: "state-123",
-        redirectUri: "https://spotistats.test/api/auth/apple-music/callback",
+        redirectUri: "https://everyplay.test/api/auth/apple-music/callback",
         scopes: ["name", "email"],
       }),
     );
 
     expect(url.origin).toBe("https://appleid.apple.com");
     expect(url.pathname).toBe("/auth/authorize");
-    expect(url.searchParams.get("client_id")).toBe("com.spotistats.web");
+    expect(url.searchParams.get("client_id")).toBe("com.everyplay.web");
     expect(url.searchParams.get("response_type")).toBe("code");
     expect(url.searchParams.get("response_mode")).toBe("form_post");
     expect(url.searchParams.get("scope")).toBe("name email");
     expect(url.searchParams.get("state")).toBe("state-123");
     expect(url.searchParams.get("redirect_uri")).toBe(
-      "https://spotistats.test/api/auth/apple-music/callback",
+      "https://everyplay.test/api/auth/apple-music/callback",
     );
   });
 
@@ -149,7 +149,7 @@ describe("appleAuthorizeUrl", () => {
     const url = new URL(
       appleAuthorizeUrl(config, {
         state: "state-123",
-        redirectUri: "https://spotistats.test/callback",
+        redirectUri: "https://everyplay.test/callback",
         scopes: [],
       }),
     );
@@ -162,14 +162,14 @@ describe("Apple token request bodies", () => {
   it("sends the code exchange fields Apple expects", () => {
     const body = appleTokenRequestBody(config, {
       code: "authorization-code",
-      redirectUri: "https://spotistats.test/callback",
+      redirectUri: "https://everyplay.test/callback",
     });
 
-    expect(body.get("client_id")).toBe("com.spotistats.web");
+    expect(body.get("client_id")).toBe("com.everyplay.web");
     expect(body.get("client_secret")).toBe("signed-client-secret.jwt");
     expect(body.get("code")).toBe("authorization-code");
     expect(body.get("grant_type")).toBe("authorization_code");
-    expect(body.get("redirect_uri")).toBe("https://spotistats.test/callback");
+    expect(body.get("redirect_uri")).toBe("https://everyplay.test/callback");
   });
 
   it("sends a refresh grant with the stored token", () => {
