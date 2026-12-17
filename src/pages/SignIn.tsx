@@ -2,12 +2,14 @@ import { useSearchParams } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
 import type { ServiceId } from "~/api";
-import { capture } from "~/client/analytics";
+import { capture, loginFailureReason } from "~/client/analytics";
 import { api } from "~/client/api";
 import { clearReloginNotice, readReloginNotice } from "~/client/session";
 import { ServiceIcon } from "~/ui/ServiceIcon";
 import { serviceLabels } from "~/ui/services";
 import {
+  beginLoginAttempt,
+  clearLoginAttempt,
   lastUsedService,
   orderEnabledServices,
   readLastUsedService,
@@ -70,6 +72,13 @@ export default function SignInPage() {
   onSettled(() => {
     setRelogin(readReloginNotice(window.sessionStorage));
     setRemembered(readLastUsedService(window.localStorage));
+
+    const reason = loginFailureReason(errorCode());
+
+    if (reason !== null) {
+      clearLoginAttempt(window.sessionStorage);
+      capture("login_failed", { reason });
+    }
 
     void api
       .config()
@@ -280,6 +289,7 @@ export default function SignInPage() {
 /** Remembers the choice and records the start before the full-page hop. */
 function startSignIn(service: ServiceId): void {
   rememberLastUsedService(window.localStorage, service);
+  beginLoginAttempt(window.sessionStorage);
   capture("login_started", { source: "signin_page" });
   clearReloginNotice(window.sessionStorage);
 }

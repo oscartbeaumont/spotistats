@@ -10,7 +10,7 @@ import { Predicate } from "effect";
 import { onSettled, Show } from "solid-js";
 
 import { api, apiFailureMessage } from "~/client/api";
-import { captureError, resetAnalytics } from "~/client/analytics";
+import { capture, captureError, resetAnalytics } from "~/client/analytics";
 import { loadProfileUsername, profileUsername } from "~/client/profile";
 import { useSession } from "~/client/session";
 import { Avatar } from "~/ui/Avatar";
@@ -59,6 +59,7 @@ export function AccountMenu(props: { class?: string }) {
       }
     }
 
+    capture("logout", {});
     resetAnalytics();
     session.clear();
     navigate("/");

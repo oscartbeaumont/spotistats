@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  beginLoginAttempt,
+  clearLoginAttempt,
   lastServiceKey,
   lastUsedService,
+  loginAttemptKey,
+  loginAttemptLifetimeMs,
   orderEnabledServices,
   readLastUsedService,
   rememberLastUsedService,
   signInNotice,
+  takeLoginAttempt,
 } from "./signin";
 
 const storageWith = (value: string | null) => ({
@@ -99,6 +104,107 @@ describe("rememberLastUsedService", () => {
         "spotify",
       ),
     ).not.toThrow();
+  });
+});
+
+const attemptStorage = () => {
+  const values = new Map<string, string>();
+
+  return {
+    values,
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      values.set(key, value);
+    },
+    removeItem: (key: string) => {
+      values.delete(key);
+    },
+  };
+};
+
+describe("login attempts", () => {
+  it("consumes a valid attempt once", () => {
+    const storage = attemptStorage();
+    const now = 1_000_000;
+
+    beginLoginAttempt(storage, now);
+
+    expect(takeLoginAttempt(storage, now + 5_000)).toBe(true);
+    expect(storage.values.has(loginAttemptKey)).toBe(false);
+    expect(takeLoginAttempt(storage, now + 5_000)).toBe(false);
+  });
+
+  it("ignores an attempt older than the OAuth state lifetime", () => {
+    const storage = attemptStorage();
+    const now = 1_000_000;
+
+    beginLoginAttempt(storage, now);
+
+    expect(takeLoginAttempt(storage, now + loginAttemptLifetimeMs + 1)).toBe(
+      false,
+    );
+    expect(storage.values.has(loginAttemptKey)).toBe(false);
+  });
+
+  it("ignores a missing, future or malformed marker", () => {
+    const storage = attemptStorage();
+
+    expect(takeLoginAttempt(storage, 1_000_000)).toBe(false);
+
+    beginLoginAttempt(storage, 1_000_000);
+    expect(takeLoginAttempt(storage, 999_000)).toBe(false);
+
+    storage.setItem(loginAttemptKey, "not-a-number");
+    expect(takeLoginAttempt(storage, 1_000_000)).toBe(false);
+  });
+
+  it("overwrites an earlier attempt and clears on failure", () => {
+    const storage = attemptStorage();
+    const now = 1_000_000;
+
+    beginLoginAttempt(storage, now);
+    beginLoginAttempt(storage, now + 1_000);
+    clearLoginAttempt(storage);
+
+    expect(takeLoginAttempt(storage, now + 2_000)).toBe(false);
+  });
+
+  it("treats blocked or missing storage as no attempt", () => {
+    expect(takeLoginAttempt(undefined, 1_000_000)).toBe(false);
+
+    expect(() =>
+      beginLoginAttempt(
+        {
+          getItem: () => null,
+          setItem: () => {
+            throw new Error("blocked");
+          },
+          removeItem: () => {},
+        },
+        1_000_000,
+      ),
+    ).not.toThrow();
+
+    expect(() =>
+      clearLoginAttempt({
+        removeItem: () => {
+          throw new Error("blocked");
+        },
+      }),
+    ).not.toThrow();
+
+    expect(
+      takeLoginAttempt(
+        {
+          getItem: () => {
+            throw new Error("blocked");
+          },
+          setItem: () => {},
+          removeItem: () => {},
+        },
+        1_000_000,
+      ),
+    ).toBe(false);
   });
 });
 
