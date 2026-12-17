@@ -6,7 +6,7 @@ import { enabledServices } from "~/lib/landing";
 
 import { FinalCta } from "~/components/landing/FinalCta";
 import { HeroMosaic } from "~/components/landing/HeroMosaic";
-import { CheckIcon } from "~/components/landing/Icons";
+import { CheckIcon, SpotifyMark } from "~/components/landing/Icons";
 import { LandingFooter } from "~/components/landing/LandingFooter";
 import { LandingNav } from "~/components/landing/LandingNav";
 import { PrivacySection } from "~/components/landing/PrivacySection";
@@ -63,6 +63,12 @@ export default function LandingPage() {
         <section class="mx-auto w-full max-w-[1440px] px-page pb-14 pt-4 md:pb-20 md:pt-14">
           <div class="grid items-center gap-8 md:gap-12 lg:gap-14 xl:grid-cols-[minmax(0,1fr)_640px]">
             <div class="min-w-0">
+              <p class="mb-4 inline-flex items-center gap-2 rounded-pill border border-line bg-surface px-3 py-1.5 text-small text-mute md:mb-5">
+                Formerly
+                <SpotifyMark class="size-4 shrink-0" />
+                <span class="font-semibold text-ink">Spotistats</span>
+              </p>
+
               <h1 class="max-w-[15ch] hyphens-auto text-display text-ink">
                 Keep a full history of your listening.
               </h1>

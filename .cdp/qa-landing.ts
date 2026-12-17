@@ -41,6 +41,7 @@ export default {
           .getByRole("heading", { name: /Keep a full history of your listening/i })
           .waitFor();
         await page.getByRole("link", { name: /Try (?:without an account|the demo)/ }).first().waitFor();
+        await page.getByText(/Formerly\s*Spotistats/).waitFor();
         assert.match(await page.title(), /Everyplay/);
 
         const config = await configOf(page);
