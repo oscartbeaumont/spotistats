@@ -63,18 +63,19 @@ describe("loginFailureReason", () => {
     expect(loginFailureReason("service_unavailable")).toBe("unavailable");
   });
 
-  it("treats the remaining OAuth errors as rejected", () => {
-    for (const code of [
-      "expired",
-      "missing_code",
-      "rejected",
-      "token_expired",
-      "scope_missing",
-      "internal",
-      "something-new",
-    ]) {
-      expect(loginFailureReason(code), code).toBe("rejected");
-    }
+  it("keeps the server's failure reasons distinct", () => {
+    // An expired state row is not a provider rejection: the callback never
+    // reached Spotify, so the funnel must not blame Spotify for it.
+    expect(loginFailureReason("expired")).toBe("expired");
+    expect(loginFailureReason("missing_code")).toBe("missing_code");
+    expect(loginFailureReason("token_expired")).toBe("token_expired");
+    expect(loginFailureReason("scope_missing")).toBe("scope_missing");
+    expect(loginFailureReason("internal")).toBe("internal");
+    expect(loginFailureReason("rejected")).toBe("rejected");
+  });
+
+  it("falls back to rejected for an unknown code", () => {
+    expect(loginFailureReason("something-new")).toBe("rejected");
   });
 });
 

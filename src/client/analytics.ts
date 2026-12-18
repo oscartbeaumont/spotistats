@@ -334,7 +334,12 @@ export type LoginFailureReason =
   | "unavailable"
   | "network_error"
   | "rejected"
-  | "invalid_response";
+  | "invalid_response"
+  | "expired"
+  | "missing_code"
+  | "token_expired"
+  | "scope_missing"
+  | "internal";
 
 /**
  * The failure reason for an OAuth `?error=` code, or null when the code is not
@@ -363,6 +368,17 @@ export function loginFailureReason(
     case "unavailable":
     case "service_unavailable":
       return "unavailable";
+    case "expired":
+      return "expired";
+    case "missing_code":
+      return "missing_code";
+    case "token_expired":
+      return "token_expired";
+    case "scope_missing":
+      return "scope_missing";
+    case "internal":
+      return "internal";
+    case "rejected":
     default:
       return "rejected";
   }
