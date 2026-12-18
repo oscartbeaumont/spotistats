@@ -4,7 +4,12 @@ import { HttpRouter, HttpServer } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { Api, type Connection, type ConnectionsView } from "~/api";
+import {
+  Api,
+  UpstreamError,
+  type Connection,
+  type ConnectionsView,
+} from "~/api";
 
 import { SessionGroupLive } from "../api";
 import { Accounts } from "../db/accounts";
@@ -70,8 +75,19 @@ const handlerFor = (options: {
   readonly found?: Identity | null;
   readonly rows?: readonly Identity[];
   readonly clock?: { now: number };
+  readonly enqueueFails?: boolean;
 } = {}): Built => {
-  const enqueue = vi.fn(() => Effect.succeed(1));
+  const enqueue = vi.fn(() =>
+    options.enqueueFails === true
+      ? Effect.fail(
+          new UpstreamError({
+            service: "queue",
+            message: "queue unavailable",
+            status: null,
+          }),
+        )
+      : Effect.succeed(1),
+  );
   let current = options.found ?? null;
   const byId = vi.fn(() => Effect.succeed(current));
   const rows = options.rows ?? (current === null ? [] : [current]);
@@ -380,6 +396,71 @@ describe("PATCH /api/connections/:id", () => {
     );
   });
 
+  it("queues an immediate sync when history sync is turned on", async () => {
+    built = handlerFor({ found: identity({ historySync: "off" }) });
+
+    const response = await built.request("/api/connections/identity-1", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ historySync: "on" }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(built.enqueue).toHaveBeenCalledWith(["identity-1"]);
+  });
+
+  it("does not queue when history sync is turned off", async () => {
+    built = handlerFor({ found: identity({ historySync: "on" }) });
+
+    const response = await built.request("/api/connections/identity-1", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ historySync: "off" }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(built.enqueue).not.toHaveBeenCalled();
+  });
+
+  it("does not queue again when history sync is already on", async () => {
+    built = handlerFor({ found: identity({ historySync: "on" }) });
+
+    const response = await built.request("/api/connections/identity-1", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ historySync: "on" }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(built.setHistorySync).toHaveBeenCalled();
+    expect(built.enqueue).not.toHaveBeenCalled();
+  });
+
+  it("still returns the saved connection when enqueuing fails", async () => {
+    built = handlerFor({
+      found: identity({ historySync: "off" }),
+      enqueueFails: true,
+    });
+
+    const response = await built.request("/api/connections/identity-1", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ historySync: "on" }),
+    });
+
+    expect(response.status).toBe(200);
+    const body: Connection = await response.json();
+
+    expect(body.identity.historySync).toBe("on");
+    expect(built.setHistorySync).toHaveBeenCalledWith(
+      "identity-1",
+      "on",
+      expect.any(Number),
+      expect.any(Number),
+    );
+    expect(built.enqueue).toHaveBeenCalledWith(["identity-1"]);
+  });
+
   it("refuses to switch on a connection waiting for a new sign-in", async () => {
     built = handlerFor({ found: identity({ status: "reauth_required" }) });
 
@@ -391,6 +472,7 @@ describe("PATCH /api/connections/:id", () => {
 
     expect(response.status).toBe(409);
     expect(built.setHistorySync).not.toHaveBeenCalled();
+    expect(built.enqueue).not.toHaveBeenCalled();
   });
 
   it("hides another account's connection", async () => {
@@ -403,6 +485,7 @@ describe("PATCH /api/connections/:id", () => {
     });
 
     expect(response.status).toBe(404);
+    expect(built.enqueue).not.toHaveBeenCalled();
   });
 });
 
