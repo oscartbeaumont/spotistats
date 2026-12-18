@@ -62,7 +62,7 @@ export const lastfmService = (config: LastfmConfig): MusicService => {
     // is the protection.
     supportsPkce: false,
     /*
-     * Last.fm has no scopes, so these are Spotistats' own access levels. The
+     * Last.fm has no scopes, so these are Everyplay's own access levels. The
      * read level is recorded at sign-in and the write level when the UI first
      * needs to love a track, which is the same incremental-consent shape the
      * other services use.

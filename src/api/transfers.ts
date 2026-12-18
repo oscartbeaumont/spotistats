@@ -27,7 +27,7 @@ import { ServiceId } from "./services";
  * branch.
  */
 
-/** Where the items come from: a connected service or a Spotistats archive. */
+/** Where the items come from: a connected service or an Everyplay archive. */
 export const TransferSource = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("service"),

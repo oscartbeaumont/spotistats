@@ -13,7 +13,7 @@ export { isPublicPath };
 
 export const siteUrl = "https://spotistats.otbeaumont.me";
 
-export const siteName = "Spotistats";
+export const siteName = "Everyplay";
 
 /**
  * The home page's title.
@@ -22,10 +22,10 @@ export const siteName = "Spotistats";
  * landing page is what has to rank for "Spotify listening stats" and similar
  * searches. The tagline lives in the hero and the description instead.
  */
-export const siteTitle = "Spotistats — Spotify listening stats, history & backup";
+export const siteTitle = "Everyplay — Music listening stats, history & backup";
 
 export const siteDescription =
-  "Keep your Spotify listening history, see weekly stats and Rewind recaps, then export a library you own. Free, open source and private.";
+  "Keep a full history of your listening: weekly stats, Rewind recaps, and a library you can back up, export and move between services. Free, open source and private.";
 
 /**
  * Bump when the card's layout changes without its copy changing.
@@ -34,7 +34,7 @@ export const siteDescription =
  * whenever the drawing does. The copy is hashed below, and this constant
  * covers everything a hash of the text cannot see: spacing, sizes, colours.
  */
-const ogCardTemplateVersion = 1;
+const ogCardTemplateVersion = 2;
 
 const ogCardCopy = [
   "Keep a full history",
@@ -68,7 +68,7 @@ export const ogCardVersion = hashText(`${ogCardTemplateVersion}|${ogCardCopy}`);
 export const siteImage = `${siteUrl}/og.png?v=${ogCardVersion}`;
 
 export const siteImageAlt =
-  "Spotistats dashboard with weekly listens, a listening streak, top artists and a now-playing card.";
+  "Everyplay dashboard with weekly listens, a listening streak, top artists and a now-playing card.";
 
 /** One listener's card, versioned by their profile's `summary_version`. */
 export const profileImagePath = (
@@ -82,7 +82,7 @@ export const profileImage = (
 ): string => `${siteUrl}${profileImagePath(username, summaryVersion)}`;
 
 export const profileImageAlt = (displayName: string): string =>
-  `${displayName}'s Spotistats listening card: totals and top artists.`;
+  `${displayName}'s Everyplay listening card: totals and top artists.`;
 
 /** One step of a visible or structured breadcrumb trail. */
 export interface Breadcrumb {
@@ -139,87 +139,87 @@ const pages = new Map<string, Omit<PageMetadata, "path">>([
     breadcrumbs: [],
   }],
   ["/overview", privatePage(
-    "Your overview — Spotistats",
+    "Your overview — Everyplay",
     "Your listening at a glance: totals, the busiest hours, and your top artists and tracks. The sample shows the same page without an account.",
   )],
   ["/signin", page(
-    "Sign in — Spotistats",
-    "Sign in with Spotify to keep every play, see weekly listening stats, and export your history. A Spotistats account is created the first time you sign in.",
+    "Sign in — Everyplay",
+    "Sign in with Spotify to keep every play, see weekly listening stats, and export your history. An Everyplay account is created the first time you sign in.",
     [{ name: "Sign in", path: "/signin" }],
   )],
   ["/privacy", page(
-    "Privacy policy — Spotistats",
-    "What Spotistats stores, where it lives and how to delete it: account details, listening history, service tokens, analytics and imports, in plain language.",
+    "Privacy policy — Everyplay",
+    "What Everyplay stores, where it lives and how to delete it: account details, listening history, service tokens, analytics and imports, in plain language.",
     [{ name: "Privacy policy", path: "/privacy" }],
   )],
   ["/security", page(
-    "Security — Spotistats",
-    "How Spotistats protects your account: hashed session tokens, encrypted service credentials, single-use OAuth state and private per-account storage.",
+    "Security — Everyplay",
+    "How Everyplay protects your account: hashed session tokens, encrypted service credentials, single-use OAuth state and private per-account storage.",
     [{ name: "Security", path: "/security" }],
   )],
   ["/terms", page(
-    "Terms of service — Spotistats",
-    "The terms for using Spotistats, including your account, your data, acceptable use, availability and how to end the agreement.",
+    "Terms of service — Everyplay",
+    "The terms for using Everyplay, including your account, your data, acceptable use, availability and how to end the agreement.",
     [{ name: "Terms of service", path: "/terms" }],
   )],
   ["/top/tracks", privatePage(
-    "Top tracks — Spotistats",
+    "Top tracks — Everyplay",
     "Your most-played tracks over a week, six months or all time, with play counts and listening time.",
   )],
   ["/top/artists", privatePage(
-    "Top artists — Spotistats",
+    "Top artists — Everyplay",
     "The artists you play most over a week, six months or all time, ranked by plays.",
   )],
   ["/top/albums", privatePage(
-    "Top albums — Spotistats",
+    "Top albums — Everyplay",
     "The albums you play most over a week, six months or all time, ranked by plays.",
   )],
   ["/library", privatePage(
-    "Library — Spotistats",
+    "Library — Everyplay",
     "Back up, restore, import and export your playlists and listening history.",
   )],
   ["/library/transfer", privatePage(
-    "Start a transfer — Spotistats",
+    "Start a transfer — Everyplay",
     "Move playlists, liked songs and followed artists between the services you connect.",
   )],
   ["/library/jobs/:id", privatePage(
-    "Job progress — Spotistats",
+    "Job progress — Everyplay",
     "The progress of a backup, import or transfer job.",
   )],
   ["/settings", privatePage(
-    "Settings — Spotistats",
+    "Settings — Everyplay",
     "Your account, profile, connections, data and privacy settings.",
   )],
   ["/settings/profile", privatePage(
-    "Profile settings — Spotistats",
+    "Profile settings — Everyplay",
     "Edit your display name, profile picture and public profile settings.",
   )],
   ["/settings/connections", privatePage(
-    "Connected services — Spotistats",
-    "Connect, pause or disconnect the music services Spotistats reads.",
+    "Connected services — Everyplay",
+    "Connect, pause or disconnect the music services Everyplay reads.",
   )],
   ["/settings/connections/merge", privatePage(
-    "Merge accounts — Spotistats",
+    "Merge accounts — Everyplay",
     "Move a second account's connections and history into the account you keep.",
   )],
   ["/settings/data", privatePage(
-    "Your data — Spotistats",
+    "Your data — Everyplay",
     "Clear your listening history, review your connections, or delete your account.",
   )],
   ["/rewind", privatePage(
-    "Your Rewind — Spotistats",
+    "Your Rewind — Everyplay",
     "A full-screen recap of your listening for any period: the artists, tracks, hours and days that stand out.",
   )],
   ["/@:username", privatePage(
-    "A Spotistats profile",
-    "A shared Spotistats listening profile with totals, top artists and top tracks.",
+    "An Everyplay profile",
+    "A shared Everyplay listening profile with totals, top artists and top tracks.",
   )],
 ]);
 
 const notFound: Omit<PageMetadata, "path"> = {
-  title: "Page not found — Spotistats",
+  title: "Page not found — Everyplay",
   description:
-    "This page does not exist. Head back to Spotistats to see your listening stats, or sign in with Spotify.",
+    "This page does not exist. Head back to Everyplay to see your listening stats, or sign in with Spotify.",
   indexable: false,
   breadcrumbs: [],
 };
@@ -415,7 +415,7 @@ const profileNode = (profile: ProfileStructuredData) => ({
   "@type": "ProfilePage",
   "@id": `${profile.canonical}#profile`,
   url: profile.canonical,
-  name: `${profile.displayName} on Spotistats`,
+  name: `${profile.displayName} on Everyplay`,
   description: profile.description,
   dateModified: new Date(profile.updatedAt).toISOString(),
   inLanguage: "en",

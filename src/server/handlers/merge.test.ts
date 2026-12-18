@@ -41,7 +41,7 @@ import type { UserStore } from "../userStore/UserStore";
  * issued for the signed-in account, and then queues one merge job.
  */
 
-const origin = "http://spotistats.test";
+const origin = "http://everyplay.test";
 const token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const sessionId = createHash("sha256").update(token).digest("hex");
 const secret = "test-merge-offer-secret";

@@ -58,7 +58,7 @@ let objects: Map<string, StoredObject>;
 
 const archiveJson = (): string =>
   JSON.stringify({
-    format: "spotistats-archive",
+    format: "everyplay-archive",
     version: 1,
     createdAt: "2026-08-01T10:00:00.000Z",
     source: { service: "spotify", displayName: "Oscar" },
@@ -109,7 +109,7 @@ const gzip = async (text: string): Promise<Uint8Array<ArrayBuffer>> => {
 
 const upload = (
   content: BlobPart,
-  name = "spotistats-spotify-2026-08-01.json",
+  name = "everyplay-spotify-2026-08-01.json",
   options: { readonly signedIn?: boolean; readonly length?: number } = {},
 ): Request => {
   const form = new FormData();
@@ -121,7 +121,7 @@ const upload = (
   if (options.signedIn !== false) headers["cookie"] = `ss_session=${token}`;
   if (options.length !== undefined) headers["content-length"] = String(options.length);
 
-  return new Request("http://spotistats.test/api/uploads", {
+  return new Request("http://everyplay.test/api/uploads", {
     method: "POST",
     headers,
     body: form,
@@ -132,7 +132,7 @@ const download = (
   jobId: string,
   options: { readonly signedIn?: boolean } = {},
 ): Request =>
-  new Request(`http://spotistats.test/api/backups/${jobId}/download`, {
+  new Request(`http://everyplay.test/api/backups/${jobId}/download`, {
     headers:
       options.signedIn === false ? {} : { cookie: `ss_session=${token}` },
   });
@@ -166,7 +166,7 @@ const jobRow = (
 
 const backupResult = (service: string) => ({
   service,
-  filename: `spotistats-${service}-2026-08-01.json.gz`,
+  filename: `everyplay-${service}-2026-08-01.json.gz`,
   downloadUrl: "/api/backups/job-1/download",
   bytes: 4,
   counts: {
@@ -234,7 +234,7 @@ describe("POST /api/uploads", () => {
 
     expect(response?.status).toBe(201);
     expect(response?.headers.get("cache-control")).toBe("no-store");
-    expect(body.filename).toBe("spotistats-spotify-2026-08-01.json");
+    expect(body.filename).toBe("everyplay-spotify-2026-08-01.json");
     expect(body.counts).toEqual({
       playlists: 1,
       likedTracks: 0,
@@ -247,21 +247,33 @@ describe("POST /api/uploads", () => {
 
     expect(stored).toBeDefined();
     expect(JSON.parse(new TextDecoder().decode(stored?.bytes))).toMatchObject({
-      format: "spotistats-archive",
+      format: "everyplay-archive",
       version: 1,
     });
   });
 
   it("decompresses a gzipped backup before storing it", async () => {
     const response = await routes.upload(
-      upload(await gzip(archiveJson()), "spotistats-spotify-2026-08-01.json.gz"),
+      upload(await gzip(archiveJson()), "everyplay-spotify-2026-08-01.json.gz"),
     );
     const body = (await response?.json()) as UploadBody;
     const stored = objects.get(`uploads/account-1/${body.uploadId}`);
     const text = new TextDecoder().decode(stored?.bytes);
 
     expect(response?.status).toBe(201);
-    expect(text.startsWith('{"format":"spotistats-archive"')).toBe(true);
+    expect(text.startsWith('{"format":"everyplay-archive"')).toBe(true);
+  });
+
+  it("accepts an archive created before the Everyplay rename", async () => {
+    const legacy = archiveJson().replace(
+      "everyplay-archive",
+      "spotistats-archive",
+    );
+    const response = await routes.upload(
+      upload(await gzip(legacy), "spotistats-spotify-2026-08-01.json.gz"),
+    );
+
+    expect(response?.status).toBe(201);
   });
 
   it("refuses a file that is not an archive", async () => {
@@ -271,7 +283,7 @@ describe("POST /api/uploads", () => {
     expect(response?.status).toBe(422);
     expect(body).toEqual({
       _tag: "InvalidArchive",
-      reason: "This file is not a Spotistats archive.",
+      reason: "This file is not an Everyplay archive.",
     });
   });
 
@@ -301,7 +313,7 @@ describe("POST /api/uploads", () => {
 
   it("ignores other paths", async () => {
     const response = await routes.upload(
-      new Request("http://spotistats.test/api/backups/job-1/download"),
+      new Request("http://everyplay.test/api/backups/job-1/download"),
     );
 
     expect(response).toBeNull();
@@ -333,7 +345,7 @@ describe("GET /api/backups/:jobId/download", () => {
     expect(response?.status).toBe(200);
     expect(response?.headers.get("content-type")).toBe("application/gzip");
     expect(response?.headers.get("content-disposition")).toBe(
-      'attachment; filename="spotistats-spotify-2026-08-01.json.gz"',
+      'attachment; filename="everyplay-spotify-2026-08-01.json.gz"',
     );
     expect(response?.headers.get("cache-control")).toBe("private, no-store");
     expect(body).toBeDefined();

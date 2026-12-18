@@ -6,13 +6,13 @@ version: 2
 # reviewed together instead of one PR per ecosystem.
 
 multi-ecosystem-groups:
-  spotistats-deps:
+  everyplay-deps:
     schedule:
       interval: "weekly"
 
 updates:
   - package-ecosystem: "npm"
     directory: "/"
-    multi-ecosystem-group: "spotistats-deps"
+    multi-ecosystem-group: "everyplay-deps"
     patterns: ["*"]
 

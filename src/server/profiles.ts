@@ -690,7 +690,7 @@ export interface ProfileServiceShape {
 export class ProfileService extends Context.Service<
   ProfileService,
   ProfileServiceShape
->()("spotistats/Profiles") {
+>()("everyplay/Profiles") {
   static readonly make = make;
 
   static readonly layer = Layer.effect(this, this.make(() => Date.now()));

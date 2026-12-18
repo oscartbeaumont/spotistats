@@ -65,7 +65,7 @@ describe("connectAppleMusic", () => {
 
     expect(configure).toHaveBeenCalledWith({
       developerToken: developerToken.token,
-      app: { name: "Spotistats", build: "web" },
+      app: { name: "Everyplay", build: "web" },
     });
     expect(connect).toHaveBeenCalledWith("music-user-token");
     expect(result).toEqual({ storefront: "us" });

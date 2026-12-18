@@ -87,7 +87,7 @@ const failed = (): Response =>
   json(
     {
       _tag: "UpstreamError",
-      message: "Spotistats could not reach storage. Try again.",
+      message: "Everyplay could not reach storage. Try again.",
     },
     502,
   );

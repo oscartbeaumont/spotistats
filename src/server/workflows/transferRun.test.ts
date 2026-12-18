@@ -757,7 +757,7 @@ describe("archive restores", () => {
       followArtists: () => Effect.void,
     };
     const archive = {
-      format: "spotistats-archive",
+      format: "everyplay-archive",
       version: 1,
       source: { service: "spotify" },
       playlists: [
@@ -915,7 +915,7 @@ describe("the transfer run", () => {
     await run(world);
 
     expect(world.target.playlists[0]?.description).toBe(
-      "Copied by Spotistats from SoundCloud",
+      "Copied by Everyplay from SoundCloud",
     );
   });
 

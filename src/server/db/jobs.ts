@@ -442,7 +442,7 @@ export interface JobsService {
 }
 
 export class Jobs extends Context.Service<Jobs, JobsService>()(
-  "spotistats/db/Jobs",
+  "everyplay/db/Jobs",
 ) {
   static readonly make = make;
   static readonly layer = Layer.effect(this, this.make);

@@ -95,7 +95,7 @@ export interface JobWorkflowsShape {
 export class JobWorkflows extends Context.Service<
   JobWorkflows,
   JobWorkflowsShape
->()("spotistats/jobs/JobWorkflows") {}
+>()("everyplay/jobs/JobWorkflows") {}
 
 const failed = (action: string, cause: unknown) =>
   new JobWorkflowFailed({

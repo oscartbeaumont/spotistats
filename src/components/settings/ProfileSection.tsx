@@ -39,7 +39,7 @@ export function ProfileSection(props: { highlighted: string | null }) {
 
   const [profile, setProfile] = createSignal<ProfileView | null>(null);
   // The design's mock domain until hydration can supply the real one.
-  const [publicHost, setPublicHost] = createSignal("spotistats.app");
+  const [publicHost, setPublicHost] = createSignal("everyplay.fm");
   const [loading, setLoading] = createSignal(true);
   const [error, setError] = createSignal<string | null>(null);
 

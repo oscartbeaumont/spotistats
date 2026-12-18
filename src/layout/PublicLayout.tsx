@@ -29,7 +29,7 @@ const inkButton =
  * Four pages have their own header in the reference. Sign-in is the one
  * public page with somewhere to go back to and no reason to link the policies
  * twice, so its header is just the wordmark and a Back link. A policy page
- * names itself beside the wordmark ("Spotistats / Privacy") and links home,
+ * names itself beside the wordmark ("Everyplay / Privacy") and links home,
  * and the 404 keeps the landing page's sign-in actions. A public profile is a
  * shared page before it is a sign-up page: its header is the wordmark and one
  * action. None of those four draws the site footer; each ends with its own
@@ -60,7 +60,7 @@ export function PublicLayout(props: { children?: JSX.Element }) {
           {/* A public profile: the wordmark and one action. */}
           <Match when={profile()}>
             <div class="mx-auto flex w-full max-w-[1440px] items-center justify-between gap-4 px-page py-4">
-              <a href="/" aria-label="Spotistats home" class="touch-target inline-flex items-center no-underline">
+              <a href="/" aria-label="Everyplay home" class="touch-target inline-flex items-center no-underline">
                 <LogoWordmark size={34} />
               </a>
               <nav aria-label="Site" class="flex items-center gap-4 text-small">
@@ -91,13 +91,13 @@ export function PublicLayout(props: { children?: JSX.Element }) {
               <Show
                 when={legal()}
                 fallback={
-                  <a href="/" aria-label="Spotistats home" class="touch-target inline-flex items-center no-underline">
+                  <a href="/" aria-label="Everyplay home" class="touch-target inline-flex items-center no-underline">
                     <LogoWordmark size={34} />
                   </a>
                 }
               >
                 <div class="flex min-w-0 items-center gap-2">
-                  <a href="/" aria-label="Spotistats home" class="touch-target inline-flex items-center no-underline">
+                  <a href="/" aria-label="Everyplay home" class="touch-target inline-flex items-center no-underline">
                     <LogoWordmark size={34} />
                   </a>
                   <span class="hidden text-small text-mute md:inline">
@@ -129,7 +129,7 @@ export function PublicLayout(props: { children?: JSX.Element }) {
           {/* Sign-in, the sample overview and every other public page. */}
           <Match when={true}>
             <div class="mx-auto flex w-full max-w-[1440px] items-center justify-between gap-4 px-page py-4">
-              <a href="/" aria-label="Spotistats home" class="touch-target inline-flex items-center no-underline">
+              <a href="/" aria-label="Everyplay home" class="touch-target inline-flex items-center no-underline">
                 {/* The sign-in reference sets the wordmark alone; every other
                     public page keeps the tiled lockup. */}
                 {signIn() ? <LogoWordmark size={34} /> : <LogoLockup size={34} />}
@@ -174,7 +174,7 @@ export function PublicLayout(props: { children?: JSX.Element }) {
       <Show when={!signIn() && !legal() && !notFound() && !profile()}>
         <footer class="border-t border-line">
           <div class="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-x-6 gap-y-2 px-page py-8 text-small text-mute">
-            <span class="font-semibold text-ink">Spotistats</span>
+            <span class="font-semibold text-ink">Everyplay</span>
             <span>Created by Oscar Beaumont</span>
             <a href="/privacy" class="link-slide hover:text-ink">
               Privacy

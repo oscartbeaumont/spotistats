@@ -652,7 +652,7 @@ export default {
         assert.ok(jsonDownload, "the JSON download starts");
         assert.match(
           jsonDownload.suggestedFilename(),
-          /^spotistats-plays-\d{4}-\d{2}-\d{2}\.json$/,
+          /^everyplay-plays-\d{4}-\d{2}-\d{2}\.json$/,
         );
 
         const exported = JSON.parse(
@@ -676,7 +676,7 @@ export default {
         assert.ok(csvDownload, "the CSV download starts");
         assert.match(
           csvDownload.suggestedFilename(),
-          /^spotistats-plays-\d{4}-\d{2}-\d{2}\.csv$/,
+          /^everyplay-plays-\d{4}-\d{2}-\d{2}\.csv$/,
         );
         assert.match(
           await readFile(await csvDownload.path(), "utf8"),

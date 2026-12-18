@@ -55,7 +55,7 @@ const avatarChoiceClass = (selected: boolean) =>
 export function PublicPageSection(props: {
   profile: ProfileView | null;
   loading: boolean;
-  /** The host the page lives on, e.g. spotistats.app. */
+  /** The host the page lives on, e.g. everyplay.fm. */
   publicHost: string;
   displayName: string;
   /** The connected accounts whose avatar can be published. */
@@ -359,9 +359,9 @@ export function PublicPageSection(props: {
                         size="sm"
                         heading="Share your profile"
                         url={pageUrl()}
-                        title={`${props.displayName || "Spotistats"} on Spotistats`}
+                        title={`${props.displayName || "Everyplay"} on Everyplay`}
                         downloadUrl="/api/me/card.png"
-                        downloadName={`spotistats-${currentName() ?? "card"}.png`}
+                        downloadName={`everyplay-${currentName() ?? "card"}.png`}
                       />
                       <Button
                         variant="secondary"

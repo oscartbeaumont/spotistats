@@ -1,6 +1,10 @@
 import { Effect, Option, Schema, Stream } from "effect";
 
-import { maxRestoreArchiveBytes } from "~/api/archive";
+import {
+  archiveFormat,
+  legacyArchiveFormat,
+  maxRestoreArchiveBytes,
+} from "~/api/archive";
 import type { JobEvent, JobItemInput } from "~/api/jobs";
 import type { TransferItems } from "~/api/transfers";
 import { ServiceId } from "~/api/services";
@@ -57,7 +61,7 @@ const ArchivePlaylist = Schema.Struct({
 });
 
 const Archive = Schema.Struct({
-  format: Schema.Literal("spotistats-archive"),
+  format: Schema.Literals([archiveFormat, legacyArchiveFormat]),
   version: Schema.Finite,
   source: Schema.optional(
     Schema.Struct({
@@ -458,7 +462,7 @@ const readArchive = async (
       if (Option.isNone(decoded)) {
         throw new ReadPageFailure({
           message:
-            "That file is not a Spotistats archive this build can read.",
+            "That file is not an Everyplay archive this build can read.",
         });
       }
 

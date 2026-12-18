@@ -36,7 +36,7 @@ import type { TrackRef } from "../services/model";
 import { TransferGroupLive } from "./transfers";
 import { BackupGroupTestLive } from "./testBackupGroup";
 
-const origin = "http://spotistats.test";
+const origin = "http://everyplay.test";
 const token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const sessionId = createHash("sha256").update(token).digest("hex");
 

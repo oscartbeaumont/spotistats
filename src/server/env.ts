@@ -37,8 +37,8 @@ export interface Env {
   /** The Flagship app; absent until P0.3 exists. */
   readonly FLAGS?: Flagship;
 
-  /** Sync fan-out. The queue itself is named `spotistats`. */
-  readonly SPOTISTATS_QUEUE: Queue<unknown>;
+  /** Sync fan-out. The queue resource keeps its original `spotistats` name. */
+  readonly EVERYPLAY_QUEUE: Queue<unknown>;
 
   /** The Spotify application's public client id. */
   readonly SPOTIFY_CLIENT_ID: string;
@@ -75,7 +75,7 @@ export interface Env {
 
 /** The Worker's bindings as an Effect service. */
 export class CloudflareEnv extends Context.Service<CloudflareEnv, Env>()(
-  "spotistats/CloudflareEnv",
+  "everyplay/CloudflareEnv",
 ) {}
 
 /** Provides the Worker's bindings to a program under test or in the Worker. */

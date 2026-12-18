@@ -285,13 +285,13 @@ const failureResponse = (failure: AppleRouteFailure): Response => {
     case "BadRequest":
       return badRequest("The request body is not a Music User Token.");
     case "UpstreamError":
-      return json(502, { error: "Spotistats could not save the connection." });
+      return json(502, { error: "Everyplay could not save the connection." });
     case "AppleKeyInvalid":
     case "AppleSigningFailed":
     case "CryptoKeyInvalid":
       return serviceUnavailable("Apple Music is not configured on this server.");
     case "ConfigError":
-      return json(500, { error: "Spotistats is misconfigured." });
+      return json(500, { error: "Everyplay is misconfigured." });
   }
 };
 

@@ -160,7 +160,7 @@ const readJson = (
     catch: (cause) =>
       new AppleMusicConnectError({
         status: response.status,
-        message: `Spotistats: the response was not JSON: ${errorMessage(cause)}`,
+        message: `Everyplay: the response was not JSON: ${errorMessage(cause)}`,
       }),
   });
 
@@ -179,14 +179,14 @@ const fetchDeveloperToken = (): Effect.Effect<
       catch: (cause) =>
         new AppleMusicConnectError({
           status: null,
-          message: `Spotistats: the Apple developer token request failed: ${errorMessage(cause)}`,
+          message: `Everyplay: the Apple developer token request failed: ${errorMessage(cause)}`,
         }),
     });
 
     if (!response.ok) {
       return yield* new AppleMusicConnectError({
         status: response.status,
-        message: `Spotistats: the Apple developer token request failed (${response.status}).`,
+        message: `Everyplay: the Apple developer token request failed (${response.status}).`,
       });
     }
 
@@ -197,7 +197,7 @@ const fetchDeveloperToken = (): Effect.Effect<
         () =>
           new AppleMusicConnectError({
             status: response.status,
-            message: "Spotistats: the developer token response was unexpected.",
+            message: "Everyplay: the developer token response was unexpected.",
           }),
       ),
     );
@@ -222,14 +222,14 @@ const postMusicToken = (
       catch: (cause) =>
         new AppleMusicConnectError({
           status: null,
-          message: `Spotistats: Apple Music could not be connected: ${errorMessage(cause)}`,
+          message: `Everyplay: Apple Music could not be connected: ${errorMessage(cause)}`,
         }),
     });
 
     if (!response.ok) {
       return yield* new AppleMusicConnectError({
         status: response.status,
-        message: `Spotistats: Apple Music could not be connected (${response.status}).`,
+        message: `Everyplay: Apple Music could not be connected (${response.status}).`,
       });
     }
 
@@ -241,7 +241,7 @@ const postMusicToken = (
           new AppleMusicConnectError({
             status: response.status,
             message:
-              "Spotistats: the Apple Music connection response was unexpected.",
+              "Everyplay: the Apple Music connection response was unexpected.",
           }),
       ),
     );
@@ -267,7 +267,7 @@ const configure = async (
 
   const instance = await api.configure({
     developerToken,
-    app: { name: "Spotistats", build: "web" },
+    app: { name: "Everyplay", build: "web" },
   });
 
   configuredInstance = instance;

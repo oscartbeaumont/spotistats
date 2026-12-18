@@ -47,7 +47,7 @@ const deps = (
   me: OgRouteDependencies["meCard"] = async () => ({ _tag: "card", card }),
 ): OgRouteDependencies => ({
   siteVersion: "site-1",
-  host: "spotistats.test",
+  host: "everyplay.test",
   inlineAvatar: vi.fn(async (url: string) => url),
   resolvePublic: vi.fn(async () => resolution),
   meCard: me,
@@ -56,7 +56,7 @@ const deps = (
 });
 
 const request = (path: string, method = "GET") =>
-  new Request(`https://spotistats.test${path}`, { method });
+  new Request(`https://everyplay.test${path}`, { method });
 
 describe("share card routes", () => {
   it("ignores every path it does not own", async () => {

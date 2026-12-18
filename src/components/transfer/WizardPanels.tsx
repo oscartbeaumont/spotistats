@@ -161,7 +161,7 @@ export function SourceStep(props: {
         selected={selected() === "archive"}
         onSelect={choose}
         title="A backup file"
-        subtitle="A Spotistats zip you downloaded earlier"
+        subtitle="An Everyplay zip you downloaded earlier"
         icon={
           <IconBubble>
             <FileIcon class="size-5" />

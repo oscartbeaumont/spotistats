@@ -82,7 +82,7 @@ export const jobReportPath = (jobId: string): string =>
 
 /** The download's file name, so a retry report does not overwrite the first. */
 export function reportFileName(jobId: string): string {
-  return `spotistats-transfer-${jobId.slice(-4).toLowerCase()}.csv`;
+  return `everyplay-transfer-${jobId.slice(-4).toLowerCase()}.csv`;
 }
 
 export type UploadOutcome =
@@ -160,7 +160,7 @@ export async function uploadArchive(
 
     return upload._tag === "Some"
       ? { ok: true, upload: upload.value }
-      : { ok: false, message: "That file is not a Spotistats backup." };
+      : { ok: false, message: "That file is not an Everyplay backup." };
   } catch (error) {
     return { ok: false, message: apiFailureMessage(error) };
   }

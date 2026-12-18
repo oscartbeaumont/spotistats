@@ -217,7 +217,7 @@ const make = Effect.gen(function* () {
 });
 
 export class Rankings extends Context.Service<Rankings, RankingsService>()(
-  "spotistats/Rankings",
+  "everyplay/Rankings",
 ) {
   static readonly layer: Layer.Layer<
     Rankings,

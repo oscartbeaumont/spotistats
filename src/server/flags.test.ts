@@ -305,7 +305,7 @@ const handlerFor = (
     Layer.provide(ConfigGroupLive(source)),
     Layer.provide(SessionGroupLive(source)),
     Layer.provide(MergeGroupLive({ TOKEN_ENCRYPTION_KEY: "test-merge-secret" })),
-    Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: "http://spotistats.test" })),
+    Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: "http://everyplay.test" })),
     Layer.provide(TransferGroupTestLive),
     Layer.provide(BackupGroupTestLive),
     Layer.provide(ImportGroupLive({})),
@@ -354,7 +354,7 @@ const handlerFor = (
     dispose,
     request: (path: string) =>
       (handler as (request: Request) => Promise<Response>)(
-        new Request(`http://spotistats.test${path}`),
+        new Request(`http://everyplay.test${path}`),
       ),
   };
 };

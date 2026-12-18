@@ -60,7 +60,7 @@ export interface MergeOffer {
  * anything else, and vice versa.
  */
 const offerKey = (secret: string): string =>
-  `spotistats/merge-offer/v1:${secret}`;
+  `everyplay/merge-offer/v1:${secret}`;
 
 interface OfferPayload {
   readonly v: 1;

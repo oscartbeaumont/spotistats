@@ -15,13 +15,13 @@ export default function TermsPage() {
       body: (
         <>
           <p>
-            Spotistats keeps a copy of your listening history and library so you
+            Everyplay keeps a copy of your listening history and library so you
             can see your own numbers, back it up and take your data with you.
             Transfers between services are in development and are not available
             yet.
           </p>
           <p>
-            Spotistats is free and independent. It is not affiliated with
+            Everyplay is free and independent. It is not affiliated with
             Spotify, Apple, Google, Last.fm or SoundCloud.
           </p>
         </>
@@ -35,12 +35,12 @@ export default function TermsPage() {
           <p>
             You sign in through a music service you already use. That account is
             how you identify yourself here; we never see its password. You are
-            responsible for the activity on your Spotistats account and for
+            responsible for the activity on your Everyplay account and for
             keeping access to the service you signed in with.
           </p>
           <p>
             You must be old enough to use the music services you connect. One
-            person should hold one Spotistats account; if you end up with two,
+            person should hold one Everyplay account; if you end up with two,
             the app offers to merge them.
           </p>
         </>
@@ -70,7 +70,7 @@ export default function TermsPage() {
       title: "Acceptable use",
       body: (
         <>
-          <p>Do not use Spotistats to:</p>
+          <p>Do not use Everyplay to:</p>
           <ul class={legalList}>
             <li>break another service's terms or technical limits;</li>
             <li>access, change or delete someone else's data;</li>
@@ -121,7 +121,7 @@ export default function TermsPage() {
             .
           </p>
           <p>
-            If a service changes or closes its API, the matching Spotistats
+            If a service changes or closes its API, the matching Everyplay
             feature may stop working. We will say so in the app rather than
             pretending a transfer succeeded.
           </p>
@@ -134,14 +134,14 @@ export default function TermsPage() {
       body: (
         <>
           <p>
-            Spotistats is provided as it is and as it is available. Features can
+            Everyplay is provided as it is and as it is available. Features can
             change, be paused for maintenance, or be removed. We aim to give
             notice before anything that would delete data, and you can export
             your data at any time.
           </p>
           <p>
             We may update these terms. The version in force is the one on this
-            page, and continuing to use Spotistats after a change means you
+            page, and continuing to use Everyplay after a change means you
             accept it.
           </p>
         </>
@@ -169,7 +169,7 @@ export default function TermsPage() {
       title: "Liability",
       body: (
         <p>
-          Spotistats is a personal project offered without charge. To the extent
+          Everyplay is a personal project offered without charge. To the extent
           the law allows, it is not liable for indirect or consequential loss,
           or for a music service changing, failing or removing data. Nothing in
           these terms excludes liability that cannot lawfully be excluded.
@@ -202,7 +202,7 @@ export default function TermsPage() {
       updated="8 December 2026"
       intro={
         <p>
-          The rules for using Spotistats. Plain language, no surprises: what the
+          The rules for using Everyplay. Plain language, no surprises: what the
           service does, what we expect from you, and what happens to your data.
         </p>
       }

@@ -82,7 +82,7 @@ const make = (
 export class MusicServices extends Context.Service<
   MusicServices,
   MusicServicesService
->()("spotistats/MusicServices") {
+>()("everyplay/MusicServices") {
   static readonly make = make;
 
   /**

@@ -33,7 +33,7 @@ import { JobWorkflows, type JobWorkflowsShape } from "./workflows";
 import { TransferGroupTestLive } from "../handlers/testTransferGroup";
 import { BackupGroupTestLive } from "../handlers/testBackupGroup";
 
-const origin = "http://spotistats.test";
+const origin = "http://everyplay.test";
 const token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const sessionId = createHash("sha256").update(token).digest("hex");
 

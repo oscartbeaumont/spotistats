@@ -323,7 +323,7 @@ export const verifyAppleIdToken = (
     };
   });
 
-/** The Spotistats identity Apple's claims describe. */
+/** The Everyplay identity Apple's claims describe. */
 export const appleIdentity = (claims: AppleIdentityClaims): ServiceIdentity => ({
   externalUserId: claims.sub,
   // Apple only sends the person's name in the first authorization response's

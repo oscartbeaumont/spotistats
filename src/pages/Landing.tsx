@@ -6,7 +6,7 @@ import { enabledServices } from "~/lib/landing";
 
 import { FinalCta } from "~/components/landing/FinalCta";
 import { HeroMosaic } from "~/components/landing/HeroMosaic";
-import { CheckIcon } from "~/components/landing/Icons";
+import { CheckIcon, SpotifyMark } from "~/components/landing/Icons";
 import { LandingFooter } from "~/components/landing/LandingFooter";
 import { LandingNav } from "~/components/landing/LandingNav";
 import { PrivacySection } from "~/components/landing/PrivacySection";
@@ -63,6 +63,12 @@ export default function LandingPage() {
         <section class="mx-auto w-full max-w-[1440px] px-page pb-14 pt-4 md:pb-20 md:pt-14">
           <div class="grid items-center gap-8 md:gap-12 lg:gap-14 xl:grid-cols-[minmax(0,1fr)_640px]">
             <div class="min-w-0">
+              <p class="mb-4 flex items-center gap-2 font-mono text-mono-data uppercase tracking-[0.1em] text-mute md:mb-5">
+                Formerly
+                <SpotifyMark class="size-[15px] shrink-0" />
+                <span class="text-ink">Spotistats</span>
+              </p>
+
               <h1 class="max-w-[15ch] hyphens-auto text-display text-ink">
                 Keep a full history of your listening.
               </h1>
@@ -71,12 +77,12 @@ export default function LandingPage() {
                 {/* The phone copy is one sentence shorter: the mosaic is the
                     proof of the rest, and it has to reach the first screen. */}
                 <span class="md:hidden">
-                  Spotify only shows your last 50 plays. Spotistats keeps every
+                  Spotify only shows your last 50 plays. Everyplay keeps every
                   one, with your top artists, streaks and listening time.
                 </span>
                 <span class="hidden md:inline">
                   Spotify only shows your last 50 plays. Turn on history and
-                  Spotistats saves every play from then on, with your top
+                  Everyplay saves every play from then on, with your top
                   artists, tracks, streaks and listening time.
                 </span>
               </p>

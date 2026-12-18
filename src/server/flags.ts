@@ -213,7 +213,7 @@ const make = (source: FlagsSource, targetingKey: string) =>
   });
 
 export class Flags extends Context.Service<Flags, FlagsService>()(
-  "spotistats/Flags",
+  "everyplay/Flags",
 ) {
   /**
    * Evaluates Flagship for one targeting key with a request-scoped cache. The

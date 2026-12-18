@@ -29,7 +29,7 @@ const bindings: AppleBindings = {
   APPLE_TEAM_ID: "TEAM123456",
   APPLE_KEY_ID: "KEY7890123",
   APPLE_PRIVATE_KEY: key.privateKeyPem,
-  APPLE_CLIENT_ID: "com.spotistats.web",
+  APPLE_CLIENT_ID: "com.everyplay.web",
   APPLE_CLIENT_SECRET: "client-secret.jwt",
 };
 
@@ -96,7 +96,7 @@ const request = (
   if (cookie !== "") headers.set("cookie", cookie);
 
   return handler(
-    new Request(`https://spotistats.test${path}`, { ...init, headers }),
+    new Request(`https://everyplay.test${path}`, { ...init, headers }),
   );
 };
 

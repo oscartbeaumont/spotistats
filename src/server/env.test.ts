@@ -42,7 +42,7 @@ describe("worker bindings", () => {
         "MERGE",
         "FILES",
         "FLAGS",
-        "SPOTISTATS_QUEUE",
+        "EVERYPLAY_QUEUE",
         "SPOTIFY_CLIENT_ID",
         "PUBLIC_ORIGIN",
       ]),
@@ -50,7 +50,7 @@ describe("worker bindings", () => {
   });
 
   it("keeps the sync queue's name", () => {
-    const queue = envOf(production).SPOTISTATS_QUEUE;
+    const queue = envOf(production).EVERYPLAY_QUEUE;
 
     expect(queue).toMatchObject({ type: "queue", name: "spotistats" });
   });

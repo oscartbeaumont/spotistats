@@ -1,10 +1,14 @@
 import { bindings, defineConfig, exports, triggers } from "cf/config";
 
-/** The Worker name, used for the bindings that point a Worker at itself. */
+/**
+ * The live Worker and its storage resources keep their original names until
+ * the Everyplay domain moves too: renaming them here would point at new,
+ * empty D1/R2/queue resources. Update them together with the custom domain.
+ */
 const WORKER_NAME = "spotistats";
 
 /**
- * The Flagship app `spotistats` (P0.3). It carries the flags from
+ * The Flagship app (still named `spotistats`, P0.3). It carries the flags from
  * ARCHITECTURE §9 at their documented defaults, so a targetable flag can be
  * changed from the dashboard without a redeploy. Development reads
  * `FLAGS_OVERRIDE` instead, because miniflare support for Flagship may lag
@@ -74,7 +78,7 @@ const env = {
   }),
   FILES: bindings.r2({ name: "spotistats-files" }),
   FLAGS: bindings.flagship({ id: FLAGSHIP_APP_ID }),
-  SPOTISTATS_QUEUE: bindings.queue({
+  EVERYPLAY_QUEUE: bindings.queue({
     name: "spotistats",
   }),
 };

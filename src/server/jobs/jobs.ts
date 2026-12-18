@@ -343,7 +343,7 @@ export interface JobsService {
  * `JobsStore` everywhere it meets this service.
  */
 export class Jobs extends Context.Service<Jobs, JobsService>()(
-  "spotistats/jobs/Jobs",
+  "everyplay/jobs/Jobs",
 ) {
   static readonly make = make;
 }

@@ -7,7 +7,7 @@ import { errorMessage } from "~/lib/errors";
  * The two-step Apple Music connection (T28, ARCHITECTURE §5).
  *
  * Sign in with Apple proves who the person is and creates the identity.
- * MusicKit then mints a Music User Token, which is what lets Spotistats read
+ * MusicKit then mints a Music User Token, which is what lets Everyplay read
  * (and, with the token, write) the library. Both steps are required, so the
  * component that draws them needs to know which one is still missing.
  */
@@ -70,7 +70,7 @@ export function appleOAuthHref(
  * saves a confusing round trip.
  */
 export const appleSubscriptionNote =
-  "Sign in with Apple proves it is you. Authorising Apple Music lets Spotistats read your library and history, and needs an Apple Music subscription. Without one you can still sign in, but Apple returns no music.";
+  "Sign in with Apple proves it is you. Authorising Apple Music lets Everyplay read your library and history, and needs an Apple Music subscription. Without one you can still sign in, but Apple returns no music.";
 
 /** The title and action for each stage, so the two screens agree. */
 export function appleStageCopy(stage: AppleConnectStage) {
@@ -103,7 +103,7 @@ export function appleFailureMessage(error: unknown): string {
   }
 
   if (Predicate.isTagged(error, "AppleMusicConnectError")) {
-    return "Spotistats could not save the Apple Music permission. Try again.";
+    return "Everyplay could not save the Apple Music permission. Try again.";
   }
 
   return "Apple Music could not be connected: " + errorMessage(error);

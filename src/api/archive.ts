@@ -10,11 +10,11 @@ import {
 import { ServiceId } from "./services";
 
 /**
- * The Spotistats archive (ARCHITECTURE §7.3, T21).
+ * The Everyplay archive (ARCHITECTURE §7.3, T21).
  *
  * One versioned JSON document holds a whole library and, optionally, the
  * account's listening history. It is written by a backup, uploaded again to
- * restore, and read by the browser importer for a Spotistats export (T18), so
+ * restore, and read by the browser importer for an Everyplay export (T18), so
  * all three share these definitions.
  *
  * Every category is required in v1, even when empty: a restore that silently
@@ -22,7 +22,9 @@ import { ServiceId } from "./services";
  * dropping the library. A file without them is refused with a reason instead.
  */
 
-export const archiveFormat = "spotistats-archive";
+export const archiveFormat = "everyplay-archive";
+/** Archives written before the Everyplay rename still restore and import. */
+export const legacyArchiveFormat = "spotistats-archive";
 export const archiveVersion = 1;
 
 /**
@@ -84,7 +86,7 @@ export type ArchiveSource = typeof ArchiveSource.Type;
 
 /** The v1 document. The version is part of the schema, not a number to check later. */
 export const Archive = Schema.Struct({
-  format: Schema.Literal(archiveFormat),
+  format: Schema.Literals([archiveFormat, legacyArchiveFormat]),
   version: Schema.Literal(archiveVersion),
   /** ISO 8601, when the backup ran. */
   createdAt: Schema.String.check(Schema.isMinLength(1)),
@@ -135,30 +137,30 @@ const invalid = (reason: string): ArchiveParse => ({ kind: "invalid", reason });
  * Reads an archive document, explaining the first thing that is wrong.
  *
  * The format and version are checked before the full schema so a random JSON
- * file says "not a Spotistats archive" and an older or newer backup says which
+ * file says "not an Everyplay archive" and an older or newer backup says which
  * version it is, rather than both reporting a field name from deep inside the
  * document.
  */
 export const parseArchive = (value: unknown): ArchiveParse => {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return invalid("This file is not a Spotistats archive.");
+    return invalid("This file is not an Everyplay archive.");
   }
 
   const record = value as { readonly format?: unknown; readonly version?: unknown };
 
-  if (record.format !== archiveFormat) {
-    return invalid("This file is not a Spotistats archive.");
+  if (record.format !== archiveFormat && record.format !== legacyArchiveFormat) {
+    return invalid("This file is not an Everyplay archive.");
   }
 
   if (record.version !== archiveVersion) {
     if (typeof record.version === "number" && record.version > archiveVersion) {
       return invalid(
-        `This archive was made by a newer version of Spotistats (v${record.version}). Download a fresh backup.`,
+        `This archive was made by a newer version of Everyplay (v${record.version}). Download a fresh backup.`,
       );
     }
 
     return invalid(
-      `This Spotistats archive version is not supported. Restore needs version ${archiveVersion}.`,
+      `This Everyplay archive version is not supported. Restore needs version ${archiveVersion}.`,
     );
   }
 
@@ -184,7 +186,7 @@ export const parseArchiveText = (text: string): ArchiveParse => {
   try {
     value = JSON.parse(text);
   } catch {
-    return invalid("This file is not a Spotistats archive.");
+    return invalid("This file is not an Everyplay archive.");
   }
 
   return parseArchive(value);
@@ -206,5 +208,5 @@ export const archiveFilename = (
     ? day
     : new Date().toISOString().slice(0, 10);
 
-  return `spotistats-${service}-${safeDay}.json.gz`;
+  return `everyplay-${service}-${safeDay}.json.gz`;
 };

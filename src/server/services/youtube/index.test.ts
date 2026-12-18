@@ -369,7 +369,7 @@ describe("auth", () => {
     const url = new URL(
       service().auth.authorizeUrl({
         state: "state-1",
-        redirectUri: "https://spotistats.test/api/auth/youtube-music/callback",
+        redirectUri: "https://everyplay.test/api/auth/youtube-music/callback",
         scopes: ["openid", "https://www.googleapis.com/auth/youtube.readonly"],
         codeChallenge: "challenge-1",
       }),
@@ -381,7 +381,7 @@ describe("auth", () => {
     expect(url.searchParams.get("response_type")).toBe("code");
     expect(url.searchParams.get("state")).toBe("state-1");
     expect(url.searchParams.get("redirect_uri")).toBe(
-      "https://spotistats.test/api/auth/youtube-music/callback",
+      "https://everyplay.test/api/auth/youtube-music/callback",
     );
     expect(url.searchParams.get("scope")).toBe(
       "openid https://www.googleapis.com/auth/youtube.readonly",
@@ -398,7 +398,7 @@ describe("auth", () => {
     const url = new URL(
       service().auth.authorizeUrl({
         state: "state-1",
-        redirectUri: "https://spotistats.test/callback",
+        redirectUri: "https://everyplay.test/callback",
         scopes: ["https://www.googleapis.com/auth/youtube"],
         forceConsent: true,
       }),
@@ -424,7 +424,7 @@ describe("auth", () => {
     const tokens = await run(
       service().auth.exchangeCode({
         code: "code-1",
-        redirectUri: "https://spotistats.test/callback",
+        redirectUri: "https://everyplay.test/callback",
         codeVerifier: "verifier-1",
       }),
     );
@@ -433,7 +433,7 @@ describe("auth", () => {
 
     expect(params.get("grant_type")).toBe("authorization_code");
     expect(params.get("code")).toBe("code-1");
-    expect(params.get("redirect_uri")).toBe("https://spotistats.test/callback");
+    expect(params.get("redirect_uri")).toBe("https://everyplay.test/callback");
     expect(params.get("client_id")).toBe("google-client-id");
     expect(params.get("client_secret")).toBe("google-client-secret");
     expect(params.get("code_verifier")).toBe("verifier-1");

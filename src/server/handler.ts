@@ -417,7 +417,7 @@ const SyncLayers = Layer.mergeAll(
   SyncScheduler.layer({
     source: workerEnv,
     services: syncMusicServices,
-    queue: queueBinding(env.SPOTISTATS_QUEUE),
+    queue: queueBinding(env.EVERYPLAY_QUEUE),
   }),
   SyncConsumer.layer().pipe(
     Layer.provideMerge(Layer.mergeAll(SyncMusicLive, SyncTokensLive)),
@@ -458,7 +458,7 @@ const AppLive = HttpApiBuilder.layer(Api).pipe(
   Layer.provideMerge(ConnectionsGroupLive(env, requestAccount)),
   // The manual refresh only queues; the consumer started by the queue binding
   // does the upstream call (T13).
-  Layer.provideMerge(SyncQueueLive(queueBinding(env.SPOTISTATS_QUEUE))),
+  Layer.provideMerge(SyncQueueLive(queueBinding(env.EVERYPLAY_QUEUE))),
   Layer.provideMerge(ProfileLive),
   Layer.provideMerge(
     StatsGroupLive(requestAccount, rankingsResolver, artistImageResolver),

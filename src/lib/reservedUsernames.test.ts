@@ -42,6 +42,7 @@ describe("reservedUsernames", () => {
       "verified",
       "billing",
       "security",
+      "everyplay",
       "spotistats",
       "spotify",
       "applemusic",

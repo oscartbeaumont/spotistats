@@ -122,7 +122,7 @@ const handlerFor = (
     ),
     Layer.provide(ProfileGroupLive(resolveAccount, limiter)),
     Layer.provide(ConnectionsGroupLive(source, resolveAccount)),
-    Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: "http://spotistats.test" })),
+    Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: "http://everyplay.test" })),
     Layer.provide(TransferGroupTestLive),
     Layer.provide(BackupGroupTestLive),
     Layer.provide(
@@ -172,7 +172,7 @@ const use = (
   dispose = built.dispose;
   request = (path, init) =>
     (built.handler as (request: Request) => Promise<Response>)(
-      new Request(`http://spotistats.test${path}`, init),
+      new Request(`http://everyplay.test${path}`, init),
     );
 };
 

@@ -10,7 +10,7 @@ import { api } from "./api";
  *
  * The Spotify Web Playback SDK turns the page into a Spotify device, and this
  * module is the one place that owns that device: it loads the SDK once, keeps a
- * single player named "Spotistats", gets short-lived tokens from
+ * single player named "Everyplay", gets short-lived tokens from
  * `/api/spotify/playback-token`, and starts the selected period's top tracks.
  *
  * Playback is best-effort. Every failure becomes a value on `playbackStatus`
@@ -22,7 +22,7 @@ import { api } from "./api";
 const sdkSrc = "https://sdk.scdn.co/spotify-player.js";
 
 /** The one device name this app answers to in Spotify's device picker. */
-const playerName = "Spotistats";
+const playerName = "Everyplay";
 
 /** The period a Rewind is playing. */
 export interface RewindPlaybackQuery {
@@ -115,7 +115,7 @@ export interface PlaybackPeriod {
 /**
  * The exact history window playback reads.
  *
- * Playback uses the plays Spotistats kept, not Spotify's 4-week ranking, so the
+ * Playback uses the plays Everyplay kept, not Spotify's 4-week ranking, so the
  * audio matches the cards on screen. A selected week is expressed as a custom
  * Monday-to-Sunday window because the 7-day range alone means "the last seven
  * days", not "that particular week".
@@ -216,7 +216,7 @@ async function fetchPlaybackToken(): Promise<PlaybackToken> {
   } catch {
     throw new PlaybackError(
       "network",
-      "Couldn't reach Spotistats to start playback. Check your connection.",
+      "Couldn't reach Everyplay to start playback. Check your connection.",
       true,
     );
   }

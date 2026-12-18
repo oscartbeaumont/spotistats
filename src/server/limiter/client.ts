@@ -248,7 +248,7 @@ const make = (
 };
 
 export class Upstream extends Context.Service<Upstream, UpstreamService>()(
-  "spotistats/Upstream",
+  "everyplay/Upstream",
 ) {
   static readonly make = make;
 
