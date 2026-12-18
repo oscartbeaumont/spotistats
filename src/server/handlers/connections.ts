@@ -197,6 +197,24 @@ export const ConnectionsGroupLive = <R = never>(
             at,
           );
 
+          // The first sync should not wait for the quarter-hourly cron (and
+          // its spread) after someone opts in: the open Overview poll is what
+          // records the first plays. Only a real transition queues, so a
+          // repeated "on" write stays idempotent. A queue failure must not
+          // undo the saved setting; the cron remains the fallback.
+          if (payload.historySync === "on" && identity.historySync !== "on") {
+            const queue = yield* SyncQueue;
+
+            yield* queue.enqueue([identity.id]).pipe(
+              Effect.catch((error) =>
+                Effect.logWarning(
+                  `Could not enqueue the first sync for connection ${identity.id}: ${error.message}`,
+                ).pipe(Effect.as(0)),
+              ),
+              Effect.asVoid,
+            );
+          }
+
           const fresh = yield* identities.byId(identity.id);
           const stores = yield* UserStores;
           const view =
