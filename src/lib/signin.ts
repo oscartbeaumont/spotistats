@@ -67,12 +67,18 @@ export function signInNotice(
         description: "Nothing changed. Pick a service whenever you are ready.",
       };
     case "expired":
+      return {
+        tone: "danger",
+        title: `${provider} did not finish signing you in.`,
+        description:
+          "The sign-in request expired or was already used. Nothing changed — try again.",
+      };
     case "missing_code":
       return {
         tone: "danger",
         title: `${provider} did not finish signing you in.`,
         description:
-          "The request expired before it came back. Nothing changed — try again.",
+          "The response came back incomplete. Nothing changed — try again.",
       };
     case "state_mismatch":
       return {

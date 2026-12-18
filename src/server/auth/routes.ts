@@ -75,8 +75,21 @@ const resumedParam = "resumed";
  * redirect URI, outside `/api/auth`), so the cookie path follows
  * `callbackPath`: a fixed `/api/auth` path never reached Spotify's callback,
  * and every Spotify sign-in failed as expired.
+ *
+ * Each flow gets its own cookie for its state value. A single cookie per
+ * service let two tabs starting the same service overwrite each other, so one
+ * tab came back without its nonce and failed as a state mismatch.
  */
 export const oauthCookieName = "ss_oauth";
+
+/** A generated state is base64url of 32 random bytes, so 43 url-safe chars. */
+const stateToken = /^[A-Za-z0-9_-]{43}$/;
+
+/** The cookie holding the nonce for a flow, or null for a malformed state. */
+export const oauthCookieNameFor = (state: string | null): string | null =>
+  state !== null && stateToken.test(state)
+    ? `${oauthCookieName}_${state}`
+    : null;
 
 const oauthCookieMaxAgeSeconds = stateLifetimeMs / 1000;
 
@@ -279,11 +292,12 @@ const redirectWithSession = (
  */
 export const oauthCookie = (
   service: ServiceId,
+  state: string,
   nonce: string,
   secure: boolean,
 ): string =>
   [
-    `${oauthCookieName}=${nonce}`,
+    `${oauthCookieNameFor(state) ?? oauthCookieName}=${nonce}`,
     `Path=${callbackPath(service)}`,
     `Max-Age=${oauthCookieMaxAgeSeconds}`,
     "HttpOnly",
@@ -291,8 +305,26 @@ export const oauthCookie = (
     ...(secure ? ["Secure"] : []),
   ].join("; ");
 
-/** Removes the nonce once its state has been redeemed, successfully or not. */
-export const clearOAuthCookie = (service: ServiceId, secure: boolean): string =>
+/** Removes the state's nonce once it has been redeemed, successfully or not. */
+export const clearOAuthCookie = (
+  service: ServiceId,
+  state: string | null,
+  secure: boolean,
+): string =>
+  [
+    `${oauthCookieNameFor(state) ?? oauthCookieName}=`,
+    `Path=${callbackPath(service)}`,
+    "Max-Age=0",
+    "HttpOnly",
+    "SameSite=Lax",
+    ...(secure ? ["Secure"] : []),
+  ].join("; ");
+
+/** Removes the pre-state-keyed nonce left by an older flow or deployment. */
+const clearLegacyOAuthCookie = (
+  service: ServiceId,
+  secure: boolean,
+): string =>
   [
     `${oauthCookieName}=`,
     `Path=${callbackPath(service)}`,
@@ -302,22 +334,33 @@ export const clearOAuthCookie = (service: ServiceId, secure: boolean): string =>
     ...(secure ? ["Secure"] : []),
   ].join("; ");
 
-/** Reads the `ss_oauth` nonce from the request's cookies. */
-const oauthNonce = (request: Request): string | null => {
+/**
+ * Reads the flow's nonce from the request's cookies.
+ *
+ * The keyed cookie is the current format. The bare `ss_oauth` cookie is a
+ * fallback so a callback started just before a deploy still completes.
+ */
+const oauthNonce = (request: Request, state: string | null): string | null => {
   const header = request.headers.get("cookie");
 
   if (header === null) return null;
+
+  const keyed = oauthCookieNameFor(state);
+  let legacy: string | null = null;
 
   for (const part of header.split(";")) {
     const separator = part.indexOf("=");
 
     if (separator === -1) continue;
-    if (part.slice(0, separator).trim() !== oauthCookieName) continue;
 
-    return part.slice(separator + 1).trim();
+    const name = part.slice(0, separator).trim();
+    const value = part.slice(separator + 1).trim();
+
+    if (keyed !== null && name === keyed) return value;
+    if (name === oauthCookieName) legacy = value;
   }
 
-  return null;
+  return legacy;
 };
 
 /** A local origin is the one the user is browsing, port and all. */
@@ -638,7 +681,7 @@ const start = (
 
     response.headers.append(
       "set-cookie",
-      oauthCookie(serviceId, nonce, cookieSecure(request)),
+      oauthCookie(serviceId, state, nonce, cookieSecure(request)),
     );
 
     return response;
@@ -713,7 +756,7 @@ const callback = (
     // the authorize URL, so it proves nothing about the browser that redeems
     // it. The browser must also still hold the nonce issued with this row, or
     // a link started by one user could attach a victim's identity to it.
-    const nonce = oauthNonce(request);
+    const nonce = oauthNonce(request, stateValue);
     const nonceHash =
       nonce === null
         ? null
@@ -1067,7 +1110,15 @@ const handle = (
               // The nonce is single use with its state, whatever the outcome.
               callbackResponse.headers.append(
                 "set-cookie",
-                clearOAuthCookie(route.service, cookieSecure(request)),
+                clearOAuthCookie(
+                  route.service,
+                  readParams(request).get("state"),
+                  cookieSecure(request),
+                ),
+              );
+              callbackResponse.headers.append(
+                "set-cookie",
+                clearLegacyOAuthCookie(route.service, cookieSecure(request)),
               );
 
               return callbackResponse;

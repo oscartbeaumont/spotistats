@@ -228,14 +228,16 @@ describe("signInNotice", () => {
       tone: "danger",
       title: "Spotify did not finish signing you in.",
       description:
-        "The request expired before it came back. Nothing changed — try again.",
+        "The sign-in request expired or was already used. Nothing changed — try again.",
     });
   });
 
-  it("falls back to neutral wording when the provider is unknown", () => {
-    expect(signInNotice("missing_code", null)?.title).toBe(
-      "The service did not finish signing you in.",
-    );
+  it("explains an incomplete provider response separately", () => {
+    expect(signInNotice("missing_code", null)).toEqual({
+      tone: "danger",
+      title: "The service did not finish signing you in.",
+      description: "The response came back incomplete. Nothing changed — try again.",
+    });
   });
 
   it("shows the relogin code as the butter notice, not a failure", () => {

@@ -21,6 +21,7 @@ import {
   createAuthHandler,
   oauthCookie,
   oauthCookieName,
+  oauthCookieNameFor,
   parseAuthPath,
 } from "./routes";
 
@@ -170,7 +171,7 @@ const start = (query = "", cookie?: string) =>
   );
 
 const oauthCookieOf = (response: Response) =>
-  new RegExp(`${oauthCookieName}=([^;,\\s]+)`).exec(
+  new RegExp(`${oauthCookieName}_[A-Za-z0-9_-]{43}=([^;,\\s]+)`).exec(
     response.headers.get("set-cookie") ?? "",
   )?.[1] ?? "";
 
@@ -187,11 +188,13 @@ const callback = (
   const headers = new Headers(init.headers);
 
   if (nonce !== null) {
+    const state = new URLSearchParams(query).get("state");
+    const name = oauthCookieNameFor(state) ?? oauthCookieName;
     const cookie = headers.get("cookie");
 
     headers.set(
       "cookie",
-      cookie === null ? `${oauthCookieName}=${nonce}` : `${cookie}; ${oauthCookieName}=${nonce}`,
+      cookie === null ? `${name}=${nonce}` : `${cookie}; ${name}=${nonce}`,
     );
   }
 
@@ -204,12 +207,16 @@ const callback = (
 };
 
 /** Follows a same-origin location as the flow's browser would. */
-const follow = (path: string, nonce: string | null = oauthNonce) =>
-  handler(
+const follow = (path: string, nonce: string | null = oauthNonce) => {
+  const state = new URL(path, origin).searchParams.get("state");
+  const name = oauthCookieNameFor(state) ?? oauthCookieName;
+
+  return handler(
     new Request(`${origin}${path}`, {
-      headers: nonce === null ? {} : { cookie: `${oauthCookieName}=${nonce}` },
+      headers: nonce === null ? {} : { cookie: `${name}=${nonce}` },
     }),
   );
+};
 
 const begin = async (query = "", cookie?: string) => {
   const response = await start(query, cookie);
@@ -450,7 +457,9 @@ describe("start", () => {
     const response = await start();
     const cookie = response.headers.get("set-cookie") ?? "";
 
-    expect(cookie).toMatch(new RegExp(`^${oauthCookieName}=[A-Za-z0-9_-]{43}`));
+    expect(cookie).toMatch(
+      new RegExp(`^${oauthCookieName}_[A-Za-z0-9_-]{43}=[A-Za-z0-9_-]{43}`),
+    );
     // Scoped to Spotify's callback path, the only request that reads it.
     expect(cookie).toMatch(/Path=\/account\/stats\/callback/);
     expect(cookie).toMatch(/Max-Age=600/);
@@ -814,7 +823,11 @@ describe("signin callback", () => {
     const response = await handler(
       new Request(
         `${origin}/account/stats/callback?code=code-1&state=${state}`,
-        { headers: { cookie: `${oauthCookieName}=${oauthNonce}` } },
+        {
+          headers: {
+            cookie: `${oauthCookieNameFor(state)}=${oauthNonce}`,
+          },
+        },
       ),
     );
 
@@ -860,7 +873,7 @@ describe("signin callback", () => {
     const response = await handler(
       new Request(
         `${localOrigin}/api/auth/spotify/callback?code=code-1&state=${state}`,
-        { headers: { cookie: `${oauthCookieName}=${nonce}` } },
+        { headers: { cookie: `${oauthCookieNameFor(state)}=${nonce}` } },
       ),
     );
 
@@ -1340,11 +1353,61 @@ describe("callback failures", () => {
 });
 
 describe("oauth nonce cookie", () => {
+  const state = "A".repeat(43);
+
   it("is scoped to each service's callback path, so the callback receives it", () => {
     // Spotify's redirect URI is its pre-rebuild path outside /api/auth; a
     // cookie fixed to /api/auth never reached it and every sign-in expired.
-    expect(oauthCookie("spotify", "n", true)).toContain("Path=/account/stats/callback");
-    expect(oauthCookie("lastfm", "n", true)).toContain("Path=/api/auth/lastfm/callback");
-    expect(clearOAuthCookie("spotify", true)).toContain("Path=/account/stats/callback");
+    expect(oauthCookie("spotify", state, "n", true)).toContain(
+      "Path=/account/stats/callback",
+    );
+    expect(oauthCookie("lastfm", state, "n", true)).toContain(
+      "Path=/api/auth/lastfm/callback",
+    );
+    expect(clearOAuthCookie("spotify", state, true)).toContain(
+      "Path=/account/stats/callback",
+    );
+  });
+
+  it("names the nonce cookie by state so parallel sign-ins cannot collide", async () => {
+    const first = await start();
+    const second = await start();
+    const firstState = stateOf(first);
+    const secondState = stateOf(second);
+    const firstNonce = oauthCookieOf(first);
+    const secondNonce = oauthCookieOf(second);
+
+    expect(firstState).not.toBe(secondState);
+    expect(oauthCookieNameFor(firstState)).not.toBe(
+      oauthCookieNameFor(secondState),
+    );
+
+    // The browser still holds both cookies; the first tab's callback finds
+    // its own nonce after the second tab started its flow.
+    const response = await callback(
+      `?code=code-1&state=${firstState}`,
+      {
+        headers: {
+          cookie: `${oauthCookieNameFor(firstState)}=${firstNonce}; ${oauthCookieNameFor(secondState)}=${secondNonce}`,
+        },
+      },
+      null,
+    );
+
+    expect(location(response)).toBe("/");
+  });
+
+  it("still accepts a callback started before state-keyed cookies deployed", async () => {
+    const response = await start();
+    const state = stateOf(response);
+    const nonce = oauthCookieOf(response);
+
+    const callbackResponse = await callback(
+      `?code=code-1&state=${state}`,
+      { headers: { cookie: `${oauthCookieName}=${nonce}` } },
+      null,
+    );
+
+    expect(location(callbackResponse)).toBe("/");
   });
 });
