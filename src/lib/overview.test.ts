@@ -7,6 +7,7 @@ import {
   customRangeMonth,
   defaultCustomRange,
   describeCustomRange,
+  firstSyncPollDelayMs,
   formatCustomRange,
   defaultOverviewRange,
   formatHours,
@@ -45,6 +46,22 @@ describe("overview periods", () => {
     expect(periodPhrase("6m")).toBe("over six months");
     expect(periodPhrase("all")).toBe("in total");
     expect(periodPhrase("custom")).toBe("in this range");
+  });
+});
+
+describe("firstSyncPollDelayMs", () => {
+  it("starts fast and doubles up to the 30-second cap", () => {
+    expect(firstSyncPollDelayMs(0)).toBe(2_000);
+    expect(firstSyncPollDelayMs(1)).toBe(4_000);
+    expect(firstSyncPollDelayMs(2)).toBe(8_000);
+    expect(firstSyncPollDelayMs(3)).toBe(16_000);
+    expect(firstSyncPollDelayMs(4)).toBe(30_000);
+    expect(firstSyncPollDelayMs(20)).toBe(30_000);
+  });
+
+  it("treats a negative or invalid attempt as the first check", () => {
+    expect(firstSyncPollDelayMs(-1)).toBe(2_000);
+    expect(firstSyncPollDelayMs(Number.NaN)).toBe(2_000);
   });
 });
 
