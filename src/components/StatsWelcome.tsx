@@ -8,11 +8,11 @@ import { Button, buttonStyles } from "~/ui/Button";
  * state rather than pretending they are zero, so a new account sees an action
  * instead of four dead tiles.
  *
- * History on means the next sync (or an import) supplies the plays, so the
- * action points at the Library. History off means the switch itself is the
- * action, and that lives in Connections. The overview can pass
- * `onEnableHistory` to flip that switch from here, because a fresh account
- * otherwise has to find Settings before it has any reason to stay.
+ * History on means a sync (or an import) supplies the plays, so the action
+ * points at the Library. History off means the switch itself is the action,
+ * and that lives in Connections. The overview can pass `onEnableHistory` to
+ * flip that switch from here, because a fresh account otherwise has to find
+ * Settings before it has any reason to stay.
  */
 export function StatsWelcome(props: {
   historyOn: boolean;
@@ -48,7 +48,7 @@ export function StatsWelcome(props: {
     props.historyOn
       ? [
           "Play something on your connected service",
-          "It appears here after the next sync",
+          "It appears here as soon as the sync finishes",
           "Or import the plays you already have",
         ]
       : [
@@ -75,7 +75,7 @@ export function StatsWelcome(props: {
       </h2>
       <p class="mt-2 text-body text-mute">
         {props.historyOn
-          ? "History is on. New plays arrive with the next sync — or bring in older plays from a file."
+          ? "History is on and syncing. Plays appear here as soon as the sync finishes — or bring in older plays from a file."
           : "History is off for every service. Turn it on to start recording plays."}
       </p>
       <ul class="mt-3 space-y-1.5">

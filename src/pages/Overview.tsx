@@ -54,6 +54,7 @@ import {
 import { enabledServices } from "~/lib/landing";
 import {
   customRangeFromParams,
+  firstSyncPollDelayMs,
   isoDayParam,
   overviewRangeFromParam,
   overviewSearchParams,
@@ -89,13 +90,6 @@ const pollIntervalMs = 15_000;
 
 /** Date-ranged numbers refresh quietly while the page stays open. */
 const dataRefreshIntervalMs = 300_000;
-
-/**
- * How often the empty overview checks whether the first sync has landed any
- * plays. The sync runs from the worker's queue; while the page is open this is
- * the only way the value moment becomes visible without a reload.
- */
-const firstSyncPollIntervalMs = 30_000;
 
 /** The local day a range opens on, so custom dates match the reader's day. */
 const today = () => localDay(Date.now(), browserTimezoneOffset());
@@ -287,6 +281,7 @@ function SignedInOverview() {
         service: target.service,
         enabled: true,
       });
+      restartSyncPoll();
     } catch (cause) {
       throw new Error(apiFailureMessage(cause), { cause });
     }
@@ -477,6 +472,7 @@ function SignedInOverview() {
 
       setState({ status: "ready", view: next });
       setRefreshError(null);
+      ensureSyncPolling();
     } catch (error) {
       if (generation !== loadGeneration) return;
 
@@ -595,19 +591,75 @@ function SignedInOverview() {
   let syncPollTimer: number | undefined;
   let dataPollTimer: number | undefined;
   let checkingFirstSync = false;
+  let syncPollAttempt = 0;
+  let syncPollRestart = false;
+
+  /** Whether the page is still waiting for the first sync to supply plays. */
+  const firstSyncWaiting = () =>
+    state().status === "ready" && historyOn() && nothingYet();
+
+  const cancelSyncPoll = () => {
+    if (syncPollTimer !== undefined) {
+      window.clearTimeout(syncPollTimer);
+      syncPollTimer = undefined;
+    }
+  };
+
+  const scheduleNextSyncPoll = () => {
+    cancelSyncPoll();
+
+    if (disposed) return;
+
+    const delay = firstSyncPollDelayMs(syncPollAttempt);
+    syncPollAttempt += 1;
+    syncPollTimer = window.setTimeout(() => {
+      syncPollTimer = undefined;
+      void pollFirstSync();
+    }, delay);
+  };
+
+  const ensureSyncPolling = () => {
+    if (disposed || checkingFirstSync || syncPollTimer !== undefined) return;
+    if (document.visibilityState !== "visible") return;
+    if (!firstSyncWaiting()) return;
+
+    scheduleNextSyncPoll();
+  };
+
+  /**
+   * Restarts the first-sync schedule after history turns on or the tab becomes
+   * visible again: the next check runs at once and the backoff starts over.
+   */
+  const restartSyncPoll = () => {
+    if (disposed) return;
+
+    syncPollAttempt = 0;
+    syncPollRestart = false;
+    cancelSyncPoll();
+
+    if (!firstSyncWaiting()) return;
+
+    if (checkingFirstSync) {
+      syncPollRestart = true;
+    } else if (document.visibilityState === "visible") {
+      void pollFirstSync();
+    }
+  };
 
   /**
    * Waits for the account's first sync while the page is showing the empty
    * first-run state. The worker writes the plays; this notices them, records
    * the value moment, and reloads so the person sees their numbers instead of
-   * a page that still says "waiting".
+   * a page that still says "waiting". Checks start fast after history turns on
+   * and back off to the 30-second cap while the sync is slow.
    */
   const pollFirstSync = async () => {
     if (disposed || checkingFirstSync) return;
     if (document.visibilityState !== "visible") return;
-    if (state().status !== "ready" || !historyOn() || !nothingYet()) return;
+    if (!firstSyncWaiting()) return;
 
     checkingFirstSync = true;
+    cancelSyncPoll();
 
     try {
       const all = await api.insights({ range: "all" });
@@ -628,9 +680,23 @@ function SignedInOverview() {
         description: `${all.totals.listens.toLocaleString()} plays are now in your overview.`,
       });
     } catch {
-      // The empty state keeps waiting; the next tick tries again.
+      // The empty state keeps waiting; the next check tries again.
     } finally {
       checkingFirstSync = false;
+
+      if (!disposed) {
+        if (syncPollRestart && document.visibilityState === "visible") {
+          syncPollRestart = false;
+          void pollFirstSync();
+        } else if (
+          firstSyncWaiting() &&
+          document.visibilityState === "visible"
+        ) {
+          scheduleNextSyncPoll();
+        } else {
+          cancelSyncPoll();
+        }
+      }
     }
   };
 
@@ -641,7 +707,7 @@ function SignedInOverview() {
       event.target.visibilityState === "visible"
     ) {
       void poll();
-      void pollFirstSync();
+      restartSyncPoll();
 
       // A tab that was hidden across a refresh window picks up new numbers
       // the moment it is looked at again.
@@ -655,11 +721,6 @@ function SignedInOverview() {
     void poll();
     pollTimer = window.setInterval(() => void poll(), pollIntervalMs);
 
-    syncPollTimer = window.setInterval(
-      () => void pollFirstSync(),
-      firstSyncPollIntervalMs,
-    );
-
     dataPollTimer = window.setInterval(() => {
       if (document.visibilityState === "visible") void load(true);
     }, dataRefreshIntervalMs);
@@ -672,7 +733,7 @@ function SignedInOverview() {
     pollController.abort();
 
     if (pollTimer !== undefined) window.clearInterval(pollTimer);
-    if (syncPollTimer !== undefined) window.clearInterval(syncPollTimer);
+    cancelSyncPoll();
     if (dataPollTimer !== undefined) window.clearInterval(dataPollTimer);
 
     document.removeEventListener("visibilitychange", onVisibilityChange);

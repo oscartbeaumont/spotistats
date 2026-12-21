@@ -35,6 +35,23 @@ export const overviewPresetRanges: ReadonlyArray<OverviewRangeOption> =
 /** The overview's default range, and the one a clean URL leaves out. */
 export const defaultOverviewRange: StatsRange = "30d";
 
+/** The first wait before checking whether the first sync has landed plays. */
+export const firstSyncPollStartMs = 2_000;
+
+/** The longest wait between first-sync checks. */
+export const firstSyncPollMaxMs = 30_000;
+
+/**
+ * How long the empty overview waits before checking for first-sync plays
+ * again. Checks start fast because turning history on queues a sync straight
+ * away, then double up to a 30-second cap so a slow sync is not hammered.
+ */
+export function firstSyncPollDelayMs(attempt: number): number {
+  const step = Number.isFinite(attempt) ? Math.max(0, Math.floor(attempt)) : 0;
+
+  return Math.min(firstSyncPollMaxMs, firstSyncPollStartMs * 2 ** step);
+}
+
 /** The `range` query value, validated; anything else is the default month. */
 export function overviewRangeFromParam(value: unknown): StatsRange {
   switch (value) {
