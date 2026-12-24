@@ -16,6 +16,7 @@ import {
 } from "~/api";
 import { capture } from "~/client/analytics";
 import { api, apiFailureMessage } from "~/client/api";
+import { markPendingFirstSync } from "~/client/firstSync";
 import { missingWriteScopes, scopeUpgradeHref } from "~/client/scopes";
 import { useSession } from "~/client/session";
 import {
@@ -391,6 +392,22 @@ export function ConnectionsSection() {
         service: updated.identity.service,
         enabled,
       });
+
+      if (enabled && updated.plays === 0) {
+        const state = session.state();
+
+        if (state.status === "signed-in") {
+          try {
+            const all = await api.insights({ range: "all" });
+
+            if (all.totals.listens === 0) {
+              markPendingFirstSync(state.data.account.id);
+            }
+          } catch {
+            // The setting is saved; only the first-sync notice is skipped.
+          }
+        }
+      }
     } catch (cause) {
       toast("Couldn't change history sync", {
         description: apiFailureMessage(cause),

@@ -16,8 +16,12 @@ import type {
   WeeklyHistory,
   WeeklyInsights,
 } from "~/api";
-import { capture, syncCompletedProperties } from "~/client/analytics";
+import { capture } from "~/client/analytics";
 import { api, apiFailureMessage } from "~/client/api";
+import {
+  firstSyncLanded,
+  markPendingFirstSync,
+} from "~/client/firstSync";
 import {
   fetchNowPlaying,
   nowPlaying,
@@ -54,7 +58,6 @@ import {
 import { enabledServices } from "~/lib/landing";
 import {
   customRangeFromParams,
-  firstSyncPollDelayMs,
   isoDayParam,
   overviewRangeFromParam,
   overviewSearchParams,
@@ -68,7 +71,6 @@ import { storyPath } from "~/lib/story";
 import { formatWeekRange } from "~/lib/weeks";
 import { buttonStyles } from "~/ui/Button";
 import { Tile } from "~/ui/Tile";
-import { toast } from "~/ui/Toast";
 
 /** What the page has to draw, whichever range produced it. */
 interface OverviewView {
@@ -275,13 +277,15 @@ function SignedInOverview() {
               : identity,
           ),
         });
+        if (everPlayed() === false) {
+          markPendingFirstSync(current.data.account.id);
+        }
       }
 
       capture("history_sync_changed", {
         service: target.service,
         enabled: true,
       });
-      restartSyncPoll();
     } catch (cause) {
       throw new Error(apiFailureMessage(cause), { cause });
     }
@@ -472,7 +476,6 @@ function SignedInOverview() {
 
       setState({ status: "ready", view: next });
       setRefreshError(null);
-      ensureSyncPolling();
     } catch (error) {
       if (generation !== loadGeneration) return;
 
@@ -570,6 +573,38 @@ function SignedInOverview() {
     },
   );
 
+  // The shared watcher waits for the first sync from any route; an open
+  // first-run Overview with history on makes sure the account is marked.
+  createEffect(
+    () => {
+      const current = session.state();
+      const accountId =
+        current.status === "signed-in" ? current.data.account.id : null;
+
+      return state().status === "ready" &&
+        historyOn() &&
+        everPlayed() === false &&
+        nothingYet()
+        ? accountId
+        : null;
+    },
+    (accountId) => {
+      if (accountId !== null) markPendingFirstSync(accountId);
+    },
+  );
+
+  // The watcher can catch the sync while this page is waiting; reload quietly
+  // so the plays replace the empty state.
+  createEffect(
+    () => firstSyncLanded(),
+    (version) => {
+      if (version === 0) return;
+      if (state().status !== "ready" || !historyOn() || !nothingYet()) return;
+
+      untrack(() => void load(true));
+    },
+  );
+
   let disposed = false;
   const pollController = new AbortController();
 
@@ -588,117 +623,7 @@ function SignedInOverview() {
     if (answer.ok) updateNowPlaying(answer.info);
   };
 
-  let syncPollTimer: number | undefined;
   let dataPollTimer: number | undefined;
-  let checkingFirstSync = false;
-  let syncPollAttempt = 0;
-  let syncPollRestart = false;
-
-  /** Whether the page is still waiting for the first sync to supply plays. */
-  const firstSyncWaiting = () =>
-    state().status === "ready" && historyOn() && nothingYet();
-
-  const cancelSyncPoll = () => {
-    if (syncPollTimer !== undefined) {
-      window.clearTimeout(syncPollTimer);
-      syncPollTimer = undefined;
-    }
-  };
-
-  const scheduleNextSyncPoll = () => {
-    cancelSyncPoll();
-
-    if (disposed) return;
-
-    const delay = firstSyncPollDelayMs(syncPollAttempt);
-    syncPollAttempt += 1;
-    syncPollTimer = window.setTimeout(() => {
-      syncPollTimer = undefined;
-      void pollFirstSync();
-    }, delay);
-  };
-
-  const ensureSyncPolling = () => {
-    if (disposed || checkingFirstSync || syncPollTimer !== undefined) return;
-    if (document.visibilityState !== "visible") return;
-    if (!firstSyncWaiting()) return;
-
-    scheduleNextSyncPoll();
-  };
-
-  /**
-   * Restarts the first-sync schedule after history turns on or the tab becomes
-   * visible again: the next check runs at once and the backoff starts over.
-   */
-  const restartSyncPoll = () => {
-    if (disposed) return;
-
-    syncPollAttempt = 0;
-    syncPollRestart = false;
-    cancelSyncPoll();
-
-    if (!firstSyncWaiting()) return;
-
-    if (checkingFirstSync) {
-      syncPollRestart = true;
-    } else if (document.visibilityState === "visible") {
-      void pollFirstSync();
-    }
-  };
-
-  /**
-   * Waits for the account's first sync while the page is showing the empty
-   * first-run state. The worker writes the plays; this notices them, records
-   * the value moment, and reloads so the person sees their numbers instead of
-   * a page that still says "waiting". Checks start fast after history turns on
-   * and back off to the 30-second cap while the sync is slow.
-   */
-  const pollFirstSync = async () => {
-    if (disposed || checkingFirstSync) return;
-    if (document.visibilityState !== "visible") return;
-    if (!firstSyncWaiting()) return;
-
-    checkingFirstSync = true;
-    cancelSyncPoll();
-
-    try {
-      const all = await api.insights({ range: "all" });
-
-      if (disposed) return;
-
-      const synced = syncCompletedProperties({
-        plays: all.totals.listens,
-        everPlayed: everPlayed(),
-      });
-
-      if (synced === null) return;
-
-      setEverPlayed(true);
-      capture("sync_completed", synced);
-      setReload((value) => value + 1);
-      toast("Your stats are ready", {
-        description: `${all.totals.listens.toLocaleString()} plays are now in your overview.`,
-      });
-    } catch {
-      // The empty state keeps waiting; the next check tries again.
-    } finally {
-      checkingFirstSync = false;
-
-      if (!disposed) {
-        if (syncPollRestart && document.visibilityState === "visible") {
-          syncPollRestart = false;
-          void pollFirstSync();
-        } else if (
-          firstSyncWaiting() &&
-          document.visibilityState === "visible"
-        ) {
-          scheduleNextSyncPoll();
-        } else {
-          cancelSyncPoll();
-        }
-      }
-    }
-  };
 
   /** The tab may be backgrounded and come back; poll at once when it does. */
   const onVisibilityChange = (event: Event) => {
@@ -707,7 +632,6 @@ function SignedInOverview() {
       event.target.visibilityState === "visible"
     ) {
       void poll();
-      restartSyncPoll();
 
       // A tab that was hidden across a refresh window picks up new numbers
       // the moment it is looked at again.
@@ -733,7 +657,6 @@ function SignedInOverview() {
     pollController.abort();
 
     if (pollTimer !== undefined) window.clearInterval(pollTimer);
-    cancelSyncPoll();
     if (dataPollTimer !== undefined) window.clearInterval(dataPollTimer);
 
     document.removeEventListener("visibilitychange", onVisibilityChange);
