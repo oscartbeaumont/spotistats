@@ -15,6 +15,7 @@ import {
 } from "~/client/bootstrap";
 import { useSession } from "~/client/session";
 import { AppError } from "~/components/AppError";
+import { FirstSyncWatcher } from "~/components/FirstSyncWatcher";
 import { Seo } from "~/components/Seo";
 import { AppShell } from "~/layout/AppShell";
 import { PublicLayout } from "~/layout/PublicLayout";
@@ -549,6 +550,7 @@ export function RootLayout(props: { children?: JSX.Element }) {
 
       <RoutePending />
       <RouteTransitions />
+      <FirstSyncWatcher />
       <Show when={!bare()}>
         <PageEntrance />
       </Show>
