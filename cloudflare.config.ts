@@ -109,7 +109,10 @@ export default defineConfig(({ isPreview, mode }) => ({
           }),
           triggers.queue({
             maxBatchSize: 10,
-            maxBatchTimeout: 30,
+            // A user-triggered first sync is the value moment; do not let it
+            // sit behind 30s of batching. The cron already spreads its work
+            // across the 15-minute window.
+            maxBatchTimeout: 1,
             name: "spotistats",
           }),
         ],
