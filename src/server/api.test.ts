@@ -119,7 +119,7 @@ const ApiLayer = HttpApiBuilder.layer(Api).pipe(
   Layer.provide(ConfigGroupLive({})),
   Layer.provide(SessionGroupLive({})),
   Layer.provide(MergeGroupLive({ TOKEN_ENCRYPTION_KEY: "test-merge-secret" })),
-  Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: "http://spotistats.test" })),
+  Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: "http://everyplay.test" })),
   Layer.provide(TransferGroupTestLive),
     Layer.provide(BackupGroupTestLive),
   // Imports are not under test here; the group only completes the Api.
@@ -184,7 +184,7 @@ const signedIn = () =>
   );
 
 const call = (path: string, init: RequestInit = {}) =>
-  handler(new Request(`http://spotistats.test${path}`, init));
+  handler(new Request(`http://everyplay.test${path}`, init));
 
 describe("session API", () => {
   it("returns the account, its connections and the flags", async () => {

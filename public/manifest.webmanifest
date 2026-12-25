@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Spotistats",
-  "short_name": "Spotistats",
-  "description": "Free Spotify listening stats, history and backup. See your top artists, streaks and habits, then export your playlists and play data.",
+  "name": "Everyplay",
+  "short_name": "Everyplay",
+  "description": "Free music listening stats, history and backup. See your top artists, streaks and habits, then back up, export and transfer your playlists and play data.",
   "start_url": "/",
   "scope": "/",
   "lang": "en",

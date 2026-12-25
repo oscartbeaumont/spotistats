@@ -229,7 +229,7 @@ export function AppShell(props: { children?: JSX.Element }) {
       <SkipLink />
       <header class="app-chrome-desktop sticky top-0 z-40 hidden border-b border-line bg-paper/95 pt-[var(--safe-top)] backdrop-blur-sm md:block">
         <div class="mx-auto flex min-h-[72px] w-full max-w-[1440px] items-center gap-6 px-page">
-          <a href="/" aria-label="Spotistats home" class="touch-target inline-flex shrink-0 items-center no-underline">
+          <a href="/" aria-label="Everyplay home" class="touch-target inline-flex shrink-0 items-center no-underline">
             <LogoLockup size={34} />
           </a>
           <nav aria-label="Main" class="flex items-center gap-1">
@@ -248,7 +248,7 @@ export function AppShell(props: { children?: JSX.Element }) {
 
       {/* The phone's top bar keeps only the wordmark and the avatar. */}
       <header class="app-chrome-mobile sticky top-0 z-40 flex min-h-14 items-center justify-between border-b border-line bg-paper/95 px-page pt-[var(--safe-top)] backdrop-blur-sm md:hidden">
-        <a href="/" aria-label="Spotistats home" class="touch-target inline-flex items-center no-underline">
+        <a href="/" aria-label="Everyplay home" class="touch-target inline-flex items-center no-underline">
           <LogoLockup size={26} />
         </a>
         <Show

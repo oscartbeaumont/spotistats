@@ -40,7 +40,7 @@ const UploadIcon = () => (
 );
 
 /**
- * Restoring a Spotistats archive (T21 upload, T20 transfer): a button that
+ * Restoring an Everyplay archive (T21 upload, T20 transfer): a button that
  * picks the file, then the dialog that chooses where it goes.
  *
  * The upload happens first and is validated by the worker, so the dialog can

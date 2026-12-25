@@ -78,7 +78,7 @@ const readHead = (page: any): Promise<Head> =>
     };
   });
 
-const origin = "https://spotistats.otbeaumont.me";
+const origin = "https://everyplay.otbeaumont.me";
 const publicPages = ["/", "/signin", "/privacy", "/security", "/terms"];
 
 export default {
@@ -193,7 +193,7 @@ export default {
         }
 
         assert.equal(llms.status, 200);
-        assert.match(llms.body, /^# Spotistats/);
+        assert.match(llms.body, /^# Everyplay/);
         assert.match(llms.body, /coming soon/i);
       },
     },

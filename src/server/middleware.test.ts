@@ -15,7 +15,7 @@ const handleImage = vi.fn(async (): Promise<Response | null> => null);
 
 const proxyPostHog = vi.fn(async () => new Response("posthog"));
 
-const productionOrigin = "https://spotistats.otbeaumont.me";
+const productionOrigin = "https://everyplay.otbeaumont.me";
 
 /** A middleware instance; production unless a test says otherwise. */
 const makeMiddleware = (

@@ -29,7 +29,7 @@ import {
 export const IMPORT_FORMATS: readonly ImportFormat[] = [
   {
     kind: "archive",
-    label: "Spotistats archive",
+    label: "Everyplay archive",
     source: "file:archive",
     detect: detectArchive,
     parse: parseArchive,

@@ -172,7 +172,7 @@ export default {
             ".nav-pill-desktop",
           ) as HTMLElement | null;
           const logo = header?.querySelector(
-            'a[aria-label="Spotistats home"]',
+            'a[aria-label="Everyplay home"]',
           ) as HTMLElement | null;
           const heading = document.querySelector("main h1") as HTMLElement | null;
 

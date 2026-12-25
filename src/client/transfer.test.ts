@@ -18,7 +18,7 @@ import {
 
 const upload = {
   uploadId: "abc123",
-  filename: "spotistats-spotify-2026-12-01.zip",
+  filename: "everyplay-spotify-2026-12-01.zip",
   bytes: 2048,
   source: { service: "spotify", displayName: "Dana Lopez" },
   createdAt: "2026-12-01T09:00:00.000Z",
@@ -147,7 +147,7 @@ describe("uploadArchive", () => {
 
     expect(await uploadArchive(file(16), fetchImpl)).toEqual({
       ok: false,
-      message: "That file is not a Spotistats backup.",
+      message: "That file is not an Everyplay backup.",
     });
   });
 
@@ -176,7 +176,7 @@ describe("the download", () => {
     );
     expect(jobReportPath("a b")).toBe("/api/jobs/a%20b/report");
     expect(reportFileName("01JQZ7M4Y3W9K5C2N8B6V4X1RA")).toBe(
-      "spotistats-transfer-x1ra.csv",
+      "everyplay-transfer-x1ra.csv",
     );
   });
 });

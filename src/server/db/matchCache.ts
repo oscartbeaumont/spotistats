@@ -123,7 +123,7 @@ export interface MatchCacheService {
 }
 
 export class MatchCache extends Context.Service<MatchCache, MatchCacheService>()(
-  "spotistats/db/MatchCache",
+  "everyplay/db/MatchCache",
 ) {
   static readonly make = make;
   static readonly layer = Layer.effect(this, this.make);

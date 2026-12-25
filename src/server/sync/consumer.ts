@@ -305,7 +305,7 @@ const make = (
 export class SyncConsumer extends Context.Service<
   SyncConsumer,
   SyncConsumerShape
->()("spotistats/sync/Consumer") {
+>()("everyplay/sync/Consumer") {
   static readonly make = make;
 
   static readonly layer = (

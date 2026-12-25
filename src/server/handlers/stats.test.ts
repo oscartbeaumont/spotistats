@@ -126,7 +126,7 @@ const handlerFor = (
     Layer.provide(ConfigGroupLive({})),
     Layer.provide(SessionGroupLive({})),
     Layer.provide(MergeGroupLive({ TOKEN_ENCRYPTION_KEY: "test-merge-secret" })),
-    Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: "http://spotistats.test" })),
+    Layer.provide(JobGroupLive({ PUBLIC_ORIGIN: "http://everyplay.test" })),
     Layer.provide(TransferGroupTestLive),
     Layer.provide(BackupGroupTestLive),
     Layer.provide(
@@ -176,7 +176,7 @@ const use = (
   // The generic layer keeps requirements from handlers this test never calls.
   request = (path, init) =>
     (built.handler as (request: Request) => Promise<Response>)(
-      new Request(`http://spotistats.test${path}`, init),
+      new Request(`http://everyplay.test${path}`, init),
     );
 };
 
@@ -597,7 +597,7 @@ const requestExport = async (
   method = "GET",
 ): Promise<Response> => {
   const response = await route.handle(
-    new Request(`http://spotistats.test${path}`, { method }),
+    new Request(`http://everyplay.test${path}`, { method }),
   );
 
   expect(response).not.toBeNull();
@@ -614,7 +614,7 @@ describe("the streaming history export", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("text/csv");
     expect(response.headers.get("content-disposition")).toContain(
-      "spotistats-plays.csv",
+      "everyplay-plays.csv",
     );
     expect(response.body).not.toBeNull();
 
@@ -652,7 +652,7 @@ describe("the streaming history export", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("application/json");
     expect(response.headers.get("content-disposition")).toContain(
-      "spotistats-plays.json",
+      "everyplay-plays.json",
     );
 
     const body = await response.text();
@@ -729,12 +729,12 @@ describe("the streaming history export", () => {
 
     expect(
       await route.handle(
-        new Request("http://spotistats.test/api/stats/insights"),
+        new Request("http://everyplay.test/api/stats/insights"),
       ),
     ).toBeNull();
     expect(
       await route.handle(
-        new Request("http://spotistats.test/api/stats/export.csv", {
+        new Request("http://everyplay.test/api/stats/export.csv", {
           method: "POST",
         }),
       ),

@@ -1,4 +1,4 @@
-# Every secret the `spotistats` Worker expects, with empty values.
+# Every secret the Worker expects, with empty values.
 #
 # Copy to `.dev.vars` and fill in throwaway local values; the real ones live in
 # the Cloudflare dashboard (P0.4 and issues #118 to #122). `.dev.vars` is

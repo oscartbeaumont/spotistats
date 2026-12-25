@@ -42,7 +42,7 @@ export interface ServiceConnection {
   readonly scopes: readonly string[];
 }
 
-/** What a provider says about the signed-in user, before Spotistats stores it. */
+/** What a provider says about the signed-in user, before Everyplay stores it. */
 export interface ServiceIdentity {
   /** Spotify id, Apple `sub`, Google `sub`, Last.fm username, SoundCloud urn. */
   readonly externalUserId: string;
@@ -169,7 +169,7 @@ export interface TopPage {
   readonly nextOffset: number | null;
 }
 
-/** The service's own rankings, which cover listening that predates Spotistats. */
+/** The service's own rankings, which cover listening that predates Everyplay. */
 export interface TopSource {
   /** Apple only exposes heavy rotation, not a full set of ranges. */
   readonly scope: "full" | "partial";

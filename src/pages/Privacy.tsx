@@ -150,7 +150,7 @@ export default function PrivacyPage() {
         <>
           <p>
             You can import Spotify extended streaming history, an Apple Music
-            Play Activity CSV, a YouTube Takeout watch history, a Spotistats
+            Play Activity CSV, a YouTube Takeout watch history, an Everyplay
             archive, or a generic CSV or JSON file.
           </p>
           <p>
@@ -167,7 +167,7 @@ export default function PrivacyPage() {
       body: (
         <>
           <p>
-            Spotistats runs on Cloudflare. Your account and settings, your
+            Everyplay runs on Cloudflare. Your account and settings, your
             listening history, and your uploads and backups are stored on
             Cloudflare's infrastructure. Each person's listening history is
             kept in its own separate store.
@@ -282,7 +282,7 @@ export default function PrivacyPage() {
       body: (
         <>
           <p>
-            Spotistats uses YouTube API Services. By connecting YouTube Music,
+            Everyplay uses YouTube API Services. By connecting YouTube Music,
             you agree to the{" "}
             <External href="https://www.youtube.com/t/terms">YouTube Terms of Service</External>{" "}
             and acknowledge the{" "}
@@ -361,7 +361,7 @@ export default function PrivacyPage() {
       title: "Children",
       body: (
         <p>
-          Spotistats is not directed at children. You must be old enough to
+          Everyplay is not directed at children. You must be old enough to
           hold an account with the music service you sign in with. If you
           believe a child has given us personal information, contact us and we
           will delete it.
@@ -399,7 +399,7 @@ export default function PrivacyPage() {
       updated="9 December 2026"
       intro={
         <p>
-          Spotistats keeps a copy of your listening history so you can view it,
+          Everyplay keeps a copy of your listening history so you can view it,
           move it and delete it. This policy explains what we collect, why we
           collect it, who we share it with, and the choices you have.
         </p>

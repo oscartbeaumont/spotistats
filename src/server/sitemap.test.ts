@@ -8,7 +8,7 @@ import {
   staticSitemapPaths,
 } from "./sitemap";
 
-const origin = "https://spotistats.otbeaumont.me";
+const origin = "https://everyplay.otbeaumont.me";
 
 const handlerFor = (
   overrides: Partial<Parameters<typeof createSitemapHandler>[0]> = {},

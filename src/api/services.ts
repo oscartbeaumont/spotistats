@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 
 /**
- * The music services a Spotistats account can connect (ARCHITECTURE §6).
+ * The music services an Everyplay account can connect (ARCHITECTURE §6).
  *
  * It lives in its own module because both the HTTP contract and the shared
  * service model name it, and the import contract needs the same list: keeping

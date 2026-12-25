@@ -37,13 +37,13 @@ Browser ── HTTPS ──> Worker (SSR + /api + /@user + OG)
 | `MERGE` | Workflow `MergeAccountsWorkflow` | Account merge |
 | `FILES` | R2 bucket `spotistats-files` | `uploads/` (lifecycle 7 days), `backups/` (lifecycle 1 day) |
 | `FLAGS` | Flagship, app `spotistats` | Section 9 |
-| `SPOTISTATS_QUEUE` | Queue (existing `spotistats`) | Sync fan-out, renamed from `SPOTIFY_SYNC_QUEUE` |
+| `EVERYPLAY_QUEUE` | Queue (resource still `spotistats`) | Sync fan-out, binding renamed from `SPOTISTATS_QUEUE` |
 | Cron `*/15 * * * *` | existing | Enqueue due syncs |
 | Cron `17 3 * * *` | new | Daily: token expiry checks, username releases, job cleanup |
 
 Workflow exports set `limits: { steps: 10000 }`; the default step cap is too low for large libraries.
 
-Secrets (set by Oscar in P0.4 and the service issues): `TOKEN_ENCRYPTION_KEY` (32 random bytes, base64), `SPOTIFY_CLIENT_SECRET`, `APPLE_*`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `LASTFM_API_KEY`, `LASTFM_SHARED_SECRET`, `SOUNDCLOUD_CLIENT_ID`, `SOUNDCLOUD_CLIENT_SECRET`. Plain text vars: `SPOTIFY_CLIENT_ID` (the browser no longer talks to Spotify), `PUBLIC_ORIGIN` (`https://spotistats.otbeaumont.me`).
+Secrets (set by Oscar in P0.4 and the service issues): `TOKEN_ENCRYPTION_KEY` (32 random bytes, base64), `SPOTIFY_CLIENT_SECRET`, `APPLE_*`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `LASTFM_API_KEY`, `LASTFM_SHARED_SECRET`, `SOUNDCLOUD_CLIENT_ID`, `SOUNDCLOUD_CLIENT_SECRET`. Plain text vars: `SPOTIFY_CLIENT_ID` (the browser no longer talks to Spotify), `PUBLIC_ORIGIN` (`https://everyplay.otbeaumont.me`).
 
 Preview deploys keep no triggers (as today). OAuth only works on the production origin and on `localhost` redirect URIs registered per service; previews show the signed-out pages and fixture-driven QA.
 
@@ -262,7 +262,7 @@ T07 ports the existing SQL from `src/server/insights.ts` and `src/server/trackin
 - Mutating `/api` requests also require `Origin` to equal `PUBLIC_ORIGIN` (CSRF), on top of `SameSite=Lax`.
 - `withAccount(handler)` replaces `withUser`; it resolves the session, loads the account, and updates `accounts.last_seen_at` at most hourly.
 - `GET /api/session` returns `{ account, identities[] (no tokens), flags }` or 401.
-- **Legacy sessions:** the new client deletes the `auth` key from `localStorage` on boot. If one was present it sets `sessionStorage['ss-relogin-notice']`, and `/signin` shows "We've rebuilt Spotistats. Sign in again; your listening history is safe."
+- **Legacy sessions:** the new client deletes the `auth` key from `localStorage` on boot. If one was present it sets `sessionStorage['ss-relogin-notice']`, and `/signin` shows "We've rebuilt Everyplay. Sign in again; your listening history is safe."
 
 ### OAuth (T11)
 
@@ -343,7 +343,7 @@ interface MusicService {
 | Write batching | 100 per request | 100 per request | 1 per request (50 units) | 1 per request | whole list per `PUT` |
 
 **Specialise where it helps.** The service with the best data wins:
-- Top music uses Spotify's and Last.fm's own rankings when the user picks them, which cover listening that predates Spotistats.
+- Top music uses Spotify's and Last.fm's own rankings when the user picks them, which cover listening that predates Everyplay.
 - Now playing comes from Spotify, then Last.fm.
 - History backfill comes from Last.fm and file imports.
 - Transfers use ISRC lookups wherever both ends support them.
@@ -396,19 +396,21 @@ create job (POST /api/transfers) ── max 2 active per account, else 409 TooMa
 ### 7.3 Backups and restore (T21)
 
 - `POST /api/backups { service, include: { playlists, likedTracks, savedAlbums, followedArtists, history } }` starts a `BackupWorkflow`, which streams the library into `backups/<accountId>/<jobId>.json.gz` in R2.
-- When it finishes, `GET /api/backups/:jobId/download` streams it with `Content-Disposition: attachment; filename="spotistats-<service>-<yyyy-mm-dd>.json.gz"`. The R2 lifecycle deletes it after 1 day, and the UI says "Download link expires in 24 hours".
+- When it finishes, `GET /api/backups/:jobId/download` streams it with `Content-Disposition: attachment; filename="everyplay-<service>-<yyyy-mm-dd>.json.gz"`. The R2 lifecycle deletes it after 1 day, and the UI says "Download link expires in 24 hours".
 - **Restore:** upload an archive (`POST /api/uploads`, max 100 MB, stored at `uploads/<accountId>/<uploadId>`) and start a transfer with `source: { type: 'archive', uploadId }`.
 
 Archive format (`src/api/archive.ts`, Effect Schema, versioned):
 
 ```json
-{ "format": "spotistats-archive", "version": 1, "createdAt": "…",
+{ "format": "everyplay-archive", "version": 1, "createdAt": "…",
   "source": { "service": "spotify", "displayName": "…" },
   "playlists": [{ "name": "…", "description": "…", "public": false, "tracks": [TrackRef & { "addedAt": "…" }] }],
   "likedTracks": [TrackRef & { "addedAt": "…" }],
   "savedAlbums": [AlbumRef], "followedArtists": [ArtistRef],
   "history": [{ "track": TrackRef, "playedAt": "…", "msPlayed": 0, "source": "spotify" }] }
 ```
+
+Archives written before the rename (`"format": "spotistats-archive"`) keep the same v1 shape and remain accepted by restore and import.
 
 ### 7.4 History imports (T14, T18)
 
@@ -418,7 +420,7 @@ Archive format (`src/api/archive.ts`, Effect Schema, versioned):
   - Spotify `Streaming_History_Audio_*.json`: `ts` (end time), `ms_played`, `master_metadata_track_name`, `master_metadata_album_artist_name`, `master_metadata_album_album_name`, `spotify_track_uri`. Skip rows with null track names (podcasts) and `ms_played < 30000` (Spotify's own threshold for a stream).
   - Apple `Apple Music Play Activity.csv`: header-driven, because Apple has renamed columns over time. Use `Event Start Timestamp`, `Song Name`, `Container Artist Name` / `Artist Name`, `Play Duration Milliseconds`, `Event Type = PLAY_END`. Unknown layouts fail with a clear "unsupported format" error, never a guess.
   - Takeout `watch-history.json`: keep entries with `header == "YouTube Music"`; the title is `"Watched <title>"`; the artist is `subtitles[0].name` minus the " - Topic" suffix; `time` is the start time; precision `exact`.
-  - Spotistats archive (`history`) and generic CSV with a column-mapping step (`title`, `artist`, `album`, `played_at`, `ms_played`).
+  - Everyplay archive (`history`) and generic CSV with a column-mapping step (`title`, `artist`, `album`, `played_at`, `ms_played`).
 - **Last.fm backfill** runs server-side (`HistoryImportWorkflow`): `user.getRecentTracks&limit=200&extended=1`, oldest page first, one step per page, through the limiter. It then hands over to incremental sync with `from = last timestamp`.
 
 ## 8. Jobs and live progress
@@ -478,8 +480,8 @@ The client gets flags through `GET /api/config` (and SSR) as `{ services: { [id]
 - **Sharing:** the Web Share API with URL and title on supporting devices; otherwise a menu with Copy link, X, Bluesky, Threads, Facebook, Reddit, WhatsApp, Email and Download image.
 - **Username rules** (`src/lib/usernames.ts`):
   - Format: `^[a-z0-9](?:[a-z0-9._]{1,18})[a-z0-9]$`, no `..`, `__` or `._` runs.
-  - Blocked names: everything in `src/lib/reservedUsernames.ts` (routes, system words, staff/impersonation words, service brands, `spotistats`).
-  - Blocked patterns: names **containing** `admin`, `support`, `official`, `staff`, `moderator`, `spotistats`, `security`, `verify`, `billing`, `help` or a service brand.
+  - Blocked names: everything in `src/lib/reservedUsernames.ts` (routes, system words, staff/impersonation words, service brands, `everyplay` and the former `spotistats`).
+  - Blocked patterns: names **containing** `admin`, `support`, `official`, `staff`, `moderator`, `everyplay`, `spotistats`, `security`, `verify`, `billing`, `help` or a service brand.
   - Profanity, via the `obscenity` package (handles leetspeak).
   - Renames: at most once every 7 days; the old name becomes `redirect` for 30 days.
   - Account deletion: the name becomes `held` for 30 days.

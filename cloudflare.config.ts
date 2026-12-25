@@ -1,10 +1,15 @@
 import { bindings, defineConfig, exports, triggers } from "cf/config";
 
-/** The Worker name, used for the bindings that point a Worker at itself. */
+/**
+ * The Worker and its storage keep their `spotistats` names. Renaming the Worker
+ * would create one without its secrets, and renaming D1, R2, the queue or the
+ * Durable Objects would point at new, empty resources. The public domain is
+ * everyplay.otbeaumont.me; spotistats.otbeaumont.me redirects to it.
+ */
 const WORKER_NAME = "spotistats";
 
 /**
- * The Flagship app `spotistats` (P0.3). It carries the flags from
+ * The Flagship app (still named `spotistats`, P0.3). It carries the flags from
  * ARCHITECTURE §9 at their documented defaults, so a targetable flag can be
  * changed from the dashboard without a redeploy. Development reads
  * `FLAGS_OVERRIDE` instead, because miniflare support for Flagship may lag
@@ -20,7 +25,7 @@ const env = {
   // The browser no longer talks to Spotify; only the Worker holds the
   // credentials now.
   SPOTIFY_CLIENT_ID: bindings.text<string>("1107a25b98c041bb90c9063553e5f1a8"),
-  PUBLIC_ORIGIN: bindings.text<string>("https://spotistats.otbeaumont.me"),
+  PUBLIC_ORIGIN: bindings.text<string>("https://everyplay.otbeaumont.me"),
 
   TOKEN_ENCRYPTION_KEY: bindings.secret(),
   SPOTIFY_CLIENT_SECRET: bindings.secret(),
@@ -74,7 +79,7 @@ const env = {
   }),
   FILES: bindings.r2({ name: "spotistats-files" }),
   FLAGS: bindings.flagship({ id: FLAGSHIP_APP_ID }),
-  SPOTISTATS_QUEUE: bindings.queue({
+  EVERYPLAY_QUEUE: bindings.queue({
     name: "spotistats",
   }),
 };
@@ -89,7 +94,7 @@ export default defineConfig(({ isPreview, mode }) => ({
     observability: {
       enabled: true,
     },
-    domains: ["spotistats.otbeaumont.me"],
+    domains: ["everyplay.otbeaumont.me"],
     // Pull request previews get their own versioned `workers.dev` URL.
     previewUrls: true,
     // Worker Previews reject the `triggers` field, so the scheduled sync and the

@@ -205,7 +205,7 @@ const make = (
 export class DailyMaintenance extends Context.Service<
   DailyMaintenance,
   DailyMaintenanceShape
->()("spotistats/sync/DailyMaintenance") {
+>()("everyplay/sync/DailyMaintenance") {
   static readonly make = make;
 
   static readonly layer = (

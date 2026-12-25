@@ -95,7 +95,7 @@ export async function detectImport(file: File): Promise<DetectImportResult> {
     return {
       ok: false,
       error:
-        "That file is not a history export Spotistats recognises. Upload a Spotify, Apple Music, YouTube Takeout, Spotistats archive or CSV file.",
+        "That file is not a history export Everyplay recognises. Upload a Spotify, Apple Music, YouTube Takeout, Everyplay archive or CSV file.",
       headers: [],
     };
   }

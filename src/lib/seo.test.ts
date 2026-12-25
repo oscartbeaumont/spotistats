@@ -118,12 +118,12 @@ describe("share card images", () => {
 
 describe("canonical URL", () => {
   it("names the canonical host whatever host the browser is on", () => {
-    expect(canonicalUrl("/")).toBe("https://spotistats.otbeaumont.me/");
+    expect(canonicalUrl("/")).toBe("https://everyplay.otbeaumont.me/");
     expect(canonicalUrl("/account")).toBe(
-      "https://spotistats.otbeaumont.me/account",
+      "https://everyplay.otbeaumont.me/account",
     );
     expect(canonicalUrl("/login", "?start=1")).toBe(
-      "https://spotistats.otbeaumont.me/login?start=1",
+      "https://everyplay.otbeaumont.me/login?start=1",
     );
   });
 });
@@ -210,7 +210,7 @@ describe("structured data", () => {
     expect(graph).toContain('"Organization"');
     expect(graph).toContain('"WebSite"');
     expect(graph).toContain('"WebApplication"');
-    expect(graph).toContain('"@id":"https://spotistats.otbeaumont.me/#organization"');
+    expect(graph).toContain('"@id":"https://everyplay.otbeaumont.me/#organization"');
     expect(graph).not.toContain('"FAQPage"');
   });
 
@@ -231,7 +231,7 @@ describe("structured data", () => {
     expect(doc).toContain('"BreadcrumbList"');
     expect(doc).toContain('"position":1');
     expect(doc).toContain('"position":2');
-    expect(doc).toContain('"item":"https://spotistats.otbeaumont.me/privacy"');
+    expect(doc).toContain('"item":"https://everyplay.otbeaumont.me/privacy"');
   });
 
   it("describes a public profile as a ProfilePage", () => {
@@ -241,7 +241,7 @@ describe("structured data", () => {
           username: "danalopez",
           displayName: "Dana Lopez",
           description: "83.9 hours, 1,734 plays and top artists.",
-          canonical: "https://spotistats.otbeaumont.me/@danalopez",
+          canonical: "https://everyplay.otbeaumont.me/@danalopez",
           avatarUrl: null,
           updatedAt: 1_000,
         },
@@ -282,7 +282,7 @@ describe("crawler files", () => {
   it("describes the product and its limits in llms.txt", () => {
     const llms = publicFile("llms.txt");
 
-    expect(llms.startsWith("# Spotistats")).toBe(true);
+    expect(llms.startsWith("# Everyplay")).toBe(true);
     expect(llms).toContain(`${siteUrl}/signin`);
     expect(llms).toMatch(/coming soon/i);
     expect(llms).not.toMatch(/works across Spotify, Apple Music/);

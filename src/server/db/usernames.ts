@@ -290,7 +290,7 @@ export interface UsernamesService {
 }
 
 export class Usernames extends Context.Service<Usernames, UsernamesService>()(
-  "spotistats/db/Usernames",
+  "everyplay/db/Usernames",
 ) {
   static readonly make = make;
   static readonly layer = Layer.effect(this, this.make);

@@ -130,25 +130,25 @@ export function profileDescription(view: PublicProfile): string {
   }
 
   if (view.topArtists !== null && view.topTracks !== null) {
-    return "Top artists and top tracks on Spotistats, updated live.";
+    return "Top artists and top tracks on Everyplay, updated live.";
   }
 
   if (view.topArtists !== null) {
-    return "Top artists on Spotistats, updated live.";
+    return "Top artists on Everyplay, updated live.";
   }
 
   if (view.topTracks !== null) {
-    return "Top tracks on Spotistats, updated live.";
+    return "Top tracks on Everyplay, updated live.";
   }
 
-  return `${view.displayName} on Spotistats.`;
+  return `${view.displayName} on Everyplay.`;
 }
 
 /** Everything the page's meta tags need, in one place. */
 export const profileSeo = (view: PublicProfile) => ({
   // The username keeps two owners who share a display name from producing the
   // same title, and names the page's subject in a search result.
-  title: `${view.displayName} (@${view.username}) — Spotistats listening stats`,
+  title: `${view.displayName} (@${view.username}) — Everyplay listening stats`,
   description: profileDescription(view),
   image: profileImage(view.username, view.summaryVersion),
   imageAlt: profileImageAlt(view.displayName),

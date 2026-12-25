@@ -312,7 +312,7 @@ export default function PublicProfilePage() {
                 url={shareUrl()}
                 title={seo().title}
                 downloadUrl={owner() ? "/api/me/card.png" : undefined}
-                downloadName={`spotistats-${profile().username}.png`}
+                downloadName={`everyplay-${profile().username}.png`}
               />
             </header>
 
@@ -522,7 +522,7 @@ export default function PublicProfilePage() {
             <section class="mt-gap rounded-tile bg-ink p-pad text-white md:flex md:items-center md:justify-between md:gap-8 md:px-6 md:py-5">
               <div>
                 <h2 class="text-[1.375rem] font-bold leading-[1.1] tracking-[-0.03em] md:text-[1.625rem]">
-                  Make your own on Spotistats
+                  Make your own on Everyplay
                 </h2>
                 <p class="mt-1.5 text-small text-white/70">
                   Every play, saved in one place you own.

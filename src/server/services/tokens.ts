@@ -349,7 +349,7 @@ const make = (
 export class IdentityTokens extends Context.Service<
   IdentityTokens,
   IdentityTokensService
->()("spotistats/IdentityTokens") {
+>()("everyplay/IdentityTokens") {
   static readonly make = make;
 
   static readonly layer = (

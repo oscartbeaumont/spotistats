@@ -21,7 +21,7 @@ const track = (id: string) => ({
 });
 
 const valid = (overrides: Partial<Archive> = {}): Archive => ({
-  format: "spotistats-archive",
+  format: "everyplay-archive",
   version: 1,
   createdAt: "2026-08-01T10:00:00.000Z",
   source: { service: "spotify", displayName: "Oscar" },
@@ -68,13 +68,19 @@ describe("the archive schema", () => {
     });
   });
 
+  it("still accepts an archive exported before the rename", () => {
+    const parsed = parseArchive(valid({ format: "spotistats-archive" }));
+
+    expect(parsed.kind).toBe("ok");
+  });
+
   it("rejects something that is not an archive", () => {
     for (const value of [null, [], "text", 42, {}]) {
       const parsed = parseArchive(value);
 
       expect(parsed).toEqual({
         kind: "invalid",
-        reason: "This file is not a Spotistats archive.",
+        reason: "This file is not an Everyplay archive.",
       });
     }
   });
@@ -115,16 +121,16 @@ describe("the archive schema", () => {
   it("rejects malformed JSON with the same wording as a wrong format", () => {
     expect(parseArchiveText("{ not json")).toEqual({
       kind: "invalid",
-      reason: "This file is not a Spotistats archive.",
+      reason: "This file is not an Everyplay archive.",
     });
   });
 
   it("names the download after the service and the backup day", () => {
     expect(archiveFilename("spotify", "2026-08-01T10:00:00.000Z")).toBe(
-      "spotistats-spotify-2026-08-01.json.gz",
+      "everyplay-spotify-2026-08-01.json.gz",
     );
     expect(archiveFilename("apple-music", "not a date")).toMatch(
-      /^spotistats-apple-music-\d{4}-\d{2}-\d{2}\.json\.gz$/,
+      /^everyplay-apple-music-\d{4}-\d{2}-\d{2}\.json\.gz$/,
     );
   });
 });

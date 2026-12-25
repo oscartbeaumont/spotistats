@@ -1,4 +1,4 @@
-# Spotistats — https://spotistats.otbeaumont.me
+# Everyplay — https://everyplay.otbeaumont.me
 # Public pages are server-rendered and open to search engines and answer
 # engines. Private app pages redirect to sign-in when signed out, and carry
 # noindex when signed in.
@@ -11,7 +11,7 @@ Disallow: /account/stats/
 Disallow: /__dev/
 Disallow: /ph_ed90f8/
 
-Sitemap: https://spotistats.otbeaumont.me/sitemap.xml
+Sitemap: https://everyplay.otbeaumont.me/sitemap.xml
 
 # AI assistants and answer engines are welcome to read and cite the public
 # pages. The same excludes apply so they do not crawl the API.

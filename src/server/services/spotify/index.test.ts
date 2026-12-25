@@ -319,7 +319,7 @@ describe("auth", () => {
     const url = new URL(
       service().auth.authorizeUrl({
         state: "state-1",
-        redirectUri: "https://spotistats.test/api/auth/spotify/callback",
+        redirectUri: "https://everyplay.test/api/auth/spotify/callback",
         scopes: ["user-read-email", "user-top-read"],
         forceConsent: true,
       }),
@@ -331,7 +331,7 @@ describe("auth", () => {
     expect(url.searchParams.get("response_type")).toBe("code");
     expect(url.searchParams.get("state")).toBe("state-1");
     expect(url.searchParams.get("redirect_uri")).toBe(
-      "https://spotistats.test/api/auth/spotify/callback",
+      "https://everyplay.test/api/auth/spotify/callback",
     );
     expect(url.searchParams.get("scope")).toBe(
       "user-read-email user-top-read",
@@ -356,7 +356,7 @@ describe("auth", () => {
     const tokens = await run(
       service().auth.exchangeCode({
         code: "code-1",
-        redirectUri: "https://spotistats.test/api/auth/spotify/callback",
+        redirectUri: "https://everyplay.test/api/auth/spotify/callback",
       }),
     );
 
@@ -365,7 +365,7 @@ describe("auth", () => {
     expect(params.get("grant_type")).toBe("authorization_code");
     expect(params.get("code")).toBe("code-1");
     expect(params.get("redirect_uri")).toBe(
-      "https://spotistats.test/api/auth/spotify/callback",
+      "https://everyplay.test/api/auth/spotify/callback",
     );
     expect(tokens).toEqual({
       accessToken: "fresh-access-token",
@@ -392,7 +392,7 @@ describe("auth", () => {
     await run(
       service().auth.exchangeCode({
         code: "code-1",
-        redirectUri: "https://spotistats.test/callback",
+        redirectUri: "https://everyplay.test/callback",
       }),
     );
 

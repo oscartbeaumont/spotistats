@@ -648,7 +648,7 @@ export interface IdentitiesService {
 }
 
 export class Identities extends Context.Service<Identities, IdentitiesService>()(
-  "spotistats/db/Identities",
+  "everyplay/db/Identities",
 ) {
   static readonly make = make;
   static readonly layer = Layer.effect(this, this.make);

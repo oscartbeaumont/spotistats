@@ -4,7 +4,7 @@ const advisories =
   "https://github.com/oscartbeaumont/spotistats/security/advisories/new";
 
 /**
- * How Spotistats protects your data and how to report a problem.
+ * How Everyplay protects your data and how to report a problem.
  *
  * This page describes the model, not every measure; keep it true to
  * `src/server/session.ts`, `src/server/crypto.ts` and `src/server/userStore`.
@@ -17,7 +17,7 @@ export default function SecurityPage() {
       body: (
         <>
           <p>
-            <strong>Hosted on Cloudflare.</strong> Spotistats runs entirely on
+            <strong>Hosted on Cloudflare.</strong> Everyplay runs entirely on
             Cloudflare's current platform. The app, your account records, your
             listening history and your files are all stored there, so we run no
             servers of our own.
@@ -29,7 +29,7 @@ export default function SecurityPage() {
           </p>
           <p>
             <strong>Encrypted in transit and at rest.</strong> All traffic to
-            Spotistats uses HTTPS, and stored data is encrypted at rest. The
+            Everyplay uses HTTPS, and stored data is encrypted at rest. The
             tokens that connect your music services are encrypted with modern
             encryption before they are stored, with keys kept separate from the
             data.
@@ -38,11 +38,11 @@ export default function SecurityPage() {
             <strong>Limited access.</strong> Uploads and backups are private and
             can only be fetched by the signed-in account they belong to.
             Access to the infrastructure is restricted to the people who
-            run Spotistats, and only when needed to operate the service.
+            run Everyplay, and only when needed to operate the service.
           </p>
           <p>
             <strong>Sign-in through your music service.</strong> You sign in
-            with a service you already use, so Spotistats never sees or stores
+            with a service you already use, so Everyplay never sees or stores
             your password. Sessions are held in a secure cookie that scripts on
             the page cannot read.
           </p>
@@ -87,7 +87,7 @@ export default function SecurityPage() {
           <p>In scope:</p>
           <ul class={legalList}>
             <li>
-              The Spotistats web app at <code>spotistats.otbeaumont.me</code>{" "}
+              The Everyplay web app at <code>everyplay.otbeaumont.me</code>{" "}
               and its API.
             </li>
             <li>The source in this repository, including the Worker.</li>
@@ -152,7 +152,7 @@ export default function SecurityPage() {
       updated="9 December 2026"
       intro={
         <p>
-          How Spotistats keeps your account and listening history safe, and how
+          How Everyplay keeps your account and listening history safe, and how
           to report a security problem.
         </p>
       }

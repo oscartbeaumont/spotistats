@@ -84,7 +84,7 @@ const importLabels: Record<ImportKind, string> = {
   "spotify-extended": "Spotify extended history",
   "apple-activity": "Apple Music activity",
   "youtube-takeout": "YouTube Takeout",
-  archive: "Spotistats archive",
+  archive: "Everyplay archive",
   csv: "CSV",
 };
 
@@ -378,7 +378,7 @@ export function relativeTime(at: number, now: number): string {
 export function exportFilename(kind: "json" | "csv", now: number): string {
   const day = new Date(now).toISOString().slice(0, 10);
 
-  return `spotistats-plays-${day}.${kind}`;
+  return `everyplay-plays-${day}.${kind}`;
 }
 
 /**

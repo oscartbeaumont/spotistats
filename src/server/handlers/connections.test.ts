@@ -32,7 +32,7 @@ import { ConnectionsGroupLive } from "./connections";
 import { TransferGroupTestLive } from "./testTransferGroup";
 import { BackupGroupTestLive } from "./testBackupGroup";
 
-const origin = "http://spotistats.test";
+const origin = "http://everyplay.test";
 
 const identity = (overrides: Partial<Identity> = {}): Identity => ({
   id: "identity-1",

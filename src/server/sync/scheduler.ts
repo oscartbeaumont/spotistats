@@ -108,7 +108,7 @@ const queueFailure =
     });
 
 export class SyncQueue extends Context.Service<SyncQueue, SyncQueueShape>()(
-  "spotistats/sync/Queue",
+  "everyplay/sync/Queue",
 ) {}
 
 /** Splits the ids into batches and reports how many were accepted. */
@@ -224,7 +224,7 @@ const make = (
 export class SyncScheduler extends Context.Service<
   SyncScheduler,
   SyncSchedulerShape
->()("spotistats/sync/Scheduler") {
+>()("everyplay/sync/Scheduler") {
   static readonly make = make;
 
   static readonly layer = (

@@ -604,7 +604,7 @@ export interface ProfilesService {
 }
 
 export class Profiles extends Context.Service<Profiles, ProfilesService>()(
-  "spotistats/db/Profiles",
+  "everyplay/db/Profiles",
 ) {
   static readonly make = make;
   static readonly layer = Layer.effect(this, this.make);

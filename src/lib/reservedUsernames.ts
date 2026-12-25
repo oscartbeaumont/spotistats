@@ -28,6 +28,7 @@ const blockedNames = [
   "discover",
   "docs",
   "email",
+  "everyplay",
   "export",
   "favourites",
   "google",

@@ -55,6 +55,7 @@ const impersonationWords = [
   "official",
   "staff",
   "moderator",
+  "everyplay",
   "spotistats",
   "security",
   "verify",

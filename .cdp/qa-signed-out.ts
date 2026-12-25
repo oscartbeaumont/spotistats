@@ -19,7 +19,7 @@ export default {
           .getByRole("link", { name: /Try (?:without an account|the demo)/ })
           .first()
           .waitFor();
-        assert.match(await page.title(), /Spotistats/);
+        assert.match(await page.title(), /Everyplay/);
         // The signed-in chrome must not be in the document at all.
         assert.equal(
           await page.getByRole("navigation", { name: "Main" }).count(),
@@ -64,7 +64,7 @@ export default {
         await page.waitForFunction(() => localStorage.getItem("auth") === null);
 
         await page.goto("/signin");
-        await page.getByText(/We have rebuilt Spotistats/).waitFor();
+        await page.getByText(/We have rebuilt Everyplay/).waitFor();
         assert.equal(
           await page.evaluate(() => sessionStorage.getItem("ss-relogin-notice")),
           "1",

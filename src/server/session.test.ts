@@ -124,7 +124,7 @@ describe("Session", () => {
       session.create(accountId, null),
     );
 
-    const request = new Request("https://spotistats.test/api/session", {
+    const request = new Request("https://everyplay.test/api/session", {
       headers: { cookie: `ss_session=${created.token}` },
     });
 

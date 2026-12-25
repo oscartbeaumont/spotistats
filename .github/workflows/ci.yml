@@ -112,7 +112,7 @@ jobs:
       - name: Smoke test
         run: |
           set -euo pipefail
-          for url in "https://spotistats.otbeaumont.me/"; do
+          for url in "https://everyplay.otbeaumont.me/"; do
             curl --fail --silent --show-error \
               --retry 5 --retry-all-errors --retry-delay 3 \
               --output /dev/null "$url"

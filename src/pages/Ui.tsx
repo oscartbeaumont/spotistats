@@ -75,7 +75,7 @@ function Section(props: {
 export default function UiPage() {
   return (
     <main class="min-h-dvh bg-paper px-page py-10 text-ink">
-      <Title>Design system · Spotistats</Title>
+      <Title>Design system · Everyplay</Title>
       <div class="mx-auto flex max-w-[1440px] flex-col gap-10">
         <header class="flex flex-wrap items-end justify-between gap-6">
           <div>
@@ -419,7 +419,7 @@ export default function UiPage() {
                 </div>
               </Sheet>
 
-              <Button variant="secondary" onClick={() => toast("Link copied", { description: "spotistats.otbeaumont.me/@danalopez" })}>
+              <Button variant="secondary" onClick={() => toast("Link copied", { description: "everyplay.otbeaumont.me/@danalopez" })}>
                 Show toast
               </Button>
               <Button

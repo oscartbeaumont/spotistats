@@ -24,7 +24,7 @@ export {
 } from "./account";
 
 /**
- * The shared contract between the Spotistats client and its worker.
+ * The shared contract between the Everyplay client and its worker.
  *
  * Both sides import this module. The server implements it with `HttpApiBuilder`
  * and the browser consumes it with `HttpApiClient`, so the success and error
@@ -126,7 +126,7 @@ export const PreviousInsights = Schema.Struct({
 export type PreviousInsights = typeof PreviousInsights.Type;
 
 /**
- * Aggregates derived from the listens Spotistats collected itself. Spotify
+ * Aggregates derived from the listens Everyplay collected itself. Spotify
  * only exposes a short recently-played window, so these are the numbers that
  * can only come from keeping history server-side.
  */
@@ -389,7 +389,7 @@ export const TopKind = Schema.Literals(["tracks", "artists", "albums"]);
 export type TopKind = typeof TopKind.Type;
 
 /**
- * Where a top list comes from (ARCHITECTURE §12): the plays Spotistats kept,
+ * Where a top list comes from (ARCHITECTURE §12): the plays Everyplay kept,
  * or a service's own ranking, which also covers listening that predates us.
  */
 export const TopListSource = Schema.Literals(["history", "spotify", "lastfm"]);
@@ -1016,7 +1016,7 @@ export const ConnectionsGroup = HttpApiGroup.make("connections").add(
   }),
 );
 
-export const Api = HttpApi.make("spotistats")
+export const Api = HttpApi.make("everyplay")
   .add(MergeGroup)
   .add(ConfigGroup)
   .add(ProfileGroup)

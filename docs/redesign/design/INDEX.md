@@ -1,4 +1,4 @@
-# Spotistats redesign — screen index
+# Everyplay redesign — screen index
 
 Every frame below lives in `~/design/spotistats/redesign-directions.pen` and is exported here at 1x (`<name>.png`) and 2x (`<name>@2x.png`).
 

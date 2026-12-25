@@ -235,7 +235,7 @@ export function ShareMenu(props: ShareMenuProps) {
     const link = document.createElement("a");
 
     link.href = props.downloadUrl;
-    link.download = props.downloadName ?? "spotistats-card.png";
+    link.download = props.downloadName ?? "everyplay-card.png";
     // A detached anchor still starts the download; nothing has to be added to
     // the page and then removed.
     link.click();
@@ -391,9 +391,9 @@ export function OwnerShare(props: { class?: string; heading?: string }) {
           class={props.class}
           heading={props.heading ?? "Share your profile"}
           url={`${siteUrl}${profilePath(name())}`}
-          title={`${displayName()} on Spotistats`}
+          title={`${displayName()} on Everyplay`}
           downloadUrl="/api/me/card.png"
-          downloadName={`spotistats-${name()}.png`}
+          downloadName={`everyplay-${name()}.png`}
         />
       )}
     </Show>

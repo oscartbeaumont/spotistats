@@ -16,7 +16,7 @@ export interface UserStoresShape {
  * Object ids are derived.
  */
 export class UserStores extends Context.Service<UserStores, UserStoresShape>()(
-  "spotistats/UserStores",
+  "everyplay/UserStores",
 ) {}
 
 export const UserStoresLive: Layer.Layer<UserStores, never, CloudflareEnv> =

@@ -315,7 +315,7 @@ describe("the import orchestrator", () => {
     worker.onStart = () => {
       worker.emit({
         type: "failed",
-        error: "This is not a Spotistats archive.",
+        error: "This is not an Everyplay archive.",
         headers: ["A", "B"],
       });
     };
@@ -331,12 +331,12 @@ describe("the import orchestrator", () => {
 
     expect(result).toMatchObject({
       ok: false,
-      error: "This is not a Spotistats archive.",
+      error: "This is not an Everyplay archive.",
       headers: ["A", "B"],
     });
     expect(api.calls.complete[0]).toMatchObject({
       ok: false,
-      error: "This is not a Spotistats archive.",
+      error: "This is not an Everyplay archive.",
     });
     expect(await store.get(importKey(file))).toBeNull();
   });

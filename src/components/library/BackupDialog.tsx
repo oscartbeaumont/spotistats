@@ -144,7 +144,7 @@ export function BackupDialog(props: {
             <div class="space-y-4">
               <p class="text-body text-mute">
                 Connect a service first. A backup saves that service's playlists
-                and library, plus the history stored in Spotistats.
+                and library, plus the history stored in Everyplay.
               </p>
               <a
                 href="/settings/connections"
@@ -196,7 +196,7 @@ export function BackupDialog(props: {
                         </span>
                         <Show when={category.key === "history"}>
                           <span class="block text-small text-mute">
-                            Every play stored in Spotistats, from all services.
+                            Every play stored in Everyplay, from all services.
                           </span>
                         </Show>
                         <Show when={!category.available}>
