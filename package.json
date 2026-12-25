@@ -2,7 +2,7 @@
   "name": "everyplay",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.29.0",
+  "packageManager": "pnpm@12.30.1",
   "engines": {
     "node": ">=24"
   },
@@ -22,33 +22,33 @@
   },
   "dependencies": {
     "@cf-wasm/og": "^0.8.1",
-    "@effect/sql-d1": "^4.2.1",
+    "@effect/sql-d1": "^4.2.2",
     "@noble/hashes": "^2.5.1",
     "@solidjs/meta": "2.0.0",
     "@solidjs/router": "2.0.1",
     "@solidjs/web": "2.0.6",
     "@ui-sdk/core": "0.1.0-beta.26",
     "@ui-sdk/solid": "0.1.0-beta.26",
-    "effect": "^4.2.1",
+    "effect": "^4.2.2",
     "jszip": "^3.10.2",
     "motion": "^15.0.3",
     "obscenity": "^0.4.6",
-    "posthog-js": "^1.467.2",
+    "posthog-js": "^1.467.13",
     "solid-js": "2.0.6"
   },
   "devDependencies": {
-    "@cloudflare/oxlint-config": "0.3.0",
-    "@cloudflare/vite-plugin": "2.2.0",
-    "@effect/tsgo": "0.79.0",
+    "@cloudflare/oxlint-config": "0.4.0",
+    "@cloudflare/vite-plugin": "2.2.3",
+    "@effect/tsgo": "0.80.0",
     "@solidjs/vite-plugin": "3.0.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",
-    "cf": "1.2.0",
-    "oxlint": "1.98.0",
+    "cf": "1.4.0",
+    "oxlint": "1.99.0",
     "oxlint-tsgolint": "7.1.2000",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
-    "vite": "^8.4.4",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   }
 }

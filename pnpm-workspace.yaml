@@ -8,6 +8,7 @@ allowBuilds:
   workerd: true
 
 minimumReleaseAgeExclude:
+  - '@effect/tsgo@0.80.0'
   - '@effect/sql-d1@4.0.0'
   - effect@4.0.0
   - '@cloudflare/build-output-utils@1.0.0-rc.1'
@@ -33,10 +34,20 @@ minimumReleaseAgeExclude:
   - '@cf-wasm/og@0.7.0'
   - '@cf-wasm/resvg@0.5.0'
   - '@cf-wasm/satori@0.5.0'
+  - '@effect/tsgo-darwin-arm64@0.80.0'
+  - '@effect/tsgo-darwin-x64@0.80.0'
+  - '@effect/tsgo-linux-arm64@0.80.0'
+  - '@effect/tsgo-linux-arm@0.80.0'
+  - '@effect/tsgo-linux-x64@0.80.0'
+  - '@effect/tsgo-win32-arm64@0.80.0'
+  - '@effect/tsgo-win32-x64@0.80.0'
 
 # vite auto-installs tsx as an optional peer; older tsx pins esbuild <0.28.1,
 # which is affected by GHSA-g7r4-m6w7-qqqr.
 overrides:
+  # Pulled in by @cf-wasm/og through @hedgedoc/html-to-react, which pins htmlparser2 9;
+  # htmlparser2 12 moves to domutils 4, which carries the fix for GHSA alerts on domutils.
+  htmlparser2: ^12.0.0
   tsx: ^4.23.15
   # Covers the ws DoS advisory (GHSA-37g9-w4hg-h9qr) pulled in by miniflare.
   ws: ^8.23.1

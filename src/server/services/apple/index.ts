@@ -56,9 +56,8 @@ import {
   PlaylistPage,
   RatingPage,
   SongPage,
-  StorefrontPage,
+  StorefrontPage,type HeavyRotationItem,type Playlist,type Song
 } from "./schemas";
-import type { HeavyRotationItem, Playlist, Song } from "./schemas";
 import {
   appleAuthorizeUrl,
   appleIdentity,
