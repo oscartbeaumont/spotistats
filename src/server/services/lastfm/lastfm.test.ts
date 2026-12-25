@@ -293,7 +293,7 @@ describe("history", () => {
     expect(requestUrls(mock)[0]?.searchParams.get("limit")).toBe("200");
     expect(requestUrls(mock)[0]?.searchParams.get("user")).toBe("ada");
     expect(mock.mock.calls[0]?.[0].headers.get("user-agent")).toBe(
-      "Everyplay/1.0 (+https://spotistats.otbeaumont.me)",
+      "Everyplay/1.0 (+https://everyplay.otbeaumont.me)",
     );
   });
 

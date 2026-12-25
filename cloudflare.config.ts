@@ -1,9 +1,10 @@
 import { bindings, defineConfig, exports, triggers } from "cf/config";
 
 /**
- * The live Worker and its storage resources keep their original names until
- * the Everyplay domain moves too: renaming them here would point at new,
- * empty D1/R2/queue resources. Update them together with the custom domain.
+ * The Worker and its storage keep their `spotistats` names. Renaming the Worker
+ * would create one without its secrets, and renaming D1, R2, the queue or the
+ * Durable Objects would point at new, empty resources. The public domain is
+ * everyplay.otbeaumont.me; spotistats.otbeaumont.me redirects to it.
  */
 const WORKER_NAME = "spotistats";
 
@@ -24,7 +25,7 @@ const env = {
   // The browser no longer talks to Spotify; only the Worker holds the
   // credentials now.
   SPOTIFY_CLIENT_ID: bindings.text<string>("1107a25b98c041bb90c9063553e5f1a8"),
-  PUBLIC_ORIGIN: bindings.text<string>("https://spotistats.otbeaumont.me"),
+  PUBLIC_ORIGIN: bindings.text<string>("https://everyplay.otbeaumont.me"),
 
   TOKEN_ENCRYPTION_KEY: bindings.secret(),
   SPOTIFY_CLIENT_SECRET: bindings.secret(),
@@ -93,7 +94,7 @@ export default defineConfig(({ isPreview, mode }) => ({
     observability: {
       enabled: true,
     },
-    domains: ["spotistats.otbeaumont.me"],
+    domains: ["everyplay.otbeaumont.me"],
     // Pull request previews get their own versioned `workers.dev` URL.
     previewUrls: true,
     // Worker Previews reject the `triggers` field, so the scheduled sync and the

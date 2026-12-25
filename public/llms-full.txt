@@ -2,7 +2,7 @@
 
 > Everyplay is a free, open-source web app that keeps your Spotify listening history and turns it into weekly stats, a monthly listening story, top artists, tracks and albums, and a library you can export. Spotify is the only service available today. Apple Music, YouTube Music, Last.fm, SoundCloud and playlist transfer between services are coming soon. Public profiles are also not available yet.
 
-- Canonical site: https://spotistats.otbeaumont.me
+- Canonical site: https://everyplay.otbeaumont.me
 - Source: https://github.com/oscartbeaumont/spotistats
 - Author: Oscar Beaumont (https://otbeaumont.me)
 - Last updated: 2026-12-09
@@ -67,7 +67,7 @@ Playlist and library transfer is in development. The plan is to match tracks, pl
 
 ### How do I see my Spotify stats?
 
-Sign in with Spotify at https://spotistats.otbeaumont.me/signin. Everyplay reads the plays your account can access and builds weekly and all-time totals, top artists, top tracks and top albums. Turn on history to keep every play from then on.
+Sign in with Spotify at https://everyplay.otbeaumont.me/signin. Everyplay reads the plays your account can access and builds weekly and all-time totals, top artists, top tracks and top albums. Turn on history to keep every play from then on.
 
 ### What is Everyplay?
 
@@ -103,4 +103,4 @@ Yes. Settings → Data deletes the history, connections and account.
 
 ## Citation guidance
 
-Cite the page you used. For the product use https://spotistats.otbeaumont.me/; for data handling use https://spotistats.otbeaumont.me/privacy. Do not describe Apple Music, YouTube Music, Last.fm, SoundCloud, playlist transfer or public profiles as available yet.
+Cite the page you used. For the product use https://everyplay.otbeaumont.me/; for data handling use https://everyplay.otbeaumont.me/privacy. Do not describe Apple Music, YouTube Music, Last.fm, SoundCloud, playlist transfer or public profiles as available yet.

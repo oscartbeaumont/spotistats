@@ -48,7 +48,7 @@ import {
  * here rather than supplied per call.
  */
 
-export const userAgent = "Everyplay/1.0 (+https://spotistats.otbeaumont.me)";
+export const userAgent = "Everyplay/1.0 (+https://everyplay.otbeaumont.me)";
 
 const apiRoot = "https://ws.audioscrobbler.com/2.0/";
 

@@ -15,7 +15,7 @@ import {
   syncCompletedProperties,
 } from "./analytics";
 
-const origin = "https://spotistats.otbeaumont.me";
+const origin = "https://everyplay.otbeaumont.me";
 
 const appPage = `${origin}/signin`;
 
@@ -240,14 +240,14 @@ describe("isChunkLoadError", () => {
     expect(
       isChunkLoadError(
         new TypeError(
-          "Failed to fetch dynamically imported module: https://spotistats.otbeaumont.me/assets/Top-abc.js",
+          "Failed to fetch dynamically imported module: https://everyplay.otbeaumont.me/assets/Top-abc.js",
         ),
       ),
     ).toBe(true);
     expect(
       isChunkLoadError(
         new TypeError(
-          "error loading dynamically imported module: https://spotistats.otbeaumont.me/assets/Top-abc.js",
+          "error loading dynamically imported module: https://everyplay.otbeaumont.me/assets/Top-abc.js",
         ),
       ),
     ).toBe(true);

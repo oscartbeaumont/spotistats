@@ -87,7 +87,7 @@ export default function SecurityPage() {
           <p>In scope:</p>
           <ul class={legalList}>
             <li>
-              The Everyplay web app at <code>spotistats.otbeaumont.me</code>{" "}
+              The Everyplay web app at <code>everyplay.otbeaumont.me</code>{" "}
               and its API.
             </li>
             <li>The source in this repository, including the Worker.</li>

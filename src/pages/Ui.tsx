@@ -419,7 +419,7 @@ export default function UiPage() {
                 </div>
               </Sheet>
 
-              <Button variant="secondary" onClick={() => toast("Link copied", { description: "spotistats.otbeaumont.me/@danalopez" })}>
+              <Button variant="secondary" onClick={() => toast("Link copied", { description: "everyplay.otbeaumont.me/@danalopez" })}>
                 Show toast
               </Button>
               <Button

@@ -11,7 +11,7 @@ import {
 
 export { isPublicPath };
 
-export const siteUrl = "https://spotistats.otbeaumont.me";
+export const siteUrl = "https://everyplay.otbeaumont.me";
 
 export const siteName = "Everyplay";
 

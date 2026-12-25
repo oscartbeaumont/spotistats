@@ -11,6 +11,6 @@ describe("coverFallback", () => {
 
   it("leaves the placeholder alone so a failed placeholder does not retry", () => {
     expect(coverFallback(coverPlaceholder)).toBeNull();
-    expect(coverFallback(`https://spotistats.otbeaumont.me${coverPlaceholder}`)).toBeNull();
+    expect(coverFallback(`https://everyplay.otbeaumont.me${coverPlaceholder}`)).toBeNull();
   });
 });

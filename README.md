@@ -23,7 +23,7 @@
 
 ## Privacy
 
-Recording your history is opt-in. Public profiles never show timestamps, recent plays or what you're playing right now. You can disconnect a service or delete your account and all its data at any time. See the [privacy policy](https://spotistats.otbeaumont.me/privacy).
+Recording your history is opt-in. Public profiles never show timestamps, recent plays or what you're playing right now. You can disconnect a service or delete your account and all its data at any time. See the [privacy policy](https://everyplay.otbeaumont.me/privacy).
 
 ## Contributing
 

@@ -2,14 +2,14 @@
 
 > Everyplay is a free, open-source web app that keeps your Spotify listening history and turns it into weekly stats, a monthly listening story, top artists, tracks and albums, and a library you can export. Spotify is the only service available today. Apple Music, YouTube Music, Last.fm, SoundCloud and playlist transfer between services are coming soon.
 
-- Website: https://spotistats.otbeaumont.me
-- Sign in: https://spotistats.otbeaumont.me/signin
+- Website: https://everyplay.otbeaumont.me
+- Sign in: https://everyplay.otbeaumont.me/signin
 - Source code: https://github.com/oscartbeaumont/spotistats
-- Privacy policy: https://spotistats.otbeaumont.me/privacy
-- Security: https://spotistats.otbeaumont.me/security
-- Terms: https://spotistats.otbeaumont.me/terms
-- Sitemap: https://spotistats.otbeaumont.me/sitemap.xml
-- Full reference: https://spotistats.otbeaumont.me/llms-full.txt
+- Privacy policy: https://everyplay.otbeaumont.me/privacy
+- Security: https://everyplay.otbeaumont.me/security
+- Terms: https://everyplay.otbeaumont.me/terms
+- Sitemap: https://everyplay.otbeaumont.me/sitemap.xml
+- Full reference: https://everyplay.otbeaumont.me/llms-full.txt
 - Last updated: 2026-12-09
 
 ## What Everyplay does
@@ -19,7 +19,7 @@
 - **Top music.** Your most-played tracks, artists and albums over a week, six months or all time.
 - **Monthly story.** A full-screen recap of a month or week, made to share.
 - **Library tools.** Download playlists, back up every playlist and saved track as an archive you can restore, and export every play as CSV or JSON.
-- **Public profiles (coming soon).** Not available today. When it launches, a profile will be opt-in and off by default: the owner chooses whether to show totals, top artists, top tracks and an avatar at `https://spotistats.otbeaumont.me/@username`, and can turn the page off again.
+- **Public profiles (coming soon).** Not available today. When it launches, a profile will be opt-in and off by default: the owner chooses whether to show totals, top artists, top tracks and an avatar at `https://everyplay.otbeaumont.me/@username`, and can turn the page off again.
 
 ## What is not available yet
 
@@ -31,7 +31,7 @@
 
 ### How do I see my Spotify stats?
 
-Sign in with Spotify at https://spotistats.otbeaumont.me/signin. Everyplay reads the plays your account can access and builds weekly and all-time totals, top artists, top tracks and top albums. Turn on history to keep every play from then on.
+Sign in with Spotify at https://everyplay.otbeaumont.me/signin. Everyplay reads the plays your account can access and builds weekly and all-time totals, top artists, top tracks and top albums. Turn on history to keep every play from then on.
 
 ### What is Everyplay?
 
@@ -70,4 +70,4 @@ Yes. Settings → Data deletes your listening history, connections and account. 
 
 ## Preferred citation
 
-Cite the page you used, for example https://spotistats.otbeaumont.me/ for the product and https://spotistats.otbeaumont.me/privacy for data handling.
+Cite the page you used, for example https://everyplay.otbeaumont.me/ for the product and https://everyplay.otbeaumont.me/privacy for data handling.

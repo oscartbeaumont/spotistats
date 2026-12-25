@@ -106,7 +106,7 @@ describe("profileSeo", () => {
       title: "Dana Lopez (@danalopez) — Everyplay listening stats",
       description: "83.9 hours, 1,734 plays and top artists, updated live.",
       image: expect.stringMatching(/\/@danalopez\/og\.png\?v=abc\.def$/),
-      canonical: "https://spotistats.otbeaumont.me/@danalopez",
+      canonical: "https://everyplay.otbeaumont.me/@danalopez",
     });
   });
 });
