@@ -1,7 +1,7 @@
 import { Effect, Layer, Option, Schema, Stream } from "effect";
 import { HttpApiBuilder, HttpApiError } from "effect/http-api";
 
-import { Api, type ServiceId } from "~/api";
+import { Api, type ServiceId,type Capabilities } from "~/api";
 import { UpstreamError } from "~/api/errors";
 import type { JobItem, JobItemInput, JobJson } from "~/api/jobs";
 import {
@@ -14,7 +14,6 @@ import {
   type ReviewSubmission,
   type TransferRetryPlan,
 } from "~/api/transfers";
-import type { Capabilities } from "~/api";
 import { isTerminal } from "~/lib/jobs";
 import { isServiceId } from "~/server/services/model";
 
